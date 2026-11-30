@@ -1342,7 +1342,6 @@ export default class CallClient extends EventEmitter {
             // DEVICE_CHANGE triggers the missing-audio-input alert in the UI.
             await this.enumerateDevices();
             this.emitDeviceChange();
-            this.updateMicState({starting: false});
         }
     }
 

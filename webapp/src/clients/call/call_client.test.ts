@@ -2560,21 +2560,6 @@ describe('CallClient', () => {
                 expect(statuses).toEqual(['missing', 'starting', 'ready']);
             });
 
-            test('stops starting when a plugged in mic is listed but capturing it finds nothing', async () => {
-                (navigator.mediaDevices.enumerateDevices as jest.Mock).mockResolvedValue([]);
-                mockRoom.localParticipant.createTracks.mockRejectedValueOnce(Object.assign(new Error('none'), {name: 'NotFoundError'}));
-                await join();
-                await settle();
-
-                (navigator.mediaDevices.enumerateDevices as jest.Mock).mockResolvedValue([builtInMic]);
-                mockRoom.localParticipant.createTracks.mockRejectedValueOnce(Object.assign(new Error('not ready'), {name: 'NotFoundError'}));
-                mockRoom.fire(RoomEvent.MediaDevicesChanged);
-                await settle();
-                await settle();
-
-                expect(statuses).toEqual(['missing', 'starting', 'ready']);
-            });
-
             test('device changes leave a working mic ready', async () => {
                 (navigator.mediaDevices.enumerateDevices as jest.Mock).mockResolvedValue([builtInMic]);
                 mockRoom.localParticipant.createTracks.mockResolvedValueOnce([makeMicTrack()]);

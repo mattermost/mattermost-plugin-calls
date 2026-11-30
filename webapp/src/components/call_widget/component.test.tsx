@@ -1310,7 +1310,7 @@ describe('camera video and device controls', () => {
         test('the mic follows the client\'s status, and ignores the button and shortcut while starting', async () => {
             const user = userEvent.setup();
             client.micStatus = 'starting';
-            renderWidget({currentSession: {...selfSession, unmuted: false}});
+            renderWidget();
 
             expect(deviceStatus('Microphone')).toBe('starting');
             expect(hasBadge('Microphone')).toBe(false);
@@ -1318,13 +1318,14 @@ describe('camera video and device controls', () => {
 
             await user.click(screen.getByRole('button', {name: 'Microphone'}));
             pressMuteShortcut();
+            expect(client.mute).not.toHaveBeenCalled();
             expect(client.unmute).not.toHaveBeenCalled();
 
             setMicStatus('ready');
             expect(deviceStatus('Microphone')).toBe('ready');
 
             pressMuteShortcut();
-            expect(client.unmute).toHaveBeenCalledTimes(1);
+            expect(client.mute).toHaveBeenCalledTimes(1);
         });
 
         test('a widget that mounts after the mic is set up starts ready', () => {
@@ -1348,16 +1349,13 @@ describe('camera video and device controls', () => {
             expect(await screen.findByText(tooltip)).toBeInTheDocument();
         });
 
-        test.each(['starting', 'missing'] as const)('a %s mic ignores the shortcut for unmuting but still mutes', (status) => {
-            const {rerender} = renderWidget();
-            setMicStatus(status);
+        test('a missing mic ignores the shortcut', () => {
+            renderWidget();
+            setMicStatus('missing');
 
             pressMuteShortcut();
-            expect(client.mute).toHaveBeenCalledTimes(1);
 
-            rerender(widget({currentSession: {...selfSession, unmuted: false}}));
-            pressMuteShortcut();
-            expect(client.unmute).not.toHaveBeenCalled();
+            expect(client.mute).not.toHaveBeenCalled();
         });
 
         test.each([
