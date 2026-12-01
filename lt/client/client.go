@@ -620,7 +620,7 @@ func (u *User) Connect(stopCh chan struct{}) error {
 
 		ctx, cancel = context.WithTimeout(context.Background(), HTTPRequestTimeout)
 		defer cancel()
-		channel, _, err := apiClient.GetChannel(ctx, u.cfg.ChannelID, "")
+		channel, _, err := apiClient.GetChannel(ctx, u.cfg.ChannelID)
 		if err != nil {
 			return fmt.Errorf("failed to get channel: %w", err)
 		}

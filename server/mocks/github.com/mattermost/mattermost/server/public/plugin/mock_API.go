@@ -7099,6 +7099,63 @@ func (_c *MockAPI_GetSession_Call) RunAndReturn(run func(string) (*model.Session
 	return _c
 }
 
+// GetSharedChannelCursor provides a mock function with given fields: channelID, remoteID
+func (_m *MockAPI) GetSharedChannelCursor(channelID string, remoteID string) (model.GetPostsSinceForSyncCursor, error) {
+	ret := _m.Called(channelID, remoteID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetSharedChannelCursor")
+	}
+
+	var r0 model.GetPostsSinceForSyncCursor
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, string) (model.GetPostsSinceForSyncCursor, error)); ok {
+		return rf(channelID, remoteID)
+	}
+	if rf, ok := ret.Get(0).(func(string, string) model.GetPostsSinceForSyncCursor); ok {
+		r0 = rf(channelID, remoteID)
+	} else {
+		r0 = ret.Get(0).(model.GetPostsSinceForSyncCursor)
+	}
+
+	if rf, ok := ret.Get(1).(func(string, string) error); ok {
+		r1 = rf(channelID, remoteID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAPI_GetSharedChannelCursor_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetSharedChannelCursor'
+type MockAPI_GetSharedChannelCursor_Call struct {
+	*mock.Call
+}
+
+// GetSharedChannelCursor is a helper method to define mock.On call
+//   - channelID string
+//   - remoteID string
+func (_e *MockAPI_Expecter) GetSharedChannelCursor(channelID interface{}, remoteID interface{}) *MockAPI_GetSharedChannelCursor_Call {
+	return &MockAPI_GetSharedChannelCursor_Call{Call: _e.mock.On("GetSharedChannelCursor", channelID, remoteID)}
+}
+
+func (_c *MockAPI_GetSharedChannelCursor_Call) Run(run func(channelID string, remoteID string)) *MockAPI_GetSharedChannelCursor_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(string), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockAPI_GetSharedChannelCursor_Call) Return(_a0 model.GetPostsSinceForSyncCursor, _a1 error) *MockAPI_GetSharedChannelCursor_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAPI_GetSharedChannelCursor_Call) RunAndReturn(run func(string, string) (model.GetPostsSinceForSyncCursor, error)) *MockAPI_GetSharedChannelCursor_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetSystemInstallDate provides a mock function with no fields
 func (_m *MockAPI) GetSystemInstallDate() (int64, *model.AppError) {
 	ret := _m.Called()
@@ -7801,6 +7858,66 @@ func (_c *MockAPI_GetTelemetryId_Call) Return(_a0 string) *MockAPI_GetTelemetryI
 }
 
 func (_c *MockAPI_GetTelemetryId_Call) RunAndReturn(run func() string) *MockAPI_GetTelemetryId_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetThreadFollowers provides a mock function with given fields: threadID
+func (_m *MockAPI) GetThreadFollowers(threadID string) ([]string, *model.AppError) {
+	ret := _m.Called(threadID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetThreadFollowers")
+	}
+
+	var r0 []string
+	var r1 *model.AppError
+	if rf, ok := ret.Get(0).(func(string) ([]string, *model.AppError)); ok {
+		return rf(threadID)
+	}
+	if rf, ok := ret.Get(0).(func(string) []string); ok {
+		r0 = rf(threadID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string) *model.AppError); ok {
+		r1 = rf(threadID)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*model.AppError)
+		}
+	}
+
+	return r0, r1
+}
+
+// MockAPI_GetThreadFollowers_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetThreadFollowers'
+type MockAPI_GetThreadFollowers_Call struct {
+	*mock.Call
+}
+
+// GetThreadFollowers is a helper method to define mock.On call
+//   - threadID string
+func (_e *MockAPI_Expecter) GetThreadFollowers(threadID interface{}) *MockAPI_GetThreadFollowers_Call {
+	return &MockAPI_GetThreadFollowers_Call{Call: _e.mock.On("GetThreadFollowers", threadID)}
+}
+
+func (_c *MockAPI_GetThreadFollowers_Call) Run(run func(threadID string)) *MockAPI_GetThreadFollowers_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(string))
+	})
+	return _c
+}
+
+func (_c *MockAPI_GetThreadFollowers_Call) Return(_a0 []string, _a1 *model.AppError) *MockAPI_GetThreadFollowers_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAPI_GetThreadFollowers_Call) RunAndReturn(run func(string) ([]string, *model.AppError)) *MockAPI_GetThreadFollowers_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -9192,6 +9309,68 @@ func (_c *MockAPI_KVList_Call) Return(_a0 []string, _a1 *model.AppError) *MockAP
 }
 
 func (_c *MockAPI_KVList_Call) RunAndReturn(run func(int, int) ([]string, *model.AppError)) *MockAPI_KVList_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// KVListWithOptions provides a mock function with given fields: page, perPage, options
+func (_m *MockAPI) KVListWithOptions(page int, perPage int, options model.PluginKVListOptions) ([]string, *model.AppError) {
+	ret := _m.Called(page, perPage, options)
+
+	if len(ret) == 0 {
+		panic("no return value specified for KVListWithOptions")
+	}
+
+	var r0 []string
+	var r1 *model.AppError
+	if rf, ok := ret.Get(0).(func(int, int, model.PluginKVListOptions) ([]string, *model.AppError)); ok {
+		return rf(page, perPage, options)
+	}
+	if rf, ok := ret.Get(0).(func(int, int, model.PluginKVListOptions) []string); ok {
+		r0 = rf(page, perPage, options)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(int, int, model.PluginKVListOptions) *model.AppError); ok {
+		r1 = rf(page, perPage, options)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*model.AppError)
+		}
+	}
+
+	return r0, r1
+}
+
+// MockAPI_KVListWithOptions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'KVListWithOptions'
+type MockAPI_KVListWithOptions_Call struct {
+	*mock.Call
+}
+
+// KVListWithOptions is a helper method to define mock.On call
+//   - page int
+//   - perPage int
+//   - options model.PluginKVListOptions
+func (_e *MockAPI_Expecter) KVListWithOptions(page interface{}, perPage interface{}, options interface{}) *MockAPI_KVListWithOptions_Call {
+	return &MockAPI_KVListWithOptions_Call{Call: _e.mock.On("KVListWithOptions", page, perPage, options)}
+}
+
+func (_c *MockAPI_KVListWithOptions_Call) Run(run func(page int, perPage int, options model.PluginKVListOptions)) *MockAPI_KVListWithOptions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(int), args[1].(int), args[2].(model.PluginKVListOptions))
+	})
+	return _c
+}
+
+func (_c *MockAPI_KVListWithOptions_Call) Return(_a0 []string, _a1 *model.AppError) *MockAPI_KVListWithOptions_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAPI_KVListWithOptions_Call) RunAndReturn(run func(int, int, model.PluginKVListOptions) ([]string, *model.AppError)) *MockAPI_KVListWithOptions_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -12226,6 +12405,56 @@ func (_c *MockAPI_SetTeamIcon_Call) RunAndReturn(run func(string, []byte) *model
 	return _c
 }
 
+// SetThreadFollowing provides a mock function with given fields: userID, threadID, following
+func (_m *MockAPI) SetThreadFollowing(userID string, threadID string, following bool) *model.AppError {
+	ret := _m.Called(userID, threadID, following)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetThreadFollowing")
+	}
+
+	var r0 *model.AppError
+	if rf, ok := ret.Get(0).(func(string, string, bool) *model.AppError); ok {
+		r0 = rf(userID, threadID, following)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*model.AppError)
+		}
+	}
+
+	return r0
+}
+
+// MockAPI_SetThreadFollowing_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetThreadFollowing'
+type MockAPI_SetThreadFollowing_Call struct {
+	*mock.Call
+}
+
+// SetThreadFollowing is a helper method to define mock.On call
+//   - userID string
+//   - threadID string
+//   - following bool
+func (_e *MockAPI_Expecter) SetThreadFollowing(userID interface{}, threadID interface{}, following interface{}) *MockAPI_SetThreadFollowing_Call {
+	return &MockAPI_SetThreadFollowing_Call{Call: _e.mock.On("SetThreadFollowing", userID, threadID, following)}
+}
+
+func (_c *MockAPI_SetThreadFollowing_Call) Run(run func(userID string, threadID string, following bool)) *MockAPI_SetThreadFollowing_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(string), args[1].(string), args[2].(bool))
+	})
+	return _c
+}
+
+func (_c *MockAPI_SetThreadFollowing_Call) Return(_a0 *model.AppError) *MockAPI_SetThreadFollowing_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockAPI_SetThreadFollowing_Call) RunAndReturn(run func(string, string, bool) *model.AppError) *MockAPI_SetThreadFollowing_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetUserStatusTimedDND provides a mock function with given fields: userId, endtime
 func (_m *MockAPI) SetUserStatusTimedDND(userId string, endtime int64) (*model.Status, *model.AppError) {
 	ret := _m.Called(userId, endtime)
@@ -13332,6 +13561,67 @@ func (_c *MockAPI_UpdatePost_Call) Return(_a0 *model.Post, _a1 *model.AppError) 
 }
 
 func (_c *MockAPI_UpdatePost_Call) RunAndReturn(run func(*model.Post) (*model.Post, *model.AppError)) *MockAPI_UpdatePost_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdatePostWithOptions provides a mock function with given fields: post, options
+func (_m *MockAPI) UpdatePostWithOptions(post *model.Post, options *model.UpdatePostOptions) (*model.Post, *model.AppError) {
+	ret := _m.Called(post, options)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdatePostWithOptions")
+	}
+
+	var r0 *model.Post
+	var r1 *model.AppError
+	if rf, ok := ret.Get(0).(func(*model.Post, *model.UpdatePostOptions) (*model.Post, *model.AppError)); ok {
+		return rf(post, options)
+	}
+	if rf, ok := ret.Get(0).(func(*model.Post, *model.UpdatePostOptions) *model.Post); ok {
+		r0 = rf(post, options)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*model.Post)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(*model.Post, *model.UpdatePostOptions) *model.AppError); ok {
+		r1 = rf(post, options)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*model.AppError)
+		}
+	}
+
+	return r0, r1
+}
+
+// MockAPI_UpdatePostWithOptions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdatePostWithOptions'
+type MockAPI_UpdatePostWithOptions_Call struct {
+	*mock.Call
+}
+
+// UpdatePostWithOptions is a helper method to define mock.On call
+//   - post *model.Post
+//   - options *model.UpdatePostOptions
+func (_e *MockAPI_Expecter) UpdatePostWithOptions(post interface{}, options interface{}) *MockAPI_UpdatePostWithOptions_Call {
+	return &MockAPI_UpdatePostWithOptions_Call{Call: _e.mock.On("UpdatePostWithOptions", post, options)}
+}
+
+func (_c *MockAPI_UpdatePostWithOptions_Call) Run(run func(post *model.Post, options *model.UpdatePostOptions)) *MockAPI_UpdatePostWithOptions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(*model.Post), args[1].(*model.UpdatePostOptions))
+	})
+	return _c
+}
+
+func (_c *MockAPI_UpdatePostWithOptions_Call) Return(_a0 *model.Post, _a1 *model.AppError) *MockAPI_UpdatePostWithOptions_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAPI_UpdatePostWithOptions_Call) RunAndReturn(run func(*model.Post, *model.UpdatePostOptions) (*model.Post, *model.AppError)) *MockAPI_UpdatePostWithOptions_Call {
 	_c.Call.Return(run)
 	return _c
 }
