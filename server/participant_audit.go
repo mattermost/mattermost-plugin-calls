@@ -4,8 +4,11 @@
 package main
 
 import (
+	"sort"
+	"strings"
 	"time"
 
+	"github.com/mattermost/mattermost-plugin-calls/server/db"
 	"github.com/mattermost/mattermost-plugin-calls/server/public"
 )
 
@@ -58,4 +61,43 @@ func (p *Plugin) recordScreenShareBackstop(call *public.Call) {
 		p.LogError("calls audit: failed to backstop screen shares",
 			"callID", call.ID, "err", err.Error())
 	}
+}
+
+// logCallAttendance writes one line per ended call listing everyone who joined,
+// so log consumers don't have to rebuild attendance from the per-join lines.
+// Participants are the union of calls_v2_participants and call.Participants, as
+// in the audit report, so a call that started before auditing still lists its
+// attendees. Plugin log values are stringified over RPC, so lists are joined
+// into comma-separated strings rather than passed as slices.
+func (p *Plugin) logCallAttendance(call *public.Call) {
+	userIDs := map[string]struct{}{}
+	for _, id := range call.Participants {
+		userIDs[id] = struct{}{}
+	}
+
+	var phoneNumbers []string
+	participants, err := p.store.GetParticipantsForCalls([]string{call.ID}, db.GetCallOpts{FromWriter: true})
+	if err != nil {
+		p.LogError("calls audit: failed to get participants for ended call",
+			"callID", call.ID, "err", err.Error())
+	}
+	for identity, cp := range participants[call.ID] {
+		if cp.IdentityType == public.IdentityTypePhone {
+			phoneNumbers = append(phoneNumbers, identity)
+			continue
+		}
+		userIDs[identity] = struct{}{}
+	}
+
+	sortedUserIDs := mapKeys(userIDs)
+	sort.Strings(sortedUserIDs)
+	sort.Strings(phoneNumbers)
+
+	p.LogInfo("calls audit: call ended",
+		"event", "call_ended",
+		"callID", call.ID,
+		"channelID", call.ChannelID,
+		"channelDisplayName", p.resolveChannelName(call.ChannelID).display,
+		"participantUserIDs", strings.Join(sortedUserIDs, ","),
+		"participantPhoneNumbers", strings.Join(phoneNumbers, ","))
 }

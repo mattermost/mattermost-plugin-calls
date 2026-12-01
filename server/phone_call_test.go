@@ -725,6 +725,10 @@ func newPhoneCallTest(t *testing.T, participants ...*livekit.ParticipantInfo) *p
 		{ChannelId: tc.channelID, UserId: tc.p.botID},
 	}, nil).Maybe()
 	mockAPI.On("GetUser", tc.callerID).Return(&model.User{Id: tc.callerID, Username: "caller"}, nil).Maybe()
+	mockAPI.On("GetUsersInChannel", tc.channelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{
+		{Id: tc.callerID, Username: "caller"},
+		{Id: tc.p.botID, Username: "calls"},
+	}, nil).Maybe()
 	mockAllLogs(mockAPI)
 
 	// Built last: newAPIRouter calls into the metrics mock.

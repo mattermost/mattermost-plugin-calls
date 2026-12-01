@@ -512,6 +512,7 @@ func TestHandleLiveKitSIPParticipant(t *testing.T) {
 		setupLock(mockAPI, mockMetrics, channelID)
 		mockAPI.On("GetChannel", channelID).Return(&model.Channel{Id: channelID, Type: model.ChannelTypeDirect}, nil)
 		mockAPI.On("GetChannelMembers", channelID, 0, 10).Return(model.ChannelMembers{{ChannelId: channelID, UserId: botID}}, nil)
+		mockAPI.On("GetUsersInChannel", channelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{{Id: botID, Username: "calls"}}, nil)
 		mockAPI.On("UpdatePost", mock.AnythingOfType("*model.Post")).Return(&model.Post{Id: postID}, nil)
 		mockAPI.On("GetConfig").Return(&model.Config{}, nil)
 
@@ -562,6 +563,7 @@ func TestHandleLiveKitSIPParticipant(t *testing.T) {
 		setupLock(mockAPI, mockMetrics, channelID)
 		mockAPI.On("GetChannel", channelID).Return(&model.Channel{Id: channelID, Type: model.ChannelTypeDirect}, nil)
 		mockAPI.On("GetChannelMembers", channelID, 0, 10).Return(model.ChannelMembers{{ChannelId: channelID, UserId: botID}}, nil)
+		mockAPI.On("GetUsersInChannel", channelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{{Id: botID, Username: "calls"}}, nil)
 		mockAPI.On("UpdatePost", mock.MatchedBy(func(post *model.Post) bool {
 			return post.Id == postID && post.GetProp("call_status") == callStatusDeclined
 		})).Return(&model.Post{Id: postID}, nil).Once()

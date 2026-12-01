@@ -325,18 +325,21 @@ func (p *Plugin) resolveChannelNames(calls []*public.Call) map[string]auditChann
 		if _, ok := out[call.ChannelID]; ok {
 			continue
 		}
-		ch, appErr := p.API.GetChannel(call.ChannelID)
-		if appErr != nil {
-			out[call.ChannelID] = auditChannel{}
-			continue
-		}
-		display := ch.DisplayName
-		if ch.Type == model.ChannelTypeDirect {
-			display = p.synthesizeDMName(call.ChannelID)
-		}
-		out[call.ChannelID] = auditChannel{name: ch.Name, display: display}
+		out[call.ChannelID] = p.resolveChannelName(call.ChannelID)
 	}
 	return out
+}
+
+func (p *Plugin) resolveChannelName(channelID string) auditChannel {
+	ch, appErr := p.API.GetChannel(channelID)
+	if appErr != nil {
+		return auditChannel{}
+	}
+	display := ch.DisplayName
+	if ch.Type == model.ChannelTypeDirect {
+		display = p.synthesizeDMName(channelID)
+	}
+	return auditChannel{name: ch.Name, display: display}
 }
 
 // synthesizeDMName builds a readable name for a DM channel from its members'

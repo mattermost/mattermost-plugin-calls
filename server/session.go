@@ -548,6 +548,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 			"nodeID", p.nodeID,
 			"reason", "last_left",
 			"sessionCount", 0)
+		p.logCallAttendance(&state.Call)
 
 		p.publishCallEnd(channelID, state.Call.ID, endReason)
 

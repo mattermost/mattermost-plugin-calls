@@ -687,6 +687,18 @@ func TestCleanUpState(t *testing.T) {
 				"nodeID", mock.Anything, "reason", mock.Anything,
 				"sessionsDeleted", mock.Anything).Once()
 
+			mockAPI.On("GetChannel", channelID).Return(&model.Channel{
+				Id: channelID, Type: model.ChannelTypeOpen, DisplayName: "Town Square",
+			}, nil).Once()
+			mockAPI.On("LogInfo", "calls audit: call ended",
+				"origin", mock.AnythingOfType("string"),
+				"event", "call_ended",
+				"callID", callID,
+				"channelID", channelID,
+				"channelDisplayName", "Town Square",
+				"participantUserIDs", "",
+				"participantPhoneNumbers", "").Once()
+
 			mockAPI.On("KVSetWithOptions", mock.Anything, mock.Anything, mock.Anything).Return(true, nil)
 
 			mockMetrics.On("ObserveClusterMutexGrabTime", "mutex_call", mock.AnythingOfType("float64"))

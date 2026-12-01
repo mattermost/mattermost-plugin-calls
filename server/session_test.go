@@ -362,6 +362,7 @@ func TestRemoveUserSessionPhoneCall(t *testing.T) {
 	// The DM is a phone-call container (bot is a member).
 	mockAPI.On("GetChannel", channelID).Return(&model.Channel{Id: channelID, Type: model.ChannelTypeDirect}, nil)
 	mockAPI.On("GetChannelMembers", channelID, 0, 10).Return(model.ChannelMembers{{ChannelId: channelID, UserId: botID}}, nil)
+	mockAPI.On("GetUsersInChannel", channelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{{Id: botID, Username: "calls"}}, nil)
 	mockAPI.On("UpdatePost", mock.AnythingOfType("*model.Post")).Return(&model.Post{Id: postID}, nil)
 
 	err := p.removeUserSession(state, humanUserID, humanConnID, humanConnID, channelID)

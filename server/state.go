@@ -447,6 +447,7 @@ func (p *Plugin) cleanCallState(call *public.Call, reason string, endReason call
 		"nodeID", p.nodeID,
 		"reason", reason,
 		"sessionsDeleted", deleted)
+	p.logCallAttendance(call)
 
 	jobs, err := p.store.GetActiveCallJobs(call.ID, db.GetCallJobOpts{
 		FromWriter: true,

@@ -4,6 +4,8 @@
 package main
 
 import (
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/mattermost/mattermost-plugin-calls/server/db"
@@ -14,6 +16,7 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
 
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -132,4 +135,85 @@ func TestRecordScreenShareBackstopNoEnd(t *testing.T) {
 	got, err := store.GetScreenSharesForCalls([]string{callID}, db.GetCallOpts{FromWriter: true})
 	require.NoError(t, err)
 	require.Equal(t, int64(0), got[callID][0].StopAt, "a live call must not have shares backstopped")
+}
+
+func TestLogCallAttendance(t *testing.T) {
+	store, tearDown := NewTestStore(t)
+	defer tearDown()
+
+	expectLine := func(mockAPI *pluginMocks.MockAPI, call *public.Call, display string, userIDs, phoneNumbers []string) {
+		sort.Strings(userIDs)
+		sort.Strings(phoneNumbers)
+		mockAPI.On("LogInfo", "calls audit: call ended",
+			"origin", mock.AnythingOfType("string"),
+			"event", "call_ended",
+			"callID", call.ID,
+			"channelID", call.ChannelID,
+			"channelDisplayName", display,
+			"participantUserIDs", strings.Join(userIDs, ","),
+			"participantPhoneNumbers", strings.Join(phoneNumbers, ",")).Once()
+	}
+
+	t.Run("lists users and phone numbers from the participants table and the call", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}, store: store}
+
+		recorded, legacy := model.NewId(), model.NewId()
+		const phone = "+15551234567"
+		call := &public.Call{
+			ID:           model.NewId(),
+			ChannelID:    model.NewId(),
+			EndAt:        9000,
+			Participants: []string{recorded, legacy},
+		}
+		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, recorded, 1000))
+		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypePhone, phone, 1500))
+
+		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
+			Id: call.ChannelID, Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
+		}, nil)
+		expectLine(mockAPI, call, "Town Square", []string{recorded, legacy}, []string{phone})
+
+		p.logCallAttendance(call)
+	})
+
+	t.Run("synthesizes a direct message display name from its members", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}, store: store}
+		p.botID = model.NewId()
+
+		alice, bob := model.NewId(), model.NewId()
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId(), EndAt: 9000}
+		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, alice, 1000))
+		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, bob, 1000))
+
+		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
+			Id: call.ChannelID, Name: "a__b", Type: model.ChannelTypeDirect,
+		}, nil)
+		mockAPI.On("GetUsersInChannel", call.ChannelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{
+			{Id: bob, Username: "bob"},
+			{Id: p.botID, Username: "calls"},
+			{Id: alice, Username: "alice"},
+		}, nil)
+		expectLine(mockAPI, call, "alice, bob", []string{alice, bob}, nil)
+
+		p.logCallAttendance(call)
+	})
+
+	t.Run("still logs with a blank display name when the channel can't be fetched", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}, store: store}
+
+		u1 := model.NewId()
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId(), EndAt: 9000}
+		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, u1, 1000))
+
+		mockAPI.On("GetChannel", call.ChannelID).Return(nil, &model.AppError{Message: "boom"})
+		expectLine(mockAPI, call, "", []string{u1}, nil)
+
+		p.logCallAttendance(call)
+	})
 }
