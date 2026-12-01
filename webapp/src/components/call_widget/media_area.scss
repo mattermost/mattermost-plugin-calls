@@ -1,21 +1,9 @@
 .CallWidgetMediaArea__expander {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 300ms ease-in-out;
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-}
-
-.CallWidgetMediaArea__expander--collapsed {
-  grid-template-rows: 0fr;
-  pointer-events: none;
-}
-
-.CallWidgetMediaArea__clip {
   overflow: hidden;
-  min-height: 0;
+}
+
+.CallWidgetMediaArea__expander--closing {
+  pointer-events: none;
 }
 
 .CallWidgetMediaArea {

@@ -17,7 +17,7 @@ import {StyledTooltip} from 'src/components/shared';
 import Shortcut from 'src/components/shortcut';
 import {CallAlertConfigs} from 'src/constants';
 
-import DeviceMenu from './device_menu';
+import DeviceMenu, {DeviceMenuSection} from './device_menu';
 import {getSelectableDevices} from './device_selection';
 import UnavailableIconWrapper from './unavailable_icon_wrapper';
 
@@ -41,6 +41,11 @@ export type DeviceControlProps = {
     devices: MediaDeviceInfo[];
     selectedDeviceId?: string;
     onSelectDevice: (device: MediaDeviceInfo) => void;
+
+    // Microphone only: speakers, listed under the microphones in the same menu.
+    outputDevices?: MediaDeviceInfo[];
+    selectedOutputDeviceId?: string;
+    onSelectOutputDevice?: (device: MediaDeviceInfo) => void;
     disabled?: boolean;
 
     // Only shown while the device is ready.
@@ -149,11 +154,19 @@ export default function DeviceControl(props: DeviceControlProps) {
 
     // Switching while starting would race the setup.
     const devices = getSelectableDevices(props.devices);
-    const menuDisabled = toggleDisabled || devices.length === 0;
+    const outputDevices = props.onSelectOutputDevice ? getSelectableDevices(props.outputDevices ?? []) : [];
+    const menuDisabled = toggleDisabled || (devices.length === 0 && outputDevices.length === 0);
     const menuOpen = !menuDisabled && props.menuOpen;
 
     const toggleName = formatMessage(kindDisplay.name);
-    const menuLabel = formatMessage(kindDisplay.menuLabel);
+    const menuLabel = outputDevices.length > 0 ? formatMessage({defaultMessage: 'Microphone and speaker options'}) : formatMessage(kindDisplay.menuLabel);
+    const extraSections: DeviceMenuSection[] = outputDevices.length > 0 && props.onSelectOutputDevice ? [{
+        id: 'audiooutput',
+        title: formatMessage({defaultMessage: 'Audio output'}),
+        devices: outputDevices,
+        selectedDeviceId: props.selectedOutputDeviceId,
+        onSelect: props.onSelectOutputDevice,
+    }] : [];
     const menuID = props.menuId ?? `${props.id}-menu`;
 
     const closeMenu = (returnFocus: boolean) => {
@@ -280,6 +293,8 @@ export default function DeviceControl(props: DeviceControlProps) {
                     onSelect={props.onSelectDevice}
                     onClose={closeMenu}
                     unlabeledDevice={kindDisplay.unlabeledDevice}
+                    title={toggleName}
+                    extraSections={extraSections}
                     className='DeviceControl__menu'
                     menuRef={props.menuRef}
                 />

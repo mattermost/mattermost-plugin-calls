@@ -13,6 +13,7 @@ import {UserProfile} from '@mattermost/types/users';
 import {IDMappedObjects} from '@mattermost/types/utilities';
 import {Theme} from 'mattermost-redux/selectors/entities/preferences';
 import {MediaControlBar, MediaController, MediaFullscreenButton} from 'media-chrome/dist/react';
+import {MotionConfig} from 'motion/react';
 import React from 'react';
 import {OverlayTrigger, Tooltip} from 'react-bootstrap';
 import {defineMessage, IntlShape, MessageDescriptor} from 'react-intl';
@@ -26,7 +27,7 @@ import {Badge} from 'src/components/badge';
 import {CallStatusTimer} from 'src/components/call_status_timer';
 import CameraControl from 'src/components/call_widget/camera_control';
 import DeviceControl, {DeviceControlKind} from 'src/components/call_widget/device_control';
-import {getSelectableDevices, getSelectedAudioInputId} from 'src/components/call_widget/device_selection';
+import {getSelectableDevices, getSelectedAudioDeviceId} from 'src/components/call_widget/device_selection';
 import DotMenu, {DotMenuButton, DropdownMenu} from 'src/components/dot_menu/dot_menu';
 import {AudioInputPermissionsErr} from 'src/components/error_modal/error_messages';
 import CallParticipantRHS from 'src/components/expanded_view/call_participant_rhs';
@@ -90,8 +91,8 @@ import {
     untranslatable,
 } from 'src/utils';
 import {serverDismissedAt} from 'src/utils/clock_skew';
-import {CallAlertID, CAMERA_ALERT_IDS, CAMERA_ERROR_ALERT_IDS, isVideoMode} from 'src/video_mode';
-import styled, {createGlobalStyle, css} from 'styled-components';
+import {CallAlertID, CAMERA_ALERT_IDS, CAMERA_ERROR_ALERT_IDS, isVideoMode, showCameras} from 'src/video_mode';
+import styled, {createGlobalStyle, css, keyframes} from 'styled-components';
 
 import CallHeader, {HeaderWarning} from './call_header';
 import {CallSettingsButton} from './call_settings';
@@ -148,6 +149,7 @@ interface Props extends RouteComponentProps {
     dmVideoEnabled: boolean;
     isPhoneCall: boolean;
     isCameraOn: boolean;
+    isOtherCameraOn: boolean;
     ownConnectionState: ConnectionState;
     syncCallClientToStore: (client: CallClient, options: CallStoreSyncOptions) => () => void;
     fetchCallState: (channelID: string) => void;
@@ -164,7 +166,9 @@ interface State {
     leaveMenuOpen: boolean,
     deviceMenu: DeviceControlKind | null,
     audioInputs: MediaDeviceInfo[],
+    audioOutputs: MediaDeviceInfo[],
     currentAudioInputDevice: MediaDeviceInfo | null,
+    currentAudioOutputDevice: MediaDeviceInfo | null,
 
     // The connection state whose notice was dismissed; a change of state shows the notice again.
     dismissedConnectionState: ConnectionState | null,
@@ -345,7 +349,9 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             leaveMenuOpen: false,
             deviceMenu: null,
             audioInputs: [],
+            audioOutputs: [],
             currentAudioInputDevice: null,
+            currentAudioOutputDevice: null,
             dismissedConnectionState: null,
         };
 
@@ -476,7 +482,9 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     setAudioDevices = (devices: MediaDevices) => {
         this.setState({
             audioInputs: devices.inputs,
+            audioOutputs: devices.outputs,
             currentAudioInputDevice: getCallsClient()?.currentAudioInputDevice ?? this.state.currentAudioInputDevice,
+            currentAudioOutputDevice: getCallsClient()?.currentAudioOutputDevice ?? this.state.currentAudioOutputDevice,
             alerts: {
                 ...this.state.alerts,
                 missingAudioInput: {
@@ -558,6 +566,14 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             getCallsClient()?.setAudioInputDevice(device);
         }
         this.setState({currentAudioInputDevice: device});
+    };
+
+    onAudioOutputDeviceClick = (device: MediaDeviceInfo) => {
+        if (device.deviceId !== this.state.currentAudioOutputDevice?.deviceId) {
+            logDebug(`ExpandedView.onAudioOutputDeviceClick: switching audio output to '${device.label}'`);
+            getCallsClient()?.setAudioOutputDevice(device);
+        }
+        this.setState({currentAudioOutputDevice: device});
     };
 
     // Only the newest camera error shows, and all of them clear once the camera turns on.
@@ -1211,6 +1227,14 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     };
 
     render() {
+        return (
+            <MotionConfig reducedMotion='user'>
+                {this.renderCallWindow()}
+            </MotionConfig>
+        );
+    }
+
+    renderCallWindow() {
         if ((!this.props.show || !window.callsClient) && !window.opener) {
             return null;
         }
@@ -1289,10 +1313,20 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const closeViewLabel = formatMessage({defaultMessage: 'Close window'});
 
         const videoMode = this.isVideoMode();
+
+        // A share always takes the stage. Otherwise it follows the widget's camera rule, with the participants grid in its place.
+        const showVideoStage = videoMode && (Boolean(this.props.screenSharingSession) || showCameras({
+            videoMode,
+            isDMCalling: this.props.isDMCalling,
+            clientConnecting: this.props.clientConnecting,
+            isCameraOn: this.props.isCameraOn,
+            isOtherCameraOn: this.props.isOtherCameraOn,
+        }));
         const callName = this.props.connectedDMUser ? getUserDisplayName(this.props.connectedDMUser) : this.props.channelDisplayName;
         const handRaised = this.isHandRaised();
         const raiseHandText = handRaised ? formatMessage({defaultMessage: 'Lower hand'}) : formatMessage({defaultMessage: 'Raise hand'});
         const micDevices = getSelectableDevices(this.state.audioInputs);
+        const speakerDevices = getSelectableDevices(this.state.audioOutputs);
         const recordItem = videoMode && isHost && this.props.recordingsEnabled ? {
             isRecording,
             disabled: this.props.isDMCalling,
@@ -1315,7 +1349,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                         <CallHeader
                             title={formatMessage({defaultMessage: 'Call · {name}'}, {name: callName})}
                             clientConnecting={this.props.clientConnecting}
-                            participantCount={this.props.sessions.length}
+                            participantCount={isDMChannel(this.props.channel) ? undefined : this.props.sessions.length}
                             recordingBadge={this.renderRecordingBadge()}
                             isSharing={isSharing}
                             onStopSharing={this.onShareScreenToggle}
@@ -1360,14 +1394,14 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                     </div>
                     }
 
-                    {videoMode && this.props.currentSession &&
+                    {showVideoStage && this.props.currentSession &&
                     <DMVideoStage
                         selfSessionID={this.props.currentSession.session_id}
                         otherSessionID={this.props.otherSessions[0]?.session_id}
                     />
                     }
 
-                    {!videoMode && !this.props.screenSharingSession && this.props.currentSession && this.props.channel &&
+                    {!showVideoStage && !this.props.screenSharingSession && this.props.currentSession && this.props.channel &&
                     <ParticipantsGrid
                         callID={this.props.channel.id}
                         callHostID={this.props.callHostID}
@@ -1429,8 +1463,11 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                         status={micStatus}
                                         onToggle={this.onMuteToggle}
                                         devices={micDevices}
-                                        selectedDeviceId={getSelectedAudioInputId(micDevices, this.state.currentAudioInputDevice ?? callsClient.currentAudioInputDevice)}
+                                        selectedDeviceId={getSelectedAudioDeviceId(micDevices, this.state.currentAudioInputDevice ?? callsClient.currentAudioInputDevice)}
                                         onSelectDevice={this.onAudioInputDeviceClick}
+                                        outputDevices={speakerDevices}
+                                        selectedOutputDeviceId={getSelectedAudioDeviceId(speakerDevices, this.state.currentAudioOutputDevice ?? callsClient.currentAudioOutputDevice)}
+                                        onSelectOutputDevice={this.onAudioOutputDeviceClick}
                                         disabled={this.props.clientConnecting}
                                         shortcut={reverseKeyMappings.popout[MUTE_UNMUTE][0]}
                                         menuOpen={this.state.deviceMenu === 'audioinput'}
@@ -1723,6 +1760,17 @@ const UnreadIndicator = ({mentions}: { mentions?: number }) => {
     );
 };
 
+// Plays each time the chat thread is shown, since the panel is display: none until then.
+const chatDrawerIn = keyframes`
+    from {
+        transform: translateX(100%);
+    }
+
+    to {
+        transform: translateX(0);
+    }
+`;
+
 const ExpandedViewGlobalsStyle = createGlobalStyle<{ callThreadSelected: boolean }>`
     body.app__body #root {
         > #global-header,
@@ -1777,6 +1825,16 @@ const ExpandedViewGlobalsStyle = createGlobalStyle<{ callThreadSelected: boolean
 
         #sidebar-right {
             border: 0;
+            animation: ${chatDrawerIn} var(--duration-quick, 150ms) var(--ease-entrance, ease-out);
+        }
+
+        // Keeps the drawer from showing a horizontal scrollbar while it is still off the right edge.
+        overflow-x: hidden;
+
+        @media (prefers-reduced-motion: reduce) {
+            #sidebar-right {
+                animation: none;
+            }
         }
     }
 `;

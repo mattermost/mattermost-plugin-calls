@@ -99,7 +99,7 @@ import {CallStatusText} from './call_status_text';
 import CameraControl from './camera_control';
 import DeviceControl, {DeviceControlKind} from './device_control';
 import DeviceMenu from './device_menu';
-import {findDevice, getSelectableDevices, getSelectedAudioInputId} from './device_selection';
+import {findDevice, getSelectableDevices, getSelectedAudioDeviceId} from './device_selection';
 import JoinNotification from './join_notification';
 import MediaArea from './media_area';
 import UnavailableIconWrapper from './unavailable_icon_wrapper';
@@ -2160,6 +2160,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         const MenuIcon = HorizontalDotsIcon;
 
         const micDevices = getSelectableDevices(this.state.devices?.inputs ?? []);
+        const speakerDevices = getSelectableDevices(this.state.devices?.outputs ?? []);
         const videoMode = this.isVideoMode();
         const presenter = this.props.screenSharingSession ? this.props.profiles[this.props.screenSharingSession.user_id] : undefined;
 
@@ -2345,8 +2346,11 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                             status={this.state.micStatus}
                             onToggle={this.onMuteToggle}
                             devices={micDevices}
-                            selectedDeviceId={getSelectedAudioInputId(micDevices, this.state.currentAudioInputDevice ?? window.callsClient.currentAudioInputDevice)}
+                            selectedDeviceId={getSelectedAudioDeviceId(micDevices, this.state.currentAudioInputDevice ?? window.callsClient.currentAudioInputDevice)}
                             onSelectDevice={this.onAudioInputDeviceClick}
+                            outputDevices={speakerDevices}
+                            selectedOutputDeviceId={getSelectedAudioDeviceId(speakerDevices, this.state.currentAudioOutputDevice ?? window.callsClient.currentAudioOutputDevice)}
+                            onSelectOutputDevice={this.onAudioOutputDeviceClick}
                             disabled={this.props.clientConnecting}
                             shortcut={reverseKeyMappings.widget[MUTE_UNMUTE][0]}
                             menuOpen={this.state.deviceMenu === 'audioinput'}

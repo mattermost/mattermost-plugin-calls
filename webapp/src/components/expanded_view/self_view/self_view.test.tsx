@@ -1,8 +1,9 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
 import {CurrentCallData, CurrentCallDataDefault} from 'src/types/types';
@@ -31,6 +32,14 @@ const tile = () => screen.getByTestId('calls-self-view-tile');
 const announcer = () => screen.getByRole('status');
 
 describe('SelfView', () => {
+    beforeAll(() => {
+        MotionGlobalConfig.skipAnimations = true;
+    });
+
+    afterAll(() => {
+        MotionGlobalConfig.skipAnimations = false;
+    });
+
     beforeEach(() => {
         window.currentCallData = {...CurrentCallDataDefault};
     });
@@ -227,18 +236,13 @@ describe('SelfView', () => {
     });
 
     describe('dragging', () => {
-        const at = (x: number, y: number) => `translate3d(${x}px, ${y}px, 0)`;
-
         // With the default sizes, the view's corner positions inside the 16px margin.
-        const TOP_LEFT = at(16, 16);
-        const BOTTOM_RIGHT = at(784, 472);
+        const TOP_LEFT = {x: 16, y: 16};
+        const BOTTOM_RIGHT = {x: 784, y: 472};
 
         const originalResizeObserver = window.ResizeObserver;
 
         let stage: {width: number; height: number};
-        let frames: Map<number, FrameRequestCallback>;
-        let nextFrameID: number;
-        let now: number;
         let resize: () => void;
         let disconnect: jest.Mock;
 
@@ -262,19 +266,6 @@ describe('SelfView', () => {
             jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function height(this: HTMLElement) {
                 return sizeOf(this, stage.height, 112);
             });
-
-            frames = new Map();
-            nextFrameID = 0;
-            now = 0;
-            jest.spyOn(performance, 'now').mockImplementation(() => now);
-            jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-                nextFrameID += 1;
-                frames.set(nextFrameID, callback);
-                return nextFrameID;
-            });
-            jest.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
-                frames.delete(id);
-            });
         });
 
         afterEach(() => {
@@ -282,23 +273,27 @@ describe('SelfView', () => {
             window.ResizeObserver = originalResizeObserver;
         });
 
-        const runFrame = () => {
-            const [id, callback] = frames.entries().next().value as [number, FrameRequestCallback];
-            frames.delete(id);
-            now += 16;
-            callback(now);
+        // Motion leaves a zero offset out of the transform.
+        const offset = () => {
+            const translate = (axis: 'X' | 'Y') => Number(new RegExp(`translate${axis}\\((-?[\\d.]+)px\\)`).exec(tile().style.transform)?.[1] ?? 0);
+            return {x: translate('X'), y: translate('Y')};
         };
 
-        const runFrames = () => {
-            let count = 0;
-            while (frames.size > 0 && count < 1000) {
-                runFrame();
-                count += 1;
+        // Motion draws on the next animation frame.
+        const nextFrame = () => act(() => new Promise<void>((resolve) => {
+            requestAnimationFrame(() => resolve());
+        }));
+
+        const expectOffset = (expected: {x: number; y: number}) => waitFor(() => expect(offset()).toEqual(expected));
+
+        const withAnimations = async (run: () => Promise<void>) => {
+            MotionGlobalConfig.skipAnimations = false;
+            try {
+                await run();
+            } finally {
+                MotionGlobalConfig.skipAnimations = true;
             }
-            return count;
         };
-
-        const transform = () => tile().style.transform;
 
         const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel', clientX: number, clientY: number, timeStamp: number) => {
             const event = new MouseEvent(type.toLowerCase(), {bubbles: true, clientX, clientY, button: 0});
@@ -336,33 +331,34 @@ describe('SelfView', () => {
             expect(announcer()).toBeEmptyDOMElement();
         });
 
-        test('starts in its corner', () => {
+        test('starts in its corner', async () => {
             renderSelfView();
 
-            expect(transform()).toBe(BOTTOM_RIGHT);
+            await expectOffset(BOTTOM_RIGHT);
         });
 
-        test('springs into its new corner after a release', () => {
+        test('springs into its new corner after a release, carrying the throw', () => withAnimations(async () => {
             renderSelfView();
 
             pointer('pointerDown', 900, 500, 1);
             pointer('pointerMove', 600, 300, 50);
             pointer('pointerMove', 100, 50, 100);
+
+            // Dragged past the stage's edge, so clamped to it.
+            await expectOffset({x: 0, y: 22});
+
             pointer('pointerUp', 100, 50, 110);
+            const seen: Array<{x: number; y: number}> = [];
+            await waitFor(() => {
+                seen.push(offset());
+                expect(offset()).toEqual(TOP_LEFT);
+            }, {timeout: 2000});
 
-            // Released where it was dragged to, clamped to the stage.
-            expect(transform()).toBe(at(0, 22));
+            expect(seen.length).toBeGreaterThan(2);
+            expect(Math.min(...seen.map((point) => point.x))).toBeLessThan(0);
+        }));
 
-            runFrame();
-            expect(transform()).not.toBe(at(0, 22));
-            expect(transform()).not.toBe(TOP_LEFT);
-
-            expect(runFrames()).toBeGreaterThan(1);
-            expect(transform()).toBe(TOP_LEFT);
-            expect(frames.size).toBe(0);
-        });
-
-        test('jumps straight to the corner when reduced motion is preferred', () => {
+        test('jumps straight to the corner when reduced motion is preferred', () => withAnimations(async () => {
             Object.defineProperty(window, 'matchMedia', {
                 configurable: true,
                 writable: true,
@@ -374,26 +370,28 @@ describe('SelfView', () => {
                 pointer('pointerDown', 900, 500, 1);
                 pointer('pointerMove', 100, 50, 50);
                 pointer('pointerUp', 100, 50, 60);
+                await nextFrame();
 
                 expect(tile()).toHaveAttribute('data-corner', 'top-left');
-                expect(transform()).toBe(TOP_LEFT);
-                expect(frames.size).toBe(0);
+                expect(offset()).toEqual(TOP_LEFT);
             } finally {
                 Reflect.deleteProperty(window, 'matchMedia');
             }
-        });
+        }));
 
-        test('a click without a real move leaves the view where it is', () => {
+        test('a click without a real move leaves the view where it is', async () => {
             renderSelfView();
+            await expectOffset(BOTTOM_RIGHT);
 
             pointer('pointerDown', 900, 500, 1);
             pointer('pointerMove', 902, 501, 5);
-            expect(transform()).toBe(BOTTOM_RIGHT);
+            await nextFrame();
+            expect(offset()).toEqual(BOTTOM_RIGHT);
             pointer('pointerUp', 902, 501, 10);
-            runFrames();
+            await nextFrame();
 
             expect(tile()).toHaveAttribute('data-corner', 'bottom-right');
-            expect(transform()).toBe(BOTTOM_RIGHT);
+            expect(offset()).toEqual(BOTTOM_RIGHT);
             expect(announcer()).toBeEmptyDOMElement();
         });
 
@@ -422,21 +420,22 @@ describe('SelfView', () => {
             expect(tile()).toHaveAttribute('data-corner', 'bottom-right');
         });
 
-        test('a cancelled pointer puts the view back in its corner', () => {
+        test('a cancelled pointer puts the view back in its corner', async () => {
             renderSelfView();
 
             pointer('pointerDown', 900, 500, 1);
             pointer('pointerMove', 100, 50, 50);
+            await expectOffset({x: 0, y: 22});
             pointer('pointerCancel', 100, 50, 60);
-            runFrames();
 
+            await expectOffset(BOTTOM_RIGHT);
             expect(tile()).toHaveAttribute('data-corner', 'bottom-right');
-            expect(transform()).toBe(BOTTOM_RIGHT);
             expect(announcer()).toBeEmptyDOMElement();
 
             // The drag is over, so later moves do nothing.
             pointer('pointerMove', 100, 50, 70);
-            expect(transform()).toBe(BOTTOM_RIGHT);
+            await nextFrame();
+            expect(offset()).toEqual(BOTTOM_RIGHT);
         });
 
         test('captures the pointer during a drag and releases it after', () => {
@@ -464,29 +463,41 @@ describe('SelfView', () => {
         });
 
         describe('when the stage resizes', () => {
-            test('keeps the view in its corner', () => {
+            test('keeps the view in its corner', async () => {
                 renderSelfView();
 
                 stage = {width: 800, height: 500};
                 resize();
 
-                expect(transform()).toBe(at(584, 372));
+                await expectOffset({x: 584, y: 372});
             });
 
-            test('leaves the view alone while it is being dragged or animating', () => {
+            test('leaves the view alone while it is being dragged', async () => {
                 renderSelfView();
 
                 pointer('pointerDown', 900, 500, 1);
                 pointer('pointerMove', 600, 300, 50);
-                const dragged = transform();
+                await expectOffset({x: 484, y: 272});
                 resize();
-                expect(transform()).toBe(dragged);
+                await nextFrame();
 
-                pointer('pointerUp', 600, 300, 60);
-                const released = transform();
-                resize();
-                expect(transform()).toBe(released);
+                expect(offset()).toEqual({x: 484, y: 272});
             });
+
+            test('springs on to the moved corner instead of jumping when it resizes mid-spring', () => withAnimations(async () => {
+                renderSelfView();
+
+                // A slow drag up, so the view settles into the top right without a throw.
+                pointer('pointerDown', 900, 500, 1);
+                pointer('pointerMove', 900, 100, 50);
+                pointer('pointerUp', 900, 100, 200);
+                stage = {width: 800, height: 500};
+                resize();
+                await nextFrame();
+
+                expect(offset().x).toBeGreaterThan(584);
+                await waitFor(() => expect(offset()).toEqual({x: 584, y: 16}), {timeout: 2000});
+            }));
 
             test('stops observing when unmounted', () => {
                 const {unmount} = renderSelfView();

@@ -15,9 +15,9 @@ export function findDevice(devices: MediaDeviceInfo[], current?: MediaDeviceInfo
     return byId || byLabel;
 }
 
-// Without a chosen device the browser captures from its system default: the "default"
+// Without a chosen device the browser uses its system default: the "default"
 // entry where it lists one (Chrome), otherwise the first device.
-export function getSelectedAudioInputId(devices: MediaDeviceInfo[], current?: MediaDeviceInfo | null): string | undefined {
+export function getSelectedAudioDeviceId(devices: MediaDeviceInfo[], current?: MediaDeviceInfo | null): string | undefined {
     const systemDefault = devices.find((device) => device.deviceId === 'default');
     return (findDevice(devices, current) || systemDefault || devices[0])?.deviceId;
 }

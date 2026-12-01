@@ -11,8 +11,8 @@ import MinusCircleOutlineIcon from '@mattermost/compass-icons/components/minus-c
 import MonitorAccountIcon from '@mattermost/compass-icons/components/monitor-account';
 import RecordCircleOutlineIcon from '@mattermost/compass-icons/components/record-circle-outline';
 import {Icon} from '@mattermost/compass-ui/components/icon';
-import classNames from 'classnames';
 import {getCurrentUserId, getUsers} from 'mattermost-redux/selectors/entities/users';
+import {AnimatePresence, domAnimation, LazyMotion, m, Transition} from 'motion/react';
 import React, {useEffect, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {useSelector} from 'react-redux';
@@ -21,16 +21,7 @@ import {sessionsInCurrentCallMap} from 'src/state/session/selectors';
 import {HostControlNotice, HostControlNoticeType} from 'src/types/types';
 import {getUserDisplayName} from 'src/utils';
 
-import {prefersReducedMotion} from '../self_view/self_view_position';
-import {
-    addNotice,
-    markLeaving,
-    NOTICE_FADE_MS,
-    NOTICE_TIMEOUT_MS,
-    NoticeKind,
-    removeNotice,
-    StackNotice,
-} from './notice_queue';
+import {addNotice, NOTICE_TIMEOUT_MS, NoticeKind, removeNotice, StackNotice} from './notice_queue';
 
 const NOTICE_ICONS: Record<NoticeKind, React.ComponentType> = {
     joined: AccountPlusOutlineIcon,
@@ -46,6 +37,9 @@ type Props = {
 };
 
 const NO_SESSIONS: Record<string, UserSessionState> = {};
+
+const NOTICE_ENTER: Transition = {duration: 0.15, ease: 'easeOut'};
+const NOTICE_EXIT: Transition = {duration: 0.2, ease: 'easeIn'};
 
 let noticeCount = 0;
 
@@ -67,20 +61,11 @@ export default function CallNoticeStack({currentSessionID}: Props) {
 
     useEffect(() => () => timeoutsRef.current.forEach((t) => window.clearTimeout(t)), []);
 
-    const later = (fn: () => void, ms: number) => {
-        timeoutsRef.current.push(window.setTimeout(fn, ms));
-    };
-
-    const fadeOut = (id: string) => {
-        setNotices((current) => markLeaving(current, id));
-        later(() => setNotices((current) => removeNotice(current, id)), prefersReducedMotion() ? 0 : NOTICE_FADE_MS);
-    };
-
     const push = (kind: NoticeKind, message: string) => {
         noticeCount += 1;
         const id = `calls-notice-${noticeCount}`;
-        setNotices((current) => addNotice(current, {id, kind, message, transient: true, leaving: false}));
-        later(() => fadeOut(id), NOTICE_TIMEOUT_MS);
+        setNotices((current) => addNotice(current, {id, kind, message, transient: true}));
+        timeoutsRef.current.push(window.setTimeout(() => setNotices((current) => removeNotice(current, id)), NOTICE_TIMEOUT_MS));
     };
 
     const nameFor = (session: UserSessionState) => getUserDisplayName(profiles[session.user_id]) || formatMessage({defaultMessage: 'Someone'});
@@ -157,24 +142,32 @@ export default function CallNoticeStack({currentSessionID}: Props) {
             aria-label={formatMessage({defaultMessage: 'Call notifications'})}
             data-testid='calls-notice-stack'
         >
-            {notices.map((notice) => {
-                const NoticeIcon = NOTICE_ICONS[notice.kind];
-                return (
-                    <li
-                        key={notice.id}
-                        className={classNames('CallNoticeStack__notice', {
-                            'CallNoticeStack__notice--leaving': notice.leaving,
-                        })}
-                        data-kind={notice.kind}
-                    >
-                        <Icon
-                            size='16'
-                            glyph={<NoticeIcon/>}
-                        />
-                        <span>{notice.message}</span>
-                    </li>
-                );
-            })}
+            <LazyMotion
+                features={domAnimation}
+                strict={true}
+            >
+                <AnimatePresence>
+                    {notices.map((notice) => {
+                        const NoticeIcon = NOTICE_ICONS[notice.kind];
+                        return (
+                            <m.li
+                                key={notice.id}
+                                className='CallNoticeStack__notice'
+                                data-kind={notice.kind}
+                                initial={{opacity: 0, y: 8}}
+                                animate={{opacity: 1, y: 0, transition: NOTICE_ENTER}}
+                                exit={{opacity: 0, transition: NOTICE_EXIT}}
+                            >
+                                <Icon
+                                    size='16'
+                                    glyph={<NoticeIcon/>}
+                                />
+                                <span>{notice.message}</span>
+                            </m.li>
+                        );
+                    })}
+                </AnimatePresence>
+            </LazyMotion>
         </ul>
     );
 }

@@ -1,6 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import {animate, MotionValue, useMotionValue} from 'motion/react';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import type {SelfViewCorner} from 'src/types/types';
 
@@ -13,9 +14,6 @@ import {
     prefersReducedMotion,
     projectPosition,
     Size,
-    springSettled,
-    SpringState,
-    springStep,
 } from './self_view_position';
 
 export type CornerChangeReason = 'drag' | 'keyboard' | 'menu';
@@ -40,6 +38,8 @@ const DRAG_THRESHOLD_PX = 4;
 // Only the last stretch of a drag sets the release velocity, so a pause before letting go stops the throw.
 const VELOCITY_WINDOW_MS = 100;
 
+const SPRING = {type: 'spring', stiffness: 420, damping: 32} as const;
+
 const ZERO: Point = {x: 0, y: 0};
 
 const sizeOf = (el: HTMLElement | null): Size => ({width: el?.clientWidth ?? 0, height: el?.clientHeight ?? 0});
@@ -59,70 +59,55 @@ const releaseVelocity = (samples: DragState['samples']): Point => {
 
 const isFromControl = (target: EventTarget) => target instanceof Element && Boolean(target.closest('button, [role="menu"]'));
 
+// Without a velocity, the spring carries on from however fast the view is already moving.
+const springTo = (value: MotionValue<number>, target: number, velocity?: number) => {
+    animate(value, target, velocity === undefined ? SPRING : {...SPRING, velocity});
+};
+
 export function useSelfViewPosition({initialCorner, onCornerChange}: Options) {
     const [corner, setCorner] = useState(initialCorner);
     const [dragging, setDragging] = useState(false);
 
+    const x = useMotionValue(0);
+    const y = useMotionValue(0);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const tileRef = useRef<HTMLDivElement | null>(null);
     const cornerRef = useRef(initialCorner);
-    const springRef = useRef<SpringState>({position: ZERO, velocity: ZERO});
-    const frameRef = useRef<number | null>(null);
     const dragRef = useRef<DragState | null>(null);
     const onCornerChangeRef = useRef(onCornerChange);
     onCornerChangeRef.current = onCornerChange;
 
-    const apply = () => {
-        const {x, y} = springRef.current.position;
-        if (tileRef.current) {
-            tileRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        }
-    };
+    const position = (): Point => ({x: x.get(), y: y.get()});
 
     const targetFor = (target: SelfViewCorner) => cornerPosition(target, sizeOf(containerRef.current), sizeOf(tileRef.current));
 
     const stopAnimation = () => {
-        if (frameRef.current !== null) {
-            cancelAnimationFrame(frameRef.current);
-            frameRef.current = null;
-        }
+        x.stop();
+        y.stop();
     };
 
     const snap = useCallback(() => {
-        stopAnimation();
-        springRef.current = {position: targetFor(cornerRef.current), velocity: ZERO};
-        apply();
+        const target = targetFor(cornerRef.current);
+        x.jump(target.x);
+        y.jump(target.y);
     }, []);
 
-    const settle = () => {
-        stopAnimation();
+    // Velocity is in px per second.
+    const settle = (velocity?: Point) => {
         if (prefersReducedMotion()) {
             snap();
             return;
         }
-
-        let last = performance.now();
-        const frame = (now: number) => {
-            const target = targetFor(cornerRef.current);
-            springRef.current = springStep(springRef.current, target, (now - last) / 1000);
-            last = now;
-            if (springSettled(springRef.current, target)) {
-                springRef.current = {position: target, velocity: ZERO};
-                apply();
-                frameRef.current = null;
-                return;
-            }
-            apply();
-            frameRef.current = requestAnimationFrame(frame);
-        };
-        frameRef.current = requestAnimationFrame(frame);
+        const target = targetFor(cornerRef.current);
+        springTo(x, target.x, velocity?.x);
+        springTo(y, target.y, velocity?.y);
     };
 
-    const changeCorner = (next: SelfViewCorner, reason: CornerChangeReason) => {
+    const changeCorner = (next: SelfViewCorner, reason: CornerChangeReason, velocity?: Point) => {
         const changed = next !== cornerRef.current;
         cornerRef.current = next;
         setCorner(next);
-        settle();
+        settle(velocity);
         if (changed) {
             onCornerChangeRef.current(next, reason);
         }
@@ -145,8 +130,7 @@ export function useSelfViewPosition({initialCorner, onCornerChange}: Options) {
         endDrag(tileRef.current);
         cornerRef.current = drag.startCorner;
         setCorner(drag.startCorner);
-        springRef.current = {...springRef.current, velocity: ZERO};
-        settle();
+        settle(ZERO);
     };
 
     const cancelDragRef = useRef(cancelDrag);
@@ -167,13 +151,21 @@ export function useSelfViewPosition({initialCorner, onCornerChange}: Options) {
         return () => window.removeEventListener('keydown', onKeyDown, true);
     }, [dragging]);
 
+    const settleRef = useRef(settle);
+    settleRef.current = settle;
+
     useEffect(() => {
         const container = containerRef.current;
         if (!container || typeof ResizeObserver === 'undefined') {
             return undefined;
         }
         const observer = new ResizeObserver(() => {
-            if (!dragRef.current && frameRef.current === null) {
+            if (dragRef.current) {
+                return;
+            }
+            if (x.isAnimating() || y.isAnimating()) {
+                settleRef.current();
+            } else {
                 snap();
             }
         });
@@ -200,7 +192,7 @@ export function useSelfViewPosition({initialCorner, onCornerChange}: Options) {
         dragRef.current = {
             pointerID: e.pointerId,
             startPointer: {x: e.clientX, y: e.clientY},
-            startPosition: springRef.current.position,
+            startPosition: position(),
             startCorner: cornerRef.current,
             moved: false,
             samples: [{x: e.clientX, y: e.clientY, t: e.timeStamp}],
@@ -221,11 +213,9 @@ export function useSelfViewPosition({initialCorner, onCornerChange}: Options) {
         drag.moved = true;
         drag.samples = [...drag.samples, {x: e.clientX, y: e.clientY, t: e.timeStamp}]
             .filter((sample) => e.timeStamp - sample.t <= VELOCITY_WINDOW_MS);
-        springRef.current = {
-            position: clampPosition({x: drag.startPosition.x + dx, y: drag.startPosition.y + dy}, sizeOf(containerRef.current), sizeOf(tileRef.current)),
-            velocity: ZERO,
-        };
-        apply();
+        const next = clampPosition({x: drag.startPosition.x + dx, y: drag.startPosition.y + dy}, sizeOf(containerRef.current), sizeOf(tileRef.current));
+        x.jump(next.x);
+        y.jump(next.y);
     };
 
     const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -239,9 +229,8 @@ export function useSelfViewPosition({initialCorner, onCornerChange}: Options) {
             return;
         }
         const velocity = releaseVelocity(drag.samples.filter((sample) => e.timeStamp - sample.t <= VELOCITY_WINDOW_MS));
-        springRef.current = {...springRef.current, velocity: {x: velocity.x * 1000, y: velocity.y * 1000}};
-        const projected = projectPosition(springRef.current.position, velocity);
-        changeCorner(nearestCorner(projected, sizeOf(containerRef.current), sizeOf(tileRef.current)), 'drag');
+        const projected = projectPosition(position(), velocity);
+        changeCorner(nearestCorner(projected, sizeOf(containerRef.current), sizeOf(tileRef.current)), 'drag', {x: velocity.x * 1000, y: velocity.y * 1000});
     };
 
     const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -266,6 +255,7 @@ export function useSelfViewPosition({initialCorner, onCornerChange}: Options) {
         dragging,
         containerRef,
         setTileElement,
+        tileStyle: {x, y},
         moveTo: (next: SelfViewCorner) => changeCorner(next, 'menu'),
         tileHandlers: {onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown},
     };

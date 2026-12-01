@@ -43,6 +43,13 @@ describe('CallHeader', () => {
         expect(screen.getByTestId('call-status-timer').parentElement).toHaveTextContent('•2 participants');
     });
 
+    test('shows only the time when there is no participant count', () => {
+        renderHeader({participantCount: undefined});
+
+        expect(screen.getByTestId('call-status-timer').parentElement).toHaveTextContent(/^$/);
+        expect(screen.queryByText(/participant/)).not.toBeInTheDocument();
+    });
+
     test('puts incoming calls in the middle of the header', () => {
         renderHeader();
 

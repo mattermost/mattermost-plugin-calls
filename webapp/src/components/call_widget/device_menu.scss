@@ -46,6 +46,28 @@
     fill: var(--button-bg);
   }
 
+  .DeviceMenu__group {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .DeviceMenu__title {
+    padding: 8px 16px 4px;
+    color: rgba(var(--center-channel-color-rgb), 0.56);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 16px;
+    text-transform: uppercase;
+  }
+
+  .DeviceMenu__divider {
+    height: 1px;
+    margin: 8px 0;
+    background: rgba(var(--center-channel-color-rgb), 0.08);
+  }
+
   // Submenus of the More options menus, which pad their rows wider.
   &.DeviceMenu--submenu .DeviceMenu__item {
     padding: 8px 20px;

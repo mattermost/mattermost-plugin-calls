@@ -12,9 +12,6 @@ import {
     readSelfViewState,
     SELF_VIEW_MARGIN_PX,
     SELF_VIEW_STATE_DEFAULT,
-    springSettled,
-    SpringState,
-    springStep,
     writeSelfViewState,
 } from './self_view_position';
 
@@ -83,25 +80,6 @@ describe('cornerForArrowKey', () => {
         ['top-left', 'Enter'],
     ] as const)('returns null from %s with %s', (corner, key) => {
         expect(cornerForArrowKey(corner, key)).toBeNull();
-    });
-});
-
-describe('spring', () => {
-    test('settles on the target', () => {
-        const target = {x: 400, y: 300};
-        let state: SpringState = {position: {x: 0, y: 0}, velocity: {x: 0, y: 0}};
-        for (let i = 0; i < 120 && !springSettled(state, target); i++) {
-            state = springStep(state, target, 1 / 60);
-        }
-
-        expect(springSettled(state, target)).toBe(true);
-    });
-
-    test('caps a long frame so it does not overshoot wildly', () => {
-        const target = {x: 100, y: 0};
-        const state = springStep({position: {x: 0, y: 0}, velocity: {x: 0, y: 0}}, target, 5);
-
-        expect(state.position.x).toBeLessThan(target.x * 2);
     });
 });
 

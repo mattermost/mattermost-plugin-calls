@@ -100,6 +100,7 @@ module.exports = {
             'react-redux': path.resolve(__dirname, './node_modules/react-redux'),
             'react-intl': path.resolve(__dirname, './node_modules/react-intl'),
             redux: path.resolve(__dirname, './node_modules/redux'),
+            motion: path.resolve(__dirname, './node_modules/motion'),
         },
         fallback: {
             src: path.resolve(__dirname, '../webapp/src'),

@@ -71,6 +71,63 @@ describe('DeviceMenu', () => {
         expect(screen.getByRole('menuitemradio', {name})).toBeInTheDocument();
     });
 
+    describe('with an extra section', () => {
+        const speaker = {...makeDevice('out-1', 'Speakers'), kind: 'audiooutput'} as MediaDeviceInfo;
+        const headphones = {...makeDevice('out-2', 'Headphones'), kind: 'audiooutput'} as MediaDeviceInfo;
+        const outputs = (onSelect = jest.fn()) => ({
+            id: 'audiooutput',
+            title: 'Audio output',
+            devices: [speaker, headphones],
+            selectedDeviceId: speaker.deviceId,
+            onSelect,
+        });
+
+        test('groups each list under its title, with a divider between them', () => {
+            renderMenu({title: 'Microphone', extraSections: [outputs()]});
+
+            const mics = screen.getByRole('group', {name: 'Microphone'});
+            const speakers = screen.getByRole('group', {name: 'Audio output'});
+            expect(mics).toContainElement(screen.getByRole('menuitemradio', {name: usb.label}));
+            expect(speakers).toContainElement(screen.getByRole('menuitemradio', {name: headphones.label}));
+            expect(screen.getAllByRole('separator')).toHaveLength(1);
+        });
+
+        test('ticks the selection in each list and focuses the first one', () => {
+            renderMenu({title: 'Microphone', extraSections: [outputs()]});
+
+            expect(screen.getByRole('menuitemradio', {name: usb.label})).toHaveFocus();
+            expect(screen.getByRole('menuitemradio', {name: speaker.label})).toHaveAttribute('aria-checked', 'true');
+            expect(screen.getByRole('menuitemradio', {name: builtIn.label})).toHaveAttribute('aria-checked', 'false');
+        });
+
+        test('arrows move across both lists', async () => {
+            renderMenu({title: 'Microphone', extraSections: [outputs()]});
+
+            await userEvent.keyboard('{ArrowDown}');
+
+            expect(screen.getByRole('menuitemradio', {name: speaker.label})).toHaveFocus();
+        });
+
+        test('picking a device in the extra list selects it there only', async () => {
+            const onSelectOutput = jest.fn();
+            const props = renderMenu({title: 'Microphone', extraSections: [outputs(onSelectOutput)]});
+
+            await userEvent.click(screen.getByRole('menuitemradio', {name: headphones.label}));
+
+            expect(onSelectOutput).toHaveBeenCalledWith(headphones);
+            expect(props.onSelect).not.toHaveBeenCalled();
+            expect(props.onClose).toHaveBeenCalledWith(true);
+        });
+
+        test('leaves out an empty extra list and its titles', () => {
+            renderMenu({title: 'Microphone', extraSections: [{...outputs(), devices: []}]});
+
+            expect(screen.queryByRole('group')).not.toBeInTheDocument();
+            expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+            expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
+        });
+    });
+
     test('passes its list element to menuRef', () => {
         const menuRef = jest.fn();
         renderMenu({menuRef});

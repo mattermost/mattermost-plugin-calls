@@ -78,7 +78,7 @@ jest.mock('./use_video_input_devices', () => ({
 
 const intl = createIntl({locale: 'en', messages: {}});
 
-const finishMediaAreaCollapse = () => fireEvent.transitionEnd(document.querySelector('.CallWidgetMediaArea__expander')!);
+const waitForMediaAreaCollapse = () => waitFor(() => expect(document.querySelector('.CallWidgetMediaArea__expander')).not.toBeInTheDocument());
 
 const stubChannel = {
     id: 'channel-id',
@@ -397,7 +397,7 @@ describe('screen sharing in the media area', () => {
         expect(client.unshareScreen).toHaveBeenCalledTimes(1);
     });
 
-    test('a channel call has no media area until someone shares, and loses it when they stop', () => {
+    test('a channel call has no media area until someone shares, and loses it when they stop', async () => {
         render(widget({screenSharingSession: undefined}));
         expect(mediaArea()).not.toBeInTheDocument();
 
@@ -407,7 +407,7 @@ describe('screen sharing in the media area', () => {
         act(() => client.setScreenShare(null));
         expect(mediaArea()).toBeInTheDocument();
 
-        finishMediaAreaCollapse();
+        await waitForMediaAreaCollapse();
         expect(mediaArea()).not.toBeInTheDocument();
     });
 
@@ -969,7 +969,7 @@ describe('camera video and device controls', () => {
         ]);
     });
 
-    test('closes the area once both cameras are off', () => {
+    test('closes the area once both cameras are off', async () => {
         const {rerender} = renderWidget({isOtherCameraOn: true});
         expect(screen.getByTestId('calls-widget-media-area')).toBeInTheDocument();
 
@@ -979,17 +979,17 @@ describe('camera video and device controls', () => {
             ['session-1', 'small'],
         ]);
 
-        finishMediaAreaCollapse();
+        await waitForMediaAreaCollapse();
         expect(screen.queryByTestId('calls-widget-media-area')).not.toBeInTheDocument();
     });
 
-    test('collapses your own video when you turn the camera off while ringing', () => {
+    test('collapses your own video when you turn the camera off while ringing', async () => {
         const {rerender} = renderWidget({...ringing, isCameraOn: true});
 
         rerender(widget({...ringing, isCameraOn: false}));
         expect(videoTiles()).toEqual([['session-1', 'large']]);
 
-        finishMediaAreaCollapse();
+        await waitForMediaAreaCollapse();
         expect(screen.queryByTestId('calls-widget-media-area')).not.toBeInTheDocument();
     });
 

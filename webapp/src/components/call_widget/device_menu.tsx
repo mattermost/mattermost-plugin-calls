@@ -10,6 +10,19 @@ import TickIcon from 'src/components/icons/tick';
 
 import {getDeviceLabel} from './device_selection';
 
+export type DeviceMenuSection = {
+    id: string;
+    title: string;
+
+    // Only devices that can be selected, i.e. with an ID.
+    devices: MediaDeviceInfo[];
+    selectedDeviceId?: string;
+    onSelect: (device: MediaDeviceInfo) => void;
+
+    // Names devices without a label, e.g. "Camera {number}".
+    unlabeledDevice?: MessageDescriptor;
+};
+
 export type DeviceMenuProps = {
     id: string;
     label: string;
@@ -24,6 +37,10 @@ export type DeviceMenuProps = {
 
     // Names devices without a label, e.g. "Camera {number}".
     unlabeledDevice?: MessageDescriptor;
+
+    // Further device lists, e.g. speakers under the microphones. With any, every list gets its title.
+    title?: string;
+    extraSections?: DeviceMenuSection[];
     className?: string;
     style?: React.CSSProperties;
     menuRef?: (el: HTMLUListElement | null) => void;
@@ -31,13 +48,26 @@ export type DeviceMenuProps = {
 
 const getItems = (list: HTMLUListElement) => Array.from(list.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
 
-export default function DeviceMenu({id, label, devices, selectedDeviceId, onSelect, onClose, unlabeledDevice, className, style, menuRef}: DeviceMenuProps) {
+export default function DeviceMenu({
+    id,
+    label,
+    devices,
+    selectedDeviceId,
+    onSelect,
+    onClose,
+    unlabeledDevice,
+    title,
+    extraSections = [],
+    className,
+    style,
+    menuRef,
+}: DeviceMenuProps) {
     const {formatMessage} = useIntl();
 
     const menuRefRef = useRef(menuRef);
     menuRefRef.current = menuRef;
 
-    // Stable, so it only runs when the menu mounts or unmounts. On mount it focuses the selected device.
+    // Stable, so it only runs when the menu mounts or unmounts. On mount it focuses the first selected device.
     const setListRef = useCallback((el: HTMLUListElement | null) => {
         if (el) {
             const items = getItems(el);
@@ -79,19 +109,63 @@ export default function DeviceMenu({id, label, devices, selectedDeviceId, onSele
         }
     };
 
-    const onDeviceClick = (device: MediaDeviceInfo) => {
-        if (device.deviceId !== selectedDeviceId) {
-            onSelect(device);
-        }
-        onClose(true);
+    const renderItems = (section: Omit<DeviceMenuSection, 'id' | 'title'>) => section.devices.map((device, index) => {
+        const selected = device.deviceId === section.selectedDeviceId;
+        const name = !device.label && section.unlabeledDevice ? formatMessage(section.unlabeledDevice, {number: index + 1}) : getDeviceLabel(device, formatMessage);
+        return (
+            <li
+                key={device.deviceId}
+                role='none'
+            >
+                <button
+                    type='button'
+                    role='menuitemradio'
+                    aria-checked={selected}
+                    tabIndex={-1}
+                    className={classNames('DeviceMenu__item', {'DeviceMenu__item--selected': selected})}
+                    onClick={() => {
+                        if (!selected) {
+                            section.onSelect(device);
+                        }
+                        onClose(true);
+                    }}
+                >
+                    <span className='DeviceMenu__itemLabel'>{name}</span>
+                    {selected && <TickIcon className='DeviceMenu__tick'/>}
+                </button>
+            </li>
+        );
+    });
+
+    const mainSection = {devices, selectedDeviceId, onSelect, unlabeledDevice};
+
+    const renderSection = (section: DeviceMenuSection) => {
+        const titleID = `${id}-${section.id}-title`;
+        return (
+            <li
+                key={section.id}
+                role='none'
+                className='DeviceMenu__section'
+            >
+                <div
+                    id={titleID}
+                    className='DeviceMenu__title'
+                >
+                    {section.title}
+                </div>
+                <ul
+                    role='group'
+                    aria-labelledby={titleID}
+                    className='DeviceMenu__group'
+                >
+                    {renderItems(section)}
+                </ul>
+            </li>
+        );
     };
 
-    const deviceName = (device: MediaDeviceInfo, index: number) => {
-        if (!device.label && unlabeledDevice) {
-            return formatMessage(unlabeledDevice, {number: index + 1});
-        }
-        return getDeviceLabel(device, formatMessage);
-    };
+    const sections = extraSections.filter((section) => section.devices.length > 0);
+    const allSections = [{...mainSection, id: 'main', title: title ?? label}, ...sections].filter((section) => section.devices.length > 0);
 
     return (
         <ul
@@ -103,27 +177,16 @@ export default function DeviceMenu({id, label, devices, selectedDeviceId, onSele
             aria-label={label}
             onKeyDown={onKeyDown}
         >
-            {devices.map((device, index) => {
-                const selected = device.deviceId === selectedDeviceId;
-                return (
+            {sections.length === 0 ? renderItems(mainSection) : allSections.flatMap((section, index) => [
+                index > 0 && (
                     <li
-                        key={device.deviceId}
-                        role='none'
-                    >
-                        <button
-                            type='button'
-                            role='menuitemradio'
-                            aria-checked={selected}
-                            tabIndex={-1}
-                            className={classNames('DeviceMenu__item', {'DeviceMenu__item--selected': selected})}
-                            onClick={() => onDeviceClick(device)}
-                        >
-                            <span className='DeviceMenu__itemLabel'>{deviceName(device, index)}</span>
-                            {selected && <TickIcon className='DeviceMenu__tick'/>}
-                        </button>
-                    </li>
-                );
-            })}
+                        key={`${section.id}-divider`}
+                        role='separator'
+                        className='DeviceMenu__divider'
+                    />
+                ),
+                renderSection(section),
+            ])}
         </ul>
     );
 }

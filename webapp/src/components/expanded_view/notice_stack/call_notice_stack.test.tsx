@@ -1,7 +1,8 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {act, render, screen} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
+import {MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
 import {Provider} from 'react-redux';
@@ -9,7 +10,7 @@ import {createStore} from 'redux';
 import {HostControlNoticeType} from 'src/types/types';
 
 import CallNoticeStack from './call_notice_stack';
-import {NOTICE_FADE_MS, NOTICE_TIMEOUT_MS} from './notice_queue';
+import {MAX_NOTICES, NOTICE_TIMEOUT_MS} from './notice_queue';
 
 const CHANNEL_ID = 'channel-id';
 
@@ -67,6 +68,20 @@ describe('CallNoticeStack', () => {
     };
 
     const messages = () => screen.queryAllByRole('listitem').map((li) => li.textContent);
+
+    // Motion runs on jsdom's real animation frames, which fake timers don't drive.
+    const waitForMessages = async (expected: string[]) => {
+        jest.useRealTimers();
+        await waitFor(() => expect(messages()).toEqual(expected));
+    };
+
+    beforeAll(() => {
+        MotionGlobalConfig.skipAnimations = true;
+    });
+
+    afterAll(() => {
+        MotionGlobalConfig.skipAnimations = false;
+    });
 
     beforeEach(() => {
         jest.useFakeTimers();
@@ -156,54 +171,34 @@ describe('CallNoticeStack', () => {
         expect(messages()).toEqual(['Someone joined the call']);
     });
 
-    test('removes a notice without the fade when reduced motion is preferred', () => {
-        Object.defineProperty(window, 'matchMedia', {
-            configurable: true,
-            writable: true,
-            value: jest.fn((query: string) => ({matches: query === '(prefers-reduced-motion: reduce)'})),
-        });
-        try {
-            renderStack({sessions: {self: session('self')}});
-            setCall({sessions: {self: session('self'), other: session('other')}});
-
-            act(() => {
-                jest.advanceTimersByTime(NOTICE_TIMEOUT_MS);
-            });
-            expect(screen.getByRole('listitem')).toHaveClass('CallNoticeStack__notice--leaving');
-
-            // Fake timers run a zero delay set during a tick 1ms later.
-            act(() => {
-                jest.advanceTimersByTime(1);
-            });
-            expect(messages()).toEqual([]);
-        } finally {
-            Reflect.deleteProperty(window, 'matchMedia');
-        }
-    });
-
-    test('fades a notice after 3 seconds', () => {
+    test('removes a notice after 3 seconds', async () => {
         renderStack({sessions: {self: session('self')}});
         setCall({sessions: {self: session('self'), other: session('other')}});
 
         act(() => {
-            jest.advanceTimersByTime(NOTICE_TIMEOUT_MS);
+            jest.advanceTimersByTime(NOTICE_TIMEOUT_MS - 1);
         });
-        expect(screen.getByRole('listitem')).toHaveClass('CallNoticeStack__notice--leaving');
+        expect(messages()).toEqual(['alice joined the call']);
 
         act(() => {
-            jest.advanceTimersByTime(NOTICE_FADE_MS);
+            jest.advanceTimersByTime(1);
         });
-        expect(messages()).toEqual([]);
+        await waitForMessages([]);
     });
 
-    test('keeps at most five notices', () => {
+    test(`keeps at most ${MAX_NOTICES} notices, dropping the oldest`, async () => {
         renderStack({sessions: {self: session('self')}});
         for (let i = 0; i < 3; i++) {
             setCall({sessions: {self: session('self'), other: session('other')}});
             setCall({sessions: {self: session('self')}});
         }
 
-        expect(messages()).toHaveLength(5);
-        expect(messages()[4]).toBe('alice left the call');
+        await waitForMessages([
+            'alice left the call',
+            'alice joined the call',
+            'alice left the call',
+            'alice joined the call',
+            'alice left the call',
+        ]);
     });
 });

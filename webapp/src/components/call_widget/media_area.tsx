@@ -4,7 +4,8 @@
 import './media_area.scss';
 
 import classNames from 'classnames';
-import React, {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import {AnimatePresence, domAnimation, LazyMotion, m, type Transition, useIsPresent} from 'motion/react';
+import React, {useId} from 'react';
 import {defineMessage, IntlShape, MessageDescriptor, useIntl} from 'react-intl';
 import type {ScreenShareTrack, ScreenSharingSession} from 'src/clients/call/types';
 import ScreenSharePlayer from 'src/components/screen_share_player';
@@ -36,9 +37,6 @@ type Content<K extends keyof ContentByKind = keyof ContentByKind> = {[P in K]: {
 
 type ContentRenderers = {[K in keyof ContentByKind]: (content: Content<K>) => React.ReactNode};
 
-// Covers the 300ms collapse when transitionend never fires, as in a hidden tab.
-const COLLAPSE_FALLBACK_MS = 500;
-
 // A screen share takes the area over from cameras, and the area only shows when there is something to show.
 const getContent = (share: ScreenSharingSession | null, shareAllowed: boolean, presenterName: string | undefined, cameras: CameraSessions | null): Content | null => {
     if (share && shareAllowed) {
@@ -47,59 +45,43 @@ const getContent = (share: ScreenSharingSession | null, shareAllowed: boolean, p
     return cameras ? {kind: 'cameras', cameras} : null;
 };
 
+const EXPAND_TRANSITION: Transition = {duration: 0.3, ease: 'easeInOut'};
+
+// Read on each render rather than through useReducedMotion, which caches the first answer for the page.
 const prefersReducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-type Phase = 'closed' | 'opening' | 'open';
-
-// Keeps the area mounted while it collapses, so it can shrink away or grow back from wherever it got to.
-function useCollapse(open: boolean) {
-    const [phase, setPhase] = useState<Phase>(open ? 'opening' : 'closed');
-    const expanderRef = useRef<HTMLDivElement>(null);
-
-    if (open && phase === 'closed') {
-        setPhase('opening');
-    } else if (!open && (phase === 'opening' || (phase === 'open' && prefersReducedMotion()))) {
-        setPhase('closed');
-    }
-
-    useLayoutEffect(() => {
-        if (phase === 'opening') {
-            // Lays out the collapsed rows first, so the switch to open is a transition rather than a jump.
-            expanderRef.current?.getBoundingClientRect();
-            setPhase('open');
-        }
-    }, [phase]);
-
-    const mounted = phase !== 'closed';
-    useEffect(() => {
-        if (open || !mounted) {
-            return undefined;
-        }
-        const timeout = setTimeout(() => setPhase('closed'), COLLAPSE_FALLBACK_MS);
-        return () => clearTimeout(timeout);
-    }, [open, mounted]);
-
-    const onTransitionEnd = (e: React.TransitionEvent<HTMLDivElement>) => {
-        if (!open && e.target === e.currentTarget) {
-            setPhase('closed');
-        }
-    };
-
-    return {mounted, collapsed: !open || phase === 'opening', expanderRef, onTransitionEnd};
-}
+export const getExpandTransition = (): Transition => (prefersReducedMotion() ? {duration: 0} : EXPAND_TRANSITION);
 
 export default function MediaArea({shareAllowed, presenterName, onStopSharing, cameras}: Props) {
-    const liveContent = getContent(useScreenShareTrack(), shareAllowed, presenterName, cameras);
-    const lastContent = useRef(liveContent);
-    if (liveContent) {
-        lastContent.current = liveContent;
-    }
-    const {mounted, collapsed, expanderRef, onTransitionEnd} = useCollapse(Boolean(liveContent));
+    const content = getContent(useScreenShareTrack(), shareAllowed, presenterName, cameras);
 
-    const content = liveContent ?? lastContent.current;
-    if (!mounted || !content) {
-        return null;
-    }
+    // Keyed, so switching between cameras and a share keeps the same area instead of collapsing it.
+    return (
+        <LazyMotion
+            features={domAnimation}
+            strict={true}
+        >
+            <AnimatePresence>
+                {content &&
+                    <ExpandingArea
+                        key='media-area'
+                        content={content}
+                        onStopSharing={onStopSharing}
+                    />
+                }
+            </AnimatePresence>
+        </LazyMotion>
+    );
+}
+
+type ExpandingAreaProps = {
+    content: Content;
+    onStopSharing: () => void;
+};
+
+// While collapsing it keeps showing the last content, which is stale, so it is hidden from input.
+function ExpandingArea({content, onStopSharing}: ExpandingAreaProps) {
+    const isPresent = useIsPresent();
 
     const renderers: ContentRenderers = {
         share: (shown) => (
@@ -113,26 +95,24 @@ export default function MediaArea({shareAllowed, presenterName, onStopSharing, c
     };
     const renderContent = <K extends keyof ContentByKind>(shown: Content<K>) => renderers[shown.kind](shown);
 
-    // The expander stays mounted while the content switches, so it only grows when the area first appears.
-    // While collapsing it keeps showing the last content, which is stale, so it is hidden from input.
     return (
-        <div
-            ref={expanderRef}
+        <m.div
             className={classNames('CallWidgetMediaArea__expander', {
-                'CallWidgetMediaArea__expander--collapsed': collapsed,
+                'CallWidgetMediaArea__expander--closing': !isPresent,
             })}
-            aria-hidden={!liveContent}
-            onTransitionEnd={onTransitionEnd}
+            aria-hidden={!isPresent}
+            initial={{height: 0}}
+            animate={{height: 'auto'}}
+            exit={{height: 0}}
+            transition={getExpandTransition()}
         >
-            <div className='CallWidgetMediaArea__clip'>
-                <div
-                    className='CallWidgetMediaArea'
-                    data-testid='calls-widget-media-area'
-                >
-                    {renderContent(content)}
-                </div>
+            <div
+                className='CallWidgetMediaArea'
+                data-testid='calls-widget-media-area'
+            >
+                {renderContent(content)}
             </div>
-        </div>
+        </m.div>
     );
 }
 

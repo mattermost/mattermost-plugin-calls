@@ -1,9 +1,9 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {addNotice, markLeaving, MAX_NOTICES, removeNotice, StackNotice} from './notice_queue';
+import {addNotice, MAX_NOTICES, removeNotice, StackNotice} from './notice_queue';
 
-const notice = (id: string, transient = true): StackNotice => ({id, kind: 'joined', message: id, transient, leaving: false});
+const notice = (id: string, transient = true): StackNotice => ({id, kind: 'joined', message: id, transient});
 
 describe('notice queue', () => {
     test('adds the newest notice at the bottom', () => {
@@ -34,10 +34,7 @@ describe('notice queue', () => {
         expect(notices.map((n) => n.id)).toEqual(['b', 'c']);
     });
 
-    test('marks a notice as leaving, then removes it', () => {
-        const leaving = markLeaving([notice('a'), notice('b')], 'a');
-        expect(leaving.map((n) => n.leaving)).toEqual([true, false]);
-
-        expect(removeNotice(leaving, 'a').map((n) => n.id)).toEqual(['b']);
+    test('removes a notice by id', () => {
+        expect(removeNotice([notice('a'), notice('b')], 'a').map((n) => n.id)).toEqual(['b']);
     });
 });

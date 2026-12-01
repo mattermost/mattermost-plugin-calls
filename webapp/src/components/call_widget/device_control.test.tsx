@@ -364,4 +364,56 @@ describe('DeviceControl', () => {
 
         expect(menuRef).toHaveBeenCalledWith(menu);
     });
+
+    describe('microphone with speakers', () => {
+        const mic = makeDevice('mic-1', 'Built-in Mic', 'audioinput');
+        const speaker = makeDevice('out-1', 'Built-in Speakers', 'audiooutput');
+        const headphones = makeDevice('out-2', 'Headphones', 'audiooutput');
+        const micProps = (props: Partial<DeviceControlProps> = {}): Partial<DeviceControlProps> => ({
+            id: 'calls-widget-mic',
+            kind: 'audioinput',
+            devices: [mic],
+            selectedDeviceId: mic.deviceId,
+            outputDevices: [speaker, headphones, makeDevice('', 'No ID', 'audiooutput')],
+            selectedOutputDeviceId: speaker.deviceId,
+            onSelectOutputDevice: jest.fn(),
+            ...props,
+        });
+
+        test('lists microphones and speakers in one menu', async () => {
+            renderControl(micProps());
+
+            const menu = await openMenu('Microphone and speaker options');
+
+            expect(menu).toContainElement(screen.getByRole('group', {name: 'Microphone'}));
+            expect(screen.getByRole('group', {name: 'Audio output'})).toContainElement(screen.getByRole('menuitemradio', {name: 'Headphones'}));
+            expect(screen.getAllByRole('menuitemradio')).toHaveLength(3);
+        });
+
+        test('picking a speaker selects it as the output', async () => {
+            const {props} = renderControl(micProps());
+
+            await openMenu('Microphone and speaker options');
+            await userEvent.click(screen.getByRole('menuitemradio', {name: 'Headphones'}));
+
+            expect(props.onSelectOutputDevice).toHaveBeenCalledWith(headphones);
+            expect(props.onSelectDevice).not.toHaveBeenCalled();
+        });
+
+        test('still opens with only speakers to pick', async () => {
+            renderControl(micProps({devices: []}));
+
+            await openMenu('Microphone and speaker options');
+
+            expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
+        });
+
+        test('ignores speakers without a handler for them', async () => {
+            renderControl(micProps({onSelectOutputDevice: undefined}));
+
+            await openMenu('Microphone options');
+
+            expect(screen.queryByRole('group')).not.toBeInTheDocument();
+        });
+    });
 });

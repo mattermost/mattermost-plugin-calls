@@ -37,7 +37,9 @@ const TONE_LABELS: Record<CallAlertType, MessageDescriptor> = {
 type Props = {
     title: string;
     clientConnecting: boolean;
-    participantCount: number;
+
+    // Left out in direct messages, where it is always two.
+    participantCount?: number;
     recordingBadge: React.ReactNode;
     isSharing: boolean;
     onStopSharing: () => void;
@@ -70,13 +72,17 @@ export default function CallHeader({
                         <h1 className='CallHeader__title'>{title}</h1>
                         <div className='CallHeader__meta'>
                             <CallStatusTimer clientConnecting={clientConnecting}/>
-                            <span aria-hidden='true'>{untranslatable('•')}</span>
-                            <span>
-                                {formatMessage(
-                                    {defaultMessage: '{count, plural, one {# participant} other {# participants}}'},
-                                    {count: participantCount},
-                                )}
-                            </span>
+                            {participantCount !== undefined && (
+                                <>
+                                    <span aria-hidden='true'>{untranslatable('•')}</span>
+                                    <span>
+                                        {formatMessage(
+                                            {defaultMessage: '{count, plural, one {# participant} other {# participants}}'},
+                                            {count: participantCount},
+                                        )}
+                                    </span>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>

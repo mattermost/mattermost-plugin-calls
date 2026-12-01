@@ -112,6 +112,7 @@ const mapStateToProps = (state: GlobalState) => {
         dmVideoEnabled: dmVideoEnabled(state),
         isPhoneCall: isCurrentCallPhoneCall(state),
         isCameraOn: isCameraOnForSession(state, currentSession?.session_id ?? ''),
+        isOtherCameraOn: isCameraOnForSession(state, otherSessions[0]?.session_id ?? ''),
         ownConnectionState: connectionStateForSession(state, currentSession?.session_id ?? ''),
     };
 };

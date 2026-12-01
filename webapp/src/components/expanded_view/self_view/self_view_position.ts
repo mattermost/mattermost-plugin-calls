@@ -16,15 +16,6 @@ export const SELF_VIEW_MARGIN_PX = 16;
 // How far ahead a release is projected, so a flick carries the view toward the corner it was thrown at.
 export const MOMENTUM_PROJECTION_MS = 200;
 
-export const SPRING_STIFFNESS = 420;
-export const SPRING_DAMPING = 32;
-
-const SETTLED_DISTANCE_PX = 0.5;
-const SETTLED_SPEED_PX_PER_S = 10;
-
-// Keeps a long frame, as after a background tab, from overshooting the spring.
-const MAX_SPRING_STEP_S = 1 / 30;
-
 export function cornerPosition(corner: SelfViewCorner, container: Size, tile: Size, margin = SELF_VIEW_MARGIN_PX): Point {
     const [vertical, horizontal] = corner.split('-');
     return {
@@ -70,30 +61,6 @@ export function cornerForArrowKey(corner: SelfViewCorner, key: string): SelfView
     const [vertical, horizontal] = corner.split('-');
     const next = move(vertical, horizontal);
     return next === corner ? null : next;
-}
-
-export type SpringState = {
-    position: Point;
-
-    // In px per second.
-    velocity: Point;
-};
-
-export function springStep({position, velocity}: SpringState, target: Point, dtSeconds: number): SpringState {
-    const dt = Math.min(dtSeconds, MAX_SPRING_STEP_S);
-    const step = (pos: number, vel: number, goal: number) => {
-        const acceleration = (-SPRING_STIFFNESS * (pos - goal)) - (SPRING_DAMPING * vel);
-        const nextVel = vel + (acceleration * dt);
-        return {pos: pos + (nextVel * dt), vel: nextVel};
-    };
-    const x = step(position.x, velocity.x, target.x);
-    const y = step(position.y, velocity.y, target.y);
-    return {position: {x: x.pos, y: y.pos}, velocity: {x: x.vel, y: y.vel}};
-}
-
-export function springSettled({position, velocity}: SpringState, target: Point) {
-    return Math.hypot(position.x - target.x, position.y - target.y) < SETTLED_DISTANCE_PX &&
-        Math.hypot(velocity.x, velocity.y) < SETTLED_SPEED_PX_PER_S;
 }
 
 export function readSelfViewState(): SelfViewState {

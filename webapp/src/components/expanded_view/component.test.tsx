@@ -11,8 +11,10 @@ import {userCameraChanged} from 'src/state/camera_on_ids/actions';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {CallAlertStatesDefault, CallAlertType} from 'src/types/types';
 
+import CallHeader from './call_header';
 import {CallSettingsButton} from './call_settings';
 import DMVideoStage from './dm_video_stage';
+import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
 
 // media-chrome ships ESM that jest doesn't transform; the helper under test doesn't use it.
@@ -254,6 +256,7 @@ describe('ExpandedView in a direct message video call', () => {
             isPhoneCall: false,
             clientConnecting: false,
             isCameraOn: false,
+            isOtherCameraOn: false,
             ownConnectionState: 'good',
             recordingsEnabled: true,
             isRecording: false,
@@ -268,14 +271,33 @@ describe('ExpandedView in a direct message video call', () => {
         window.callsClient = undefined;
     });
 
-    test('shows the mic and camera device controls, a raise hand button and the stage', () => {
-        const tree = makeView().render();
+    const otherShare = {session_id: 'other-session', user_id: 'other-id'};
 
+    test.each([
+        ['ringing with both cameras off', {isDMCalling: true}, false],
+        ['ringing with our camera on', {isDMCalling: true, isCameraOn: true}, true],
+        ['ringing with only the other camera on', {isDMCalling: true, isOtherCameraOn: true}, false],
+        ['answered with both cameras off', {}, false],
+        ['answered with our camera on', {isCameraOn: true}, true],
+        ['answered with the other camera on', {isOtherCameraOn: true}, true],
+        ['sharing a screen with both cameras off', {screenSharingSession: otherShare}, true],
+    ])('%s, shows the video stage: %s, keeping the video mode controls', (_, props, showsStage) => {
+        const tree = makeView(props).render();
+
+        expect(findElement(tree, (el) => el.type === DMVideoStage)?.props ?? null).toEqual(showsStage ? {selfSessionID: 'session-id', otherSessionID: undefined} : null);
+        expect(Boolean(findElement(tree, (el) => el.type === ParticipantsGrid))).toBe(!showsStage);
         expect(findElement(tree, byID('calls-popout-mic'))?.props.toggleId).toBe('calls-popout-mute-button');
         expect(findElement(tree, byID('calls-popout-camera'))).not.toBeNull();
         expect(findElement(tree, byID('calls-popout-raise-hand-button'))?.props.ariaPressed).toBe(false);
-        expect(findElement(tree, (el) => el.type === DMVideoStage)?.props).toEqual({selfSessionID: 'session-id', otherSessionID: undefined});
-        expect(findElement(tree, (el) => el.type === ParticipantsGrid)).toBeNull();
+        expect(findElement(tree, (el) => el.type === CallHeader)).not.toBeNull();
+        expect(findElement(tree, (el) => el.type === CallNoticeStack)).not.toBeNull();
+    });
+
+    test('leaves the participant count out of the header in a direct message', () => {
+        const header = findElement(makeView().render(), (el) => el.type === CallHeader);
+
+        expect(header).not.toBeNull();
+        expect(header?.props.participantCount).toBeUndefined();
     });
 
     test('moves recording into the More menu', () => {
@@ -387,6 +409,25 @@ describe('ExpandedView in a direct message video call', () => {
         callProp(mic(), 'onSelectDevice', usbMic);
 
         expect(fakeClient().setAudioInputDevice).toHaveBeenCalledTimes(1);
+    });
+
+    test('offers the speakers in the mic menu and switches only to a different one', () => {
+        const defaultSpeaker = {deviceId: 'default', label: 'Built-in Speakers', kind: 'audiooutput', groupId: ''} as MediaDeviceInfo;
+        const headphones = {deviceId: 'out-2', label: 'Headphones', kind: 'audiooutput', groupId: ''} as MediaDeviceInfo;
+        const view = applyStateUpdates(makeView());
+        view.state = {...view.state, audioOutputs: [defaultSpeaker, headphones]};
+        const mic = () => findElement(view.render(), byID('calls-popout-mic'));
+        expect(mic()?.props.outputDevices).toEqual([defaultSpeaker, headphones]);
+        expect(mic()?.props.selectedOutputDeviceId).toBe('default');
+
+        callProp(mic(), 'onSelectOutputDevice', headphones);
+
+        expect(fakeClient().setAudioOutputDevice).toHaveBeenCalledWith(headphones);
+        expect(mic()?.props.selectedOutputDeviceId).toBe('out-2');
+
+        callProp(mic(), 'onSelectOutputDevice', headphones);
+
+        expect(fakeClient().setAudioOutputDevice).toHaveBeenCalledTimes(1);
     });
 
     test('clears camera alerts once the camera turns on', () => {

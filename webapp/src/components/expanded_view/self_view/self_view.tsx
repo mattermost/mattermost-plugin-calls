@@ -7,6 +7,7 @@ import EyeOutlineIcon from '@mattermost/compass-icons/components/eye-outline';
 import {Button} from '@mattermost/compass-ui/components/button';
 import {Icon} from '@mattermost/compass-ui/components/icon';
 import classNames from 'classnames';
+import {domAnimation, LazyMotion, m} from 'motion/react';
 import React, {useState} from 'react';
 import {defineMessage, MessageDescriptor, useIntl} from 'react-intl';
 import VideoTile from 'src/components/video_tile';
@@ -40,7 +41,7 @@ export default function SelfView({sessionID}: Props) {
     const [hidden, setHidden] = useState(initialState.hidden);
     const [announcement, setAnnouncement] = useState('');
 
-    const {corner, dragging, containerRef, setTileElement, moveTo, tileHandlers} = useSelfViewPosition({
+    const {corner, dragging, containerRef, setTileElement, tileStyle, moveTo, tileHandlers} = useSelfViewPosition({
         initialCorner: initialState.corner,
         onCornerChange: (next) => {
             writeSelfViewState({corner: next});
@@ -74,30 +75,36 @@ export default function SelfView({sessionID}: Props) {
                     </Button>
                 </div>
             ) : (
-                <div
-                    ref={setTileElement}
-                    className={classNames('SelfView__tile', {'SelfView__tile--dragging': dragging})}
-                    data-testid='calls-self-view-tile'
-                    data-corner={corner}
-                    role='group'
-                    tabIndex={0}
-                    aria-label={formatMessage(TILE_LABELS[corner])}
-                    {...tileHandlers}
+                <LazyMotion
+                    features={domAnimation}
+                    strict={true}
                 >
-                    <VideoTile
-                        sessionID={sessionID}
-                        size='small'
-                        isSelf={true}
-                        hideMuteState={true}
-                    />
-                    <div className='SelfView__menuAnchor'>
-                        <SelfViewMenu
-                            corner={corner}
-                            onMove={moveTo}
-                            onHide={() => setHiddenAndSave(true)}
+                    <m.div
+                        ref={setTileElement}
+                        className={classNames('SelfView__tile', {'SelfView__tile--dragging': dragging})}
+                        style={tileStyle}
+                        data-testid='calls-self-view-tile'
+                        data-corner={corner}
+                        role='group'
+                        tabIndex={0}
+                        aria-label={formatMessage(TILE_LABELS[corner])}
+                        {...tileHandlers}
+                    >
+                        <VideoTile
+                            sessionID={sessionID}
+                            size='small'
+                            isSelf={true}
+                            hideMuteState={true}
                         />
-                    </div>
-                </div>
+                        <div className='SelfView__menuAnchor'>
+                            <SelfViewMenu
+                                corner={corner}
+                                onMove={moveTo}
+                                onHide={() => setHiddenAndSave(true)}
+                            />
+                        </div>
+                    </m.div>
+                </LazyMotion>
             )}
             <div
                 className='SelfView__announcer'

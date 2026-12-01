@@ -98,7 +98,7 @@
     bottom: calc(100% + 4px);
     left: 0;
     z-index: 1;
-    max-height: 214px;
+    max-height: 320px;
     margin: 0;
     padding: 8px 0;
     overflow: auto;
@@ -177,10 +177,12 @@
     color: rgba(var(--button-color-rgb), 0.32);
   }
 
+  // Kept clear of the call header above the controls bar.
   .DeviceControl__menu {
     right: auto;
     left: 0;
-    width: 280px;
+    width: 320px;
+    max-height: min(480px, calc(100vh - 180px));
     color: var(--center-channel-color);
   }
 }

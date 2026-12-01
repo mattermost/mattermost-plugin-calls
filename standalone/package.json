@@ -24,6 +24,7 @@
     "bootstrap": "3.4.1",
     "core-js": "3.26.1",
     "luxon": "3.3.0",
+    "motion": "14.14.0",
     "react": "18.2.0",
     "react-bootstrap": "github:mattermost/react-bootstrap#c6957962364e0818a51bbfd13e89919903b422d6",
     "react-dom": "18.2.0",

@@ -101,14 +101,14 @@ describe('DMVideoStage', () => {
         expect(screen.getByTestId('self-view')).toHaveAttribute('data-session-id', 'self-session');
     });
 
-    test('keeps the placeholder for the other person while ringing, with our own view', () => {
+    test('shows the pulsing placeholder for the callee and our self view while ringing', () => {
         mockedDMCallingState.mockReturnValue({isDM: true, isDMCalling: true, dmCalleeID: 'other-user'});
 
         renderStage();
 
-        expect(screen.getByTestId('ringing-tile')).toHaveAttribute('data-user-id', 'other-user');
+        expect(screen.getAllByTestId('ringing-tile').map((tile) => tile.dataset.userId)).toEqual(['other-user']);
         expect(tiles()).toEqual([]);
-        expect(screen.getByTestId('self-view')).toBeInTheDocument();
+        expect(screen.getByTestId('self-view')).toHaveAttribute('data-session-id', 'self-session');
     });
 
     test('shows a remote share with a filmstrip of both people', () => {
