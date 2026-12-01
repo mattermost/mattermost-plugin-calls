@@ -22,6 +22,8 @@ import VideoTrackPlayer from 'src/components/video_track_player/video_track_play
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {getUserDisplayName} from 'src/utils';
 
+import SpeakingWave from './speaking_wave';
+
 export type VideoTileSize = 'stage' | 'large' | 'small';
 
 export type VideoTileState = 'video' | 'off' | 'loading' | 'poor' | 'reconnecting';
@@ -274,22 +276,15 @@ export default function VideoTile({
                             data-testid={isMuted ? 'video-tile-muted' : 'video-tile-unmuted'}
                         />
                     )}
+                    {showName && <span className='VideoTile__name'>{name}</span>}
                     {showScreenIcon && (
                         <ScreenIcon
                             className='VideoTile__screenIcon'
                             data-testid='video-tile-sharing-screen'
                         />
                     )}
-                    {showName && <span className='VideoTile__name'>{name}</span>}
                     {showSpeaking && (
-                        <span
-                            className='VideoTile__wave'
-                            data-testid='video-tile-speaking'
-                        >
-                            <span/>
-                            <span/>
-                            <span/>
-                        </span>
+                        <SpeakingWave sessionID={session.session_id}/>
                     )}
                 </div>
             )}

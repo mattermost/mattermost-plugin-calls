@@ -15,17 +15,6 @@
   }
 }
 
-@keyframes video-tile-wave {
-  0%,
-  100% {
-    transform: scaleY(0.4);
-  }
-
-  50% {
-    transform: scaleY(1);
-  }
-}
-
 .VideoTile {
   position: relative;
   display: flex;
@@ -100,6 +89,16 @@
     .VideoTile__screenIcon {
       width: 16px;
       height: 16px;
+    }
+
+    .VideoTile__wave {
+      height: 14px;
+      gap: 2.5px;
+
+      span {
+        width: 2.5px;
+        min-height: 2.5px;
+      }
     }
 
     .VideoTile__statusText {
@@ -263,6 +262,11 @@
       font-size: 10px;
       line-height: 14px;
     }
+
+    .VideoTile__wave {
+      height: 10px;
+      gap: 1.5px;
+    }
   }
 
   .VideoTile__name {
@@ -292,26 +296,16 @@
 
   .VideoTile__wave {
     display: flex;
-    height: 10px;
+    height: 12px;
     flex-shrink: 0;
     align-items: center;
-    gap: 1px;
+    gap: 2px;
 
     span {
       width: 2px;
-      height: 100%;
-      border-radius: 1px;
+      min-height: 2px;
+      border-radius: 999px;
       background: var(--online-indicator, #3db887);
-      animation: video-tile-wave 0.9s ease-in-out infinite;
-      transform-origin: center;
-    }
-
-    span:nth-child(2) {
-      animation-delay: 0.15s;
-    }
-
-    span:nth-child(3) {
-      animation-delay: 0.3s;
     }
   }
 }
@@ -323,8 +317,7 @@
       transition: none;
     }
 
-    &.VideoTile--loading .VideoTile__avatar,
-    .VideoTile__wave span {
+    &.VideoTile--loading .VideoTile__avatar {
       animation: none;
     }
   }

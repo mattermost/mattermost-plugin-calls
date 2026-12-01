@@ -1017,6 +1017,11 @@ export default class CallClient extends EventEmitter {
         return participant ? this.cameraTrackFor(participant) : {state: CameraState.Off, track: null};
     }
 
+    public getAudioLevel(sessionID: string): number {
+        const participant = this.participantForSession(sessionID);
+        return participant ? participant.audioLevel : 0;
+    }
+
     public getRemoteVoiceTracks(): MediaStreamTrack[] {
         if (!this.room) {
             return [];

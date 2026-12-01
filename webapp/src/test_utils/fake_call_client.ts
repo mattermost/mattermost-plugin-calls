@@ -18,6 +18,7 @@ export class FakeCallClient extends EventEmitter {
     currentAudioInputDevice: MediaDeviceInfo | null = null;
     currentAudioOutputDevice: MediaDeviceInfo | null = null;
     cameras = new Map<string, CameraTrack>();
+    audioLevels = new Map<string, number>();
     micStatus: DeviceStatus = 'ready';
     audioDevices: MediaDevices = {inputs: [], outputs: []};
     screenSharingSessionID: string | null = null;
@@ -46,6 +47,7 @@ export class FakeCallClient extends EventEmitter {
     getMicStatus = jest.fn(() => this.micStatus);
     getAudioDevices = jest.fn(() => this.audioDevices);
     getCameraTrack = jest.fn((sessionID: string): CameraTrack => this.cameras.get(sessionID) ?? {state: CameraState.Off, track: null});
+    getAudioLevel = jest.fn((sessionID: string): number => this.audioLevels.get(sessionID) ?? 0);
 
     setCamera(sessionID: string, camera: CameraTrack) {
         this.cameras.set(sessionID, camera);
