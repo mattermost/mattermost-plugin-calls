@@ -16,6 +16,7 @@ import {CallSettingsButton} from './call_settings';
 import DMVideoStage from './dm_video_stage';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
+import {ReactionButton} from './reaction_button';
 
 // media-chrome ships ESM that jest doesn't transform; the helper under test doesn't use it.
 jest.mock('media-chrome/dist/react', () => ({
@@ -123,8 +124,8 @@ describe('ExpandedView mute button', () => {
         return null;
     };
 
-    // Rendering the full tree needs most of the app, so this reads the button the view describes.
-    const muteButton = (micStatus: DeviceStatus, unmuted = false) => {
+    // Rendering the full tree needs most of the app, so this reads the control the view describes.
+    const micControl = (micStatus: DeviceStatus, unmuted = false) => {
         installFakeCallClient();
         const view = new ExpandedView({
             intl,
@@ -137,11 +138,11 @@ describe('ExpandedView mute button', () => {
             currentUserID: session.user_id,
         });
         view.state = {...view.state, micStatus};
-        const button = findByID(view.render(), 'calls-popout-mute-button');
-        if (!button) {
-            throw new Error('no mute button');
+        const control = findByID(view.render(), 'calls-popout-mic');
+        if (!control) {
+            throw new Error('no mic control');
         }
-        return button.props;
+        return control.props;
     };
 
     afterEach(() => {
@@ -149,20 +150,19 @@ describe('ExpandedView mute button', () => {
     });
 
     test.each([
-        ['a ready muted mic', 'ready', false, 'Unmute', 'Or hold space bar', true, false],
-        ['a ready unmuted mic', 'ready', true, 'Mute', '', true, false],
-        ['a starting mic', 'starting', false, 'Unmute', 'Or hold space bar', false, true],
-        ['a missing mic', 'missing', false, 'No audio input devices', 'Try plugging in an audio input device.', false, true],
-        ['a blocked mic', 'blocked', false, 'No audio input permissions', 'Allow microphone access to Mattermost.', true, true],
-    ] as const)('%s sets the tooltip, toggle and availability', (_, micStatus, unmuted, tooltipText, tooltipSubtext, canToggle, unavailable) => {
-        const props = muteButton(micStatus, unmuted);
+        ['a ready muted mic', 'ready', false, 'calls-popout-muted'],
+        ['a ready unmuted mic', 'ready', true, 'calls-popout-unmuted'],
+        ['a starting mic', 'starting', false, 'calls-popout-muted'],
+        ['a missing mic', 'missing', false, 'calls-popout-muted'],
+        ['a blocked mic', 'blocked', false, 'calls-popout-muted'],
+    ] as const)('%s configures the mic DeviceControl', (_, micStatus, unmuted, toggleTestId) => {
+        const props = micControl(micStatus, unmuted);
 
-        expect(props.tooltipText).toBe(tooltipText);
-        expect(props.ariaLabel).toBe(tooltipText);
-        expect(props.tooltipSubtext).toBe(tooltipSubtext);
-        expect(typeof props.onToggle === 'function').toBe(canToggle);
-        expect(props.unavailable).toBe(unavailable);
-        expect(props.shortcut === undefined).toBe(unavailable);
+        expect(props.toggleId).toBe('calls-popout-mute-button');
+        expect(props.toggleTestId).toBe(toggleTestId);
+        expect(props.status).toBe(micStatus);
+        expect(props.active).toBe(unmuted);
+        expect(typeof props.onToggle).toBe('function');
     });
 });
 
@@ -288,7 +288,8 @@ describe('ExpandedView in a direct message video call', () => {
         expect(Boolean(findElement(tree, (el) => el.type === ParticipantsGrid))).toBe(!showsStage);
         expect(findElement(tree, byID('calls-popout-mic'))?.props.toggleId).toBe('calls-popout-mute-button');
         expect(findElement(tree, byID('calls-popout-camera'))).not.toBeNull();
-        expect(findElement(tree, byID('calls-popout-raise-hand-button'))?.props.ariaPressed).toBe(false);
+        expect(findElement(tree, byID('calls-popout-raise-hand-button'))).toBeNull();
+        expect(findElement(tree, (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(true);
         expect(findElement(tree, (el) => el.type === CallHeader)).not.toBeNull();
         expect(findElement(tree, (el) => el.type === CallNoticeStack)).not.toBeNull();
     });
@@ -311,9 +312,24 @@ describe('ExpandedView in a direct message video call', () => {
         const tree = makeView({dmVideoEnabled: false}).render();
 
         expect(findElement(tree, byID('calls-popout-camera'))).toBeNull();
-        expect(findElement(tree, byID('calls-popout-mute-button'))).not.toBeNull();
+        expect(findElement(tree, byID('calls-popout-mic'))?.props).toMatchObject({
+            toggleId: 'calls-popout-mute-button',
+            toggleTestId: 'calls-popout-muted',
+        });
         expect(findElement(tree, byID('calls-popout-record-button'))).not.toBeNull();
         expect(findElement(tree, (el) => el.type === ParticipantsGrid)).not.toBeNull();
+    });
+
+    test('shows raise hand in non-DM calls and hides it in DM calls', () => {
+        const dmView = makeView();
+        expect(findElement(dmView.render(), (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(true);
+        dmView.handleKBShortcuts(new KeyboardEvent('keydown', {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true}));
+        expect(fakeClient().raiseHand).not.toHaveBeenCalled();
+
+        const channelView = makeView({channel: {id: 'channel-id', type: 'O', name: 'town-square'}});
+        expect(findElement(channelView.render(), (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(false);
+        channelView.handleKBShortcuts(new KeyboardEvent('keydown', {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true}));
+        expect(fakeClient().raiseHand).toHaveBeenCalledTimes(1);
     });
 
     test('keeps the audio layout when the call can\'t publish a camera', () => {

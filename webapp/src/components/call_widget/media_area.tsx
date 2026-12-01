@@ -218,6 +218,7 @@ function CameraTiles({otherSessionID, selfSessionID}: CameraSessions) {
                 <VideoTile
                     sessionID={otherSessionID}
                     size='large'
+                    hideName={true}
                     className='CallWidgetMediaArea__remote'
                 />
             }
@@ -226,7 +227,7 @@ function CameraTiles({otherSessionID, selfSessionID}: CameraSessions) {
                     sessionID={selfSessionID}
                     size={otherSessionID ? 'small' : 'large'}
                     isSelf={true}
-                    hideMuteState={true}
+                    hideOverlays={true}
                     className={classNames('CallWidgetMediaArea__selfView', {
                         'CallWidgetMediaArea__selfView--alone': !otherSessionID,
                     })}

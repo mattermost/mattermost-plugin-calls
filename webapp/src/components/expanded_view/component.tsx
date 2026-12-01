@@ -43,13 +43,10 @@ import CompassIcon from 'src/components/icons/compassIcon';
 import LeaveCallIcon from 'src/components/icons/leave_call_icon';
 import MutedIcon from 'src/components/icons/muted_icon';
 import ParticipantsIcon from 'src/components/icons/participants';
-import RaisedHandIcon from 'src/components/icons/raised_hand';
 import RecordCircleIcon from 'src/components/icons/record_circle';
 import RecordSquareIcon from 'src/components/icons/record_square';
 import ScreenIcon from 'src/components/icons/screen_icon';
 import ShareScreenIcon from 'src/components/icons/share_screen';
-import UnmutedIcon from 'src/components/icons/unmuted_icon';
-import UnraisedHandIcon from 'src/components/icons/unraised_hand';
 import UnshareScreenIcon from 'src/components/icons/unshare_screen';
 import {ExpandedIncomingCallContainer} from 'src/components/incoming_calls/expanded_incoming_call_container';
 import {LeaveCallMenu} from 'src/components/leave_call_menu';
@@ -459,7 +456,9 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             this.onMuteToggle();
             break;
         case RAISE_LOWER_HAND:
-            this.onRaiseHandToggle();
+            if (!isDMChannel(this.props.channel)) {
+                this.onRaiseHandToggle();
+            }
             break;
         case MAKE_REACTION:
             this.emojiButtonRef.current?.toggle();
@@ -1247,21 +1246,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const {formatMessage} = this.props.intl;
 
         const {micStatus} = this.state;
-        const micUnavailable = micStatus !== 'ready';
         const noScreenPermissions = this.state.alerts.missingScreenPermissions.active;
         const isMuted = this.isMuted();
-        const MuteIcon = isMuted && !micUnavailable ? MutedIcon : UnmutedIcon;
-
-        let muteTooltipText = isMuted ? formatMessage({defaultMessage: 'Unmute'}) : formatMessage({defaultMessage: 'Mute'});
-        let muteTooltipSubtext = isMuted ? formatMessage({defaultMessage: 'Or hold space bar'}) : '';
-
-        if (micStatus === 'missing') {
-            muteTooltipText = formatMessage(CallAlertConfigs.missingAudioInput.tooltipText!);
-            muteTooltipSubtext = formatMessage(CallAlertConfigs.missingAudioInput.tooltipSubtext!);
-        } else if (micStatus === 'blocked') {
-            muteTooltipText = formatMessage(CallAlertConfigs.missingAudioInputPermissions.tooltipText!);
-            muteTooltipSubtext = formatMessage(CallAlertConfigs.missingAudioInputPermissions.tooltipSubtext!);
-        }
 
         const sharingID = this.props.screenSharingSession?.session_id;
         const isSharing = sharingID === this.props.currentSession?.session_id;
@@ -1296,9 +1282,11 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const hostControlsAvailable = this.props.hostControlsAllowed && (isHost || this.props.isAdmin);
         const showMuteOthers = hostControlsAvailable && this.props.sessions.some((s) => s.unmuted && s.user_id !== this.props.currentUserID);
 
+        const isDM = isDMChannel(this.props.channel);
+
         // See the matching comment in the widget: keep the leave control a menu while its menu is
         // open, so a session count change can't unmount it mid-interaction and eat the click.
-        const showLeaveMenu = !isDMChannel(this.props.channel) &&
+        const showLeaveMenu = !isDM &&
             (isHost || this.props.isAdmin) &&
             (this.props.sessions.length > 1 || this.state.leaveMenuOpen);
 
@@ -1323,8 +1311,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             isOtherCameraOn: this.props.isOtherCameraOn,
         }));
         const callName = this.props.connectedDMUser ? getUserDisplayName(this.props.connectedDMUser) : this.props.channelDisplayName;
-        const handRaised = this.isHandRaised();
-        const raiseHandText = handRaised ? formatMessage({defaultMessage: 'Lower hand'}) : formatMessage({defaultMessage: 'Raise hand'});
         const micDevices = getSelectableDevices(this.state.audioInputs);
         const speakerDevices = getSelectableDevices(this.state.audioOutputs);
         const recordItem = videoMode && isHost && this.props.recordingsEnabled ? {
@@ -1349,7 +1335,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                         <CallHeader
                             title={formatMessage({defaultMessage: 'Call · {name}'}, {name: callName})}
                             clientConnecting={this.props.clientConnecting}
-                            participantCount={isDMChannel(this.props.channel) ? undefined : this.props.sessions.length}
+                            participantCount={isDM ? undefined : this.props.sessions.length}
                             recordingBadge={this.renderRecordingBadge()}
                             isSharing={isSharing}
                             onStopSharing={this.onShareScreenToggle}
@@ -1452,64 +1438,36 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                         </div>
 
                         <div style={this.style.centerControls}>
-                            {videoMode && (
-                                <>
-                                    <DeviceControl
-                                        id='calls-popout-mic'
-                                        toggleId='calls-popout-mute-button'
-                                        kind='audioinput'
-                                        className='DeviceControl--popout'
-                                        active={!isMuted}
-                                        status={micStatus}
-                                        onToggle={this.onMuteToggle}
-                                        devices={micDevices}
-                                        selectedDeviceId={getSelectedAudioDeviceId(micDevices, this.state.currentAudioInputDevice ?? callsClient.currentAudioInputDevice)}
-                                        onSelectDevice={this.onAudioInputDeviceClick}
-                                        outputDevices={speakerDevices}
-                                        selectedOutputDeviceId={getSelectedAudioDeviceId(speakerDevices, this.state.currentAudioOutputDevice ?? callsClient.currentAudioOutputDevice)}
-                                        onSelectOutputDevice={this.onAudioOutputDeviceClick}
-                                        disabled={this.props.clientConnecting}
-                                        shortcut={reverseKeyMappings.popout[MUTE_UNMUTE][0]}
-                                        menuOpen={this.state.deviceMenu === 'audioinput'}
-                                        onMenuOpenChange={(open) => this.onDeviceMenuChange('audioinput', open)}
-                                    />
-                                    <CameraControl
-                                        id='calls-popout-camera'
-                                        className='DeviceControl--popout'
-                                        cameraOn={this.props.isCameraOn}
-                                        disabled={this.props.clientConnecting}
-                                        menuOpen={this.state.deviceMenu === 'videoinput'}
-                                        onMenuOpenChange={(open) => this.onDeviceMenuChange('videoinput', open)}
-                                    />
-                                </>
-                            )}
-
-                            {!videoMode &&
-                            <ControlsButton
-                                id='calls-popout-mute-button'
-                                dataTestId={isMuted ? 'calls-popout-muted' : 'calls-popout-unmuted'}
-                                ariaLabel={muteTooltipText}
-                                // eslint-disable-next-line no-undefined
-                                onToggle={micStatus === 'missing' || micStatus === 'starting' ? undefined : this.onMuteToggle}
-                                tooltipText={muteTooltipText}
-                                tooltipSubtext={muteTooltipSubtext}
-                                // eslint-disable-next-line no-undefined
-                                shortcut={micUnavailable ? undefined : reverseKeyMappings.popout[MUTE_UNMUTE][0]}
-                                bgColor={isMuted ? '' : 'rgba(61, 184, 135, 0.16)'}
-                                bgColorHover={isMuted ? '' : 'rgba(61, 184, 135, 0.20)'}
-                                iconFill={isMuted ? '' : 'rgba(61, 184, 135, 0.80)'}
-                                iconFillHover={isMuted ? '' : 'rgba(61, 184, 135, 0.80)'}
-                                icon={
-                                    <MuteIcon
-                                        style={{
-                                            width: '20px',
-                                            height: '20px',
-                                        }}
-                                    />
-                                }
-                                unavailable={micUnavailable}
+                            <DeviceControl
+                                id='calls-popout-mic'
+                                toggleId='calls-popout-mute-button'
+                                toggleTestId={isMuted ? 'calls-popout-muted' : 'calls-popout-unmuted'}
+                                kind='audioinput'
+                                className='DeviceControl--popout'
+                                active={!isMuted}
+                                status={micStatus}
+                                onToggle={this.onMuteToggle}
+                                devices={micDevices}
+                                selectedDeviceId={getSelectedAudioDeviceId(micDevices, this.state.currentAudioInputDevice ?? callsClient.currentAudioInputDevice)}
+                                onSelectDevice={this.onAudioInputDeviceClick}
+                                outputDevices={speakerDevices}
+                                selectedOutputDeviceId={getSelectedAudioDeviceId(speakerDevices, this.state.currentAudioOutputDevice ?? callsClient.currentAudioOutputDevice)}
+                                onSelectOutputDevice={this.onAudioOutputDeviceClick}
+                                disabled={this.props.clientConnecting}
+                                shortcut={reverseKeyMappings.popout[MUTE_UNMUTE][0]}
+                                menuOpen={this.state.deviceMenu === 'audioinput'}
+                                onMenuOpenChange={(open) => this.onDeviceMenuChange('audioinput', open)}
                             />
-                            }
+                            {videoMode && (
+                                <CameraControl
+                                    id='calls-popout-camera'
+                                    className='DeviceControl--popout'
+                                    cameraOn={this.props.isCameraOn}
+                                    disabled={this.props.clientConnecting}
+                                    menuOpen={this.state.deviceMenu === 'videoinput'}
+                                    onMenuOpenChange={(open) => this.onDeviceMenuChange('videoinput', open)}
+                                />
+                            )}
 
                             {this.props.allowScreenSharing &&
                                 <ControlsButton
@@ -1540,23 +1498,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                             <ReactionButton
                                 ref={this.emojiButtonRef}
                                 isHandRaised={this.isHandRaised()}
+                                hideRaiseHand={isDM}
                             />
-
-                            {videoMode &&
-                                <ControlsButton
-                                    id='calls-popout-raise-hand-button'
-                                    ariaLabel={raiseHandText}
-                                    ariaPressed={handRaised}
-                                    onToggle={this.onRaiseHandToggle}
-                                    tooltipText={raiseHandText}
-                                    shortcut={reverseKeyMappings.popout[RAISE_LOWER_HAND][0]}
-                                    bgColor={handRaised ? 'rgba(255, 188, 66, 0.16)' : ''}
-                                    bgColorHover={handRaised ? 'rgba(255, 188, 66, 0.20)' : ''}
-                                    iconFill={handRaised ? 'rgb(255, 188, 66)' : ''}
-                                    iconFillHover={handRaised ? 'rgb(255, 188, 66)' : ''}
-                                    icon={handRaised ? <RaisedHandIcon style={{width: '20px', height: '20px'}}/> : <UnraisedHandIcon style={{width: '20px', height: '20px'}}/>}
-                                />
-                            }
 
                             {!videoMode && isHost && this.props.recordingsEnabled &&
                                 <ControlsButton

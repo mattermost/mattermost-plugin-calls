@@ -28,6 +28,7 @@ export type DeviceControlProps = {
 
     // Override the ids derived from `id`, e.g. to keep ids that existing selectors rely on.
     toggleId?: string;
+    toggleTestId?: string;
     chevronId?: string;
     menuId?: string;
     kind: DeviceControlKind;
@@ -237,6 +238,7 @@ export default function DeviceControl(props: DeviceControlProps) {
             <button
                 ref={toggleRef}
                 id={props.toggleId ?? `${props.id}-toggle`}
+                data-testid={props.toggleTestId}
                 type='button'
                 className='DeviceControl__toggle'
                 aria-label={toggleName}

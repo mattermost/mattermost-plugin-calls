@@ -16,6 +16,7 @@ import Avatar from 'src/components/avatar/avatar';
 import {Emoji} from 'src/components/emoji/emoji';
 import HandEmoji from 'src/components/icons/hand';
 import MutedIcon from 'src/components/icons/muted_icon';
+import ScreenIcon from 'src/components/icons/screen_icon';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
 import VideoTrackPlayer from 'src/components/video_track_player/video_track_player';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
@@ -34,7 +35,10 @@ export type Props = {
     size: VideoTileSize;
     isSelf?: boolean;
     isMirrored?: boolean;
+    isSharingScreen?: boolean;
     hideMuteState?: boolean;
+    hideName?: boolean;
+    hideOverlays?: boolean;
     className?: string;
 };
 
@@ -100,7 +104,10 @@ export default function VideoTile({
     size,
     isSelf = false,
     isMirrored = false,
+    isSharingScreen = false,
     hideMuteState = false,
+    hideName = false,
+    hideOverlays = false,
     className,
 }: Props) {
     const {formatMessage} = useIntl();
@@ -146,7 +153,7 @@ export default function VideoTile({
     };
 
     const muteStatus = () => {
-        if (hideMuteState) {
+        if (hideMuteState || hideOverlays) {
             return null;
         }
         return isMuted ? formatMessage({defaultMessage: 'muted'}) : formatMessage({defaultMessage: 'unmuted'});
@@ -156,7 +163,8 @@ export default function VideoTile({
         cameraStatus(),
         connectionStatus(),
         muteStatus(),
-        isHandRaised ? formatMessage({defaultMessage: 'hand raised'}) : null,
+        !hideOverlays && isSharingScreen ? formatMessage({defaultMessage: 'sharing screen'}) : null,
+        !hideOverlays && isHandRaised ? formatMessage({defaultMessage: 'hand raised'}) : null,
     ].filter(Boolean);
     const ariaLabel = formatMessage({defaultMessage: '{name}: {statuses}'}, {name, statuses: statuses.join(', ')});
 
@@ -171,11 +179,16 @@ export default function VideoTile({
     const showSpinner = tileState === 'loading' || tileState === 'reconnecting';
     const status = statusText();
     const MuteIcon = isMuted ? MutedIcon : UnmutedIcon;
+    const showMuteIcon = !hideOverlays && !hideMuteState;
+    const showScreenIcon = !hideOverlays && isSharingScreen;
+    const showName = !hideOverlays && !hideName;
+    const showSpeaking = !hideOverlays && isSpeaking;
+    const showLabel = showMuteIcon || showScreenIcon || showName || showSpeaking;
 
     return (
         <div
             className={classNames('VideoTile', `VideoTile--${size}`, `VideoTile--${tileState}`, {
-                'VideoTile--speaking': isSpeaking,
+                'VideoTile--speaking': showSpeaking,
             }, className)}
             role='img'
             aria-label={ariaLabel}
@@ -218,7 +231,7 @@ export default function VideoTile({
                 </div>
             )}
 
-            {(isHandRaised || reaction) && (
+            {!hideOverlays && (isHandRaised || reaction) && (
                 <div className={classNames('VideoTile__badge', 'VideoTile__badge--topLeft', {'VideoTile__badge--hand': isHandRaised})}>
                     {isHandRaised && <HandEmoji/>}
                     {!isHandRaised && (
@@ -230,7 +243,7 @@ export default function VideoTile({
                 </div>
             )}
 
-            {connectionState === 'poor' && (
+            {!hideOverlays && connectionState === 'poor' && (
                 <>
                     <div
                         ref={poorBadgeRef}
@@ -253,25 +266,33 @@ export default function VideoTile({
                 </>
             )}
 
-            <div className='VideoTile__label'>
-                {!hideMuteState && (
-                    <MuteIcon
-                        className={classNames('VideoTile__muteIcon', {'VideoTile__muteIcon--muted': isMuted})}
-                        data-testid={isMuted ? 'video-tile-muted' : 'video-tile-unmuted'}
-                    />
-                )}
-                <span className='VideoTile__name'>{name}</span>
-                {isSpeaking && (
-                    <span
-                        className='VideoTile__wave'
-                        data-testid='video-tile-speaking'
-                    >
-                        <span/>
-                        <span/>
-                        <span/>
-                    </span>
-                )}
-            </div>
+            {showLabel && (
+                <div className='VideoTile__label'>
+                    {showMuteIcon && (
+                        <MuteIcon
+                            className={classNames('VideoTile__muteIcon', {'VideoTile__muteIcon--muted': isMuted})}
+                            data-testid={isMuted ? 'video-tile-muted' : 'video-tile-unmuted'}
+                        />
+                    )}
+                    {showScreenIcon && (
+                        <ScreenIcon
+                            className='VideoTile__screenIcon'
+                            data-testid='video-tile-sharing-screen'
+                        />
+                    )}
+                    {showName && <span className='VideoTile__name'>{name}</span>}
+                    {showSpeaking && (
+                        <span
+                            className='VideoTile__wave'
+                            data-testid='video-tile-speaking'
+                        >
+                            <span/>
+                            <span/>
+                            <span/>
+                        </span>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

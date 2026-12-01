@@ -24,7 +24,7 @@ const CHANNEL_ID = 'channel-id';
 
 const makeTrack = () => ({}) as VideoTrack;
 
-const buildState = (connectionQuality: Record<string, string> = {}) => ({
+const buildState = (connectionQuality: Record<string, string> = {}, screenSharingIDs: Record<string, string> = {}) => ({
     'plugins-com.mattermost.calls': {
         sessions: {
             [CHANNEL_ID]: {
@@ -33,6 +33,7 @@ const buildState = (connectionQuality: Record<string, string> = {}) => ({
             },
         },
         connectionQuality: {[CHANNEL_ID]: connectionQuality},
+        screenSharingIDs,
     },
     entities: {
         users: {
@@ -87,7 +88,7 @@ describe('ConnectedVideoTile', () => {
         const track = makeTrack();
         client.cameras.set('s1', {state: CameraState.Ready, track});
 
-        renderTile({size: 'small', hideMuteState: true, className: 'extra'}, buildState({s1: 'poor'}));
+        renderTile({size: 'small', hideMuteState: true, hideName: true, hideOverlays: true, className: 'extra'}, buildState({s1: 'poor'}, {[CHANNEL_ID]: 's1'}));
 
         expect(lastProps()).toEqual({
             session: {session_id: 's1', user_id: 'u1', unmuted: true, raised_hand: 0},
@@ -98,7 +99,10 @@ describe('ConnectedVideoTile', () => {
             size: 'small',
             isSelf: false,
             isMirrored: false,
+            isSharingScreen: true,
             hideMuteState: true,
+            hideName: true,
+            hideOverlays: true,
             className: 'extra',
         });
     });

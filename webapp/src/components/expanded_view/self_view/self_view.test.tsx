@@ -12,11 +12,20 @@ import SelfView from './self_view';
 
 jest.mock('src/components/video_tile', () => ({
     __esModule: true,
-    default: ({sessionID, isSelf}: {sessionID: string; isSelf?: boolean}) => (
+    default: ({sessionID, isSelf, hideMuteState, hideName, hideOverlays}: {
+        sessionID: string;
+        isSelf?: boolean;
+        hideMuteState?: boolean;
+        hideName?: boolean;
+        hideOverlays?: boolean;
+    }) => (
         <div
             data-testid='video-tile'
             data-session-id={sessionID}
             data-is-self={String(Boolean(isSelf))}
+            data-hide-mute-state={String(Boolean(hideMuteState))}
+            data-hide-name={String(Boolean(hideName))}
+            data-hide-overlays={String(Boolean(hideOverlays))}
         />
     ),
 }));
@@ -49,6 +58,9 @@ describe('SelfView', () => {
 
         expect(tile()).toHaveAttribute('data-corner', 'bottom-right');
         expect(screen.getByTestId('video-tile')).toHaveAttribute('data-is-self', 'true');
+        expect(screen.getByTestId('video-tile')).toHaveAttribute('data-hide-mute-state', 'false');
+        expect(screen.getByTestId('video-tile')).toHaveAttribute('data-hide-name', 'false');
+        expect(screen.getByTestId('video-tile')).toHaveAttribute('data-hide-overlays', 'false');
         expect(tile()).toHaveAccessibleName('Self view, bottom right. Drag or use the arrow keys to move it.');
     });
 

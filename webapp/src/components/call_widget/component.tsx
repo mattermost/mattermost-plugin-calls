@@ -43,8 +43,6 @@ import RaisedHandIcon from 'src/components/icons/raised_hand';
 import RecordCircleIcon from 'src/components/icons/record_circle';
 import RecordSquareIcon from 'src/components/icons/record_square';
 import ShareScreenIcon from 'src/components/icons/share_screen';
-import ShowMoreIcon from 'src/components/icons/show_more';
-import SpeakerIcon from 'src/components/icons/speaker_icon';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
 import UnraisedHandIcon from 'src/components/icons/unraised_hand';
 import UnshareScreenIcon from 'src/components/icons/unshare_screen';
@@ -98,8 +96,7 @@ import {CallParticipantAvatar} from './call_participant_avatar';
 import {CallStatusText} from './call_status_text';
 import CameraControl from './camera_control';
 import DeviceControl, {DeviceControlKind} from './device_control';
-import DeviceMenu from './device_menu';
-import {findDevice, getSelectableDevices, getSelectedAudioDeviceId} from './device_selection';
+import {getSelectableDevices, getSelectedAudioDeviceId} from './device_selection';
 import JoinNotification from './join_notification';
 import MediaArea from './media_area';
 import UnavailableIconWrapper from './unavailable_icon_wrapper';
@@ -183,7 +180,6 @@ interface State {
     currentAudioInputDevice?: MediaDeviceInfo | null,
     currentAudioOutputDevice?: MediaDeviceInfo | null,
     devices?: MediaDevices,
-    showAudioOutputDevicesMenu?: boolean,
     dragging: DraggingState,
     alerts: CallAlertStates,
     removeConfirmation: RemoveConfirmationData | null,
@@ -194,12 +190,9 @@ interface State {
 export default class CallWidget extends React.PureComponent<Props, State> {
     private readonly node: React.RefObject<HTMLDivElement>;
     private readonly menuNode: React.RefObject<HTMLDivElement>;
-    private readonly audioOutputButtonRef = React.createRef<HTMLButtonElement>();
-    private audioMenu: HTMLUListElement | null = null;
     private deviceMenu: HTMLUListElement | null = null;
     private widgetResizerObserver: ResizeObserver | null = null;
     private menuResizeObserver: ResizeObserver | null = null;
-    private audioMenuResizeObserver: ResizeObserver | null = null;
     private deviceMenuResizeObserver: ResizeObserver | null = null;
     private prevDevicePixelRatio = 0;
     private unsubscribers: (() => void)[] = [];
@@ -280,16 +273,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                 maxWidth: 'revert',
                 borderRadius: '8px',
             },
-            devicesMenu: {
-                left: 'calc(100% + 4px)',
-                overflow: 'auto',
-                top: 0,
-                width: '280px',
-                maxHeight: '214px',
-                borderRadius: '8px',
-                border: '1px solid rgba(var(--center-channel-color-rgb), 0.16)',
-                boxShadow: '0px 8px 24px rgba(0, 0, 0, 0.12)',
-            },
             callsIncoming: {
                 display: 'flex',
                 flexDirection: 'column',
@@ -340,7 +323,9 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             this.onMuteToggle();
             break;
         case RAISE_LOWER_HAND:
-            this.onRaiseHandToggle();
+            if (!isDMChannel(this.props.channel)) {
+                this.onRaiseHandToggle();
+            }
             break;
         case SHARE_UNSHARE_SCREEN:
             if (!this.props.isPhoneCall) {
@@ -721,10 +706,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                 bounds.height += vMargin;
             }
 
-            if (this.audioMenu) {
-                bounds.width += this.audioMenu.getBoundingClientRect().width + hMargin;
-            }
-
             // The device menu opens above the base widget, over the menu stack.
             if (this.deviceMenu) {
                 const deviceMenuRect = this.deviceMenu.getBoundingClientRect();
@@ -1049,7 +1030,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             logDebug(`CallWidget.onAudioOutputDeviceClick: switching audio output to '${device.label}'`);
             window.callsClient?.setAudioOutputDevice(device);
         }
-        this.setState({showAudioOutputDevicesMenu: false, currentAudioOutputDevice: device});
+        this.setState({currentAudioOutputDevice: device});
     };
 
     onRemove = (sessionID: string, userID: string) => {
@@ -1115,21 +1096,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         );
     };
 
-    devicesMenuRefCb = (el: HTMLUListElement | null) => {
-        if (this.audioMenuResizeObserver) {
-            this.audioMenuResizeObserver.disconnect();
-        }
-
-        this.audioMenu = el;
-
-        if (el) {
-            this.audioMenuResizeObserver = new ResizeObserver(this.sendGlobalWidgetBounds);
-            this.audioMenuResizeObserver.observe(el);
-        } else {
-            this.sendGlobalWidgetBounds();
-        }
-    };
-
     deviceMenuRefCb = (el: HTMLUListElement | null) => {
         this.deviceMenuResizeObserver?.disconnect();
         this.deviceMenuResizeObserver = null;
@@ -1142,147 +1108,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         } else {
             this.sendGlobalWidgetBounds();
         }
-    };
-
-    closeAudioOutputDevicesMenu = (returnFocus: boolean) => {
-        this.setState({showAudioOutputDevicesMenu: false});
-        if (returnFocus) {
-            this.audioOutputButtonRef.current?.focus();
-        }
-    };
-
-    renderAudioOutputDevicesList = (devices: MediaDeviceInfo[]) => {
-        if (!this.state.showAudioOutputDevicesMenu) {
-            return null;
-        }
-
-        return (
-            <div
-                className='Menu'
-                style={{position: 'relative'}}
-            >
-                <DeviceMenu
-                    id='calls-widget-audiooutputs-menu'
-                    label={this.props.intl.formatMessage({defaultMessage: 'Audio output'})}
-                    devices={devices}
-                    selectedDeviceId={findDevice(devices, this.state.currentAudioOutputDevice)?.deviceId}
-                    onSelect={this.onAudioOutputDeviceClick}
-                    onClose={this.closeAudioOutputDevicesMenu}
-                    className='Menu__content dropdown-menu DeviceMenu--submenu'
-                    style={this.style.devicesMenu}
-                    // eslint-disable-next-line no-undefined
-                    menuRef={this.props.global ? this.devicesMenuRefCb : undefined}
-                />
-            </div>
-        );
-    };
-
-    renderAudioOutputDevices = () => {
-        if (!window.callsClient || !this.state.devices || this.state.devices.outputs.length === 0) {
-            return null;
-        }
-
-        const {formatMessage} = this.props.intl;
-
-        const label = this.state.currentAudioOutputDevice?.label || formatMessage({defaultMessage: 'Default'});
-
-        const onClickHandler = () => {
-            this.setState({showAudioOutputDevicesMenu: !this.state.showAudioOutputDevicesMenu});
-        };
-
-        const devices = this.state.devices.outputs.filter((device) => device.deviceId && device.label);
-
-        const isDisabled = devices.length === 0;
-
-        const buttonStyle: CSSProperties = {
-            display: 'flex',
-            alignItems: 'start',
-            padding: '6px 16px',
-            color: isDisabled ? 'rgba(var(--center-channel-color-rgb), 0.32)' : '',
-        };
-
-        let showSubMenu = false;
-        if (this.state.showAudioOutputDevicesMenu) {
-            buttonStyle.background = 'rgba(var(--center-channel-color-rgb), 0.08)';
-            showSubMenu = devices.length > 0;
-        }
-
-        const deviceTypeLabel = formatMessage({defaultMessage: 'Audio output'});
-
-        return (
-            <React.Fragment>
-                {devices.length > 0 && this.renderAudioOutputDevicesList(devices)}
-                <li
-                    className='MenuItem'
-                    role='menuitem'
-                    aria-label={deviceTypeLabel}
-                >
-                    <button
-                        ref={this.audioOutputButtonRef}
-                        id='calls-widget-audiooutput-button'
-                        aria-controls='calls-widget-audiooutputs-menu'
-                        aria-expanded={showSubMenu}
-                        className='style--none'
-                        style={buttonStyle}
-                        onClick={onClickHandler}
-                        disabled={isDisabled}
-                    >
-
-                        <SpeakerIcon
-                            style={{
-                                width: '16px',
-                                height: '16px',
-                                fill: isDisabled ? 'rgba(var(--center-channel-color-rgb), 0.32)' : 'rgba(var(--center-channel-color-rgb), 0.56)',
-                                flexShrink: 0,
-                            }}
-                        />
-
-                        <div
-                            style={{
-                                display: 'flex',
-                                alignItems: 'start',
-                                flexDirection: 'column',
-                                justifyContent: 'center',
-                                width: '100%',
-                                gap: '4px',
-                                padding: '0 8px',
-                            }}
-                        >
-                            <span
-                                className='MenuItem__primary-text'
-                                style={{padding: '0', lineHeight: '18px'}}
-                            >
-                                {deviceTypeLabel}
-                            </span>
-
-                            <span
-                                style={{
-                                    color: isDisabled ? 'rgba(var(--center-channel-color-rgb), 0.32)' : 'rgba(var(--center-channel-color-rgb), 0.56)',
-                                    fontSize: '12px',
-                                    width: '100%',
-                                    lineHeight: '18px',
-                                    textOverflow: 'ellipsis',
-                                    overflow: 'hidden',
-                                    whiteSpace: isDisabled ? 'initial' : 'nowrap',
-                                }}
-                            >
-                                {label}
-                            </span>
-                        </div>
-
-                        {devices.length > 0 &&
-                            <ShowMoreIcon
-                                style={{
-                                    width: '18px',
-                                    height: '18px',
-                                    fill: isDisabled ? 'rgba(var(--center-channel-color-rgb), 0.32)' : 'rgba(var(--center-channel-color-rgb), 0.56)',
-                                }}
-                            />
-                        }
-                    </button>
-                </li>
-            </React.Fragment>
-        );
     };
 
     renderRaiseHandMenuItem = () => {
@@ -1521,7 +1346,8 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         );
 
         const showScreenShareItem = this.props.allowScreenSharing && !this.props.wider && !this.props.isPhoneCall;
-        const audioOutputItem = this.renderAudioOutputDevices();
+        const hasRecordingItem = this.props.recordingsEnabled && isHost;
+        const chatThreadItem = this.renderChatThreadMenuItem();
 
         return (
             <div
@@ -1536,13 +1362,11 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                     style={this.style.settingsMenu}
                     role='menu'
                 >
-                    {audioOutputItem}
-                    {audioOutputItem && divider}
                     {!isDMChannel(this.props.channel) && this.renderRaiseHandMenuItem()}
                     {showScreenShareItem && this.renderScreenSharingMenuItem()}
-                    {showScreenShareItem && divider}
-                    {this.props.recordingsEnabled && isHost && this.renderRecordingMenuItem()}
-                    {this.renderChatThreadMenuItem()}
+                    {showScreenShareItem && (hasRecordingItem || chatThreadItem) && divider}
+                    {hasRecordingItem && this.renderRecordingMenuItem()}
+                    {chatThreadItem}
                 </ul>
             </div>
         );

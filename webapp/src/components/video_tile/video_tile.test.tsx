@@ -227,6 +227,51 @@ describe('VideoTile', () => {
         expect(screen.queryByTestId('video-tile-unmuted')).not.toBeInTheDocument();
     });
 
+    test('hides only the name while keeping indicators when hideName is true', () => {
+        const {container} = renderTile({
+            hideName: true,
+            connectionState: 'poor',
+            session: {...session, unmuted: true, voice: true, reaction},
+        });
+
+        expect(screen.queryByText('Marco Rinaldi')).not.toBeInTheDocument();
+        expect(screen.getByTestId('video-tile-unmuted')).toBeInTheDocument();
+        expect(screen.getByTestId('video-tile')).toHaveClass('VideoTile--speaking');
+        expect(screen.getByTestId('video-tile-speaking')).toBeInTheDocument();
+        expect(screen.getByText('smile')).toBeInTheDocument();
+        expect(screen.getByTestId('video-tile-poor-connection')).toBeInTheDocument();
+        expect(container.querySelector('.VideoTile__label')).toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi: camera off, poor connection, unmuted'})).toBeInTheDocument();
+    });
+
+    test('shows a screen sharing indicator and includes it in the accessible label', () => {
+        renderTile({isSharingScreen: true});
+
+        expect(screen.getByTestId('video-tile-sharing-screen')).toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi: camera off, muted, sharing screen'})).toBeInTheDocument();
+    });
+
+    test('hides all overlay indicators when hideOverlays is true', () => {
+        const {container} = renderTile({
+            isSelf: true,
+            isSharingScreen: true,
+            hideOverlays: true,
+            connectionState: 'poor',
+            session: {...session, unmuted: true, voice: true, raised_hand: 1000, reaction},
+        });
+
+        expect(container.querySelector('.VideoTile__label')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Marco Rinaldi/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-muted')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-unmuted')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-sharing-screen')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-speaking')).not.toBeInTheDocument();
+        expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
+        expect(container.querySelector('.VideoTile__badge')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-poor-connection')).not.toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi (you): camera off, poor connection'})).toBeInTheDocument();
+    });
+
     test.each([
         ['on', CameraState.Ready],
         ['off', CameraState.Off],

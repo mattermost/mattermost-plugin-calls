@@ -96,7 +96,8 @@
       right: 12px;
     }
 
-    .VideoTile__muteIcon {
+    .VideoTile__muteIcon,
+    .VideoTile__screenIcon {
       width: 16px;
       height: 16px;
     }
@@ -227,6 +228,7 @@
     left: 8px;
     display: flex;
     max-width: calc(100% - 16px);
+    min-height: 20px;
     align-items: center;
     padding: 2px 6px;
     border-radius: 4px;
@@ -256,6 +258,7 @@
       bottom: 4px;
       left: 4px;
       max-width: calc(100% - 8px);
+      min-height: 14px;
       padding: 0 4px;
       font-size: 10px;
       line-height: 14px;
@@ -278,6 +281,13 @@
 
   .VideoTile__muteIcon--muted {
     fill: rgba(255, 255, 255, 0.64);
+  }
+
+  .VideoTile__screenIcon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    fill: var(--dnd-indicator, #d24b4e);
   }
 
   .VideoTile__wave {

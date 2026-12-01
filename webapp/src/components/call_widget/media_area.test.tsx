@@ -17,7 +17,15 @@ import MediaArea, {getExpandTransition} from './media_area';
 
 jest.mock('src/components/video_tile', () => ({
     __esModule: true,
-    default: jest.fn(({sessionID, size, isSelf, hideMuteState, className}: {sessionID: string; size: string; isSelf?: boolean; hideMuteState?: boolean; className?: string}) => (
+    default: jest.fn(({sessionID, size, isSelf, hideMuteState, hideName, hideOverlays, className}: {
+        sessionID: string;
+        size: string;
+        isSelf?: boolean;
+        hideMuteState?: boolean;
+        hideName?: boolean;
+        hideOverlays?: boolean;
+        className?: string;
+    }) => (
         <div
             data-testid='video-tile'
             className={className}
@@ -25,6 +33,8 @@ jest.mock('src/components/video_tile', () => ({
             data-size={size}
             data-is-self={String(Boolean(isSelf))}
             data-hide-mute-state={String(Boolean(hideMuteState))}
+            data-hide-name={String(Boolean(hideName))}
+            data-hide-overlays={String(Boolean(hideOverlays))}
         />
     )),
 }));
@@ -34,6 +44,8 @@ const tiles = () => screen.queryAllByTestId('video-tile').map((tile) => ({
     size: tile.dataset.size,
     isSelf: tile.dataset.isSelf,
     hideMuteState: tile.dataset.hideMuteState,
+    hideName: tile.dataset.hideName,
+    hideOverlays: tile.dataset.hideOverlays,
 }));
 
 const makeTrack = (displaySurface?: string) => ({
@@ -81,19 +93,19 @@ describe('MediaArea', () => {
         expect(mediaArea()).not.toBeInTheDocument();
     });
 
-    test('renders the other person large and the self-view small without a mute state', () => {
+    test('renders the other person large without a name and the self-view small without overlays', () => {
         render(area({cameras: {otherSessionID: 'other-session', selfSessionID: 'self-session'}}));
 
         expect(tiles()).toEqual([
-            {sessionID: 'other-session', size: 'large', isSelf: 'false', hideMuteState: 'false'},
-            {sessionID: 'self-session', size: 'small', isSelf: 'true', hideMuteState: 'true'},
+            {sessionID: 'other-session', size: 'large', isSelf: 'false', hideMuteState: 'false', hideName: 'true', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'true'},
         ]);
     });
 
-    test('renders the self-view large when nobody else is in the call yet', () => {
+    test('renders the self-view large without overlays when nobody else is in the call yet', () => {
         render(area({cameras: {selfSessionID: 'self-session'}}));
 
-        expect(tiles()).toEqual([{sessionID: 'self-session', size: 'large', isSelf: 'true', hideMuteState: 'true'}]);
+        expect(tiles()).toEqual([{sessionID: 'self-session', size: 'large', isSelf: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'true'}]);
     });
 
     test('keeps the same self-view element when the other person joins, so it can animate to the corner', () => {

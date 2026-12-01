@@ -1076,19 +1076,24 @@ describe('camera video and device controls', () => {
         expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument();
     });
 
-    test('More options has no microphone row and no additional settings', async () => {
+    test('More options has no microphone, audio output, or additional settings', async () => {
         const user = userEvent.setup();
+        const speaker = {deviceId: 'speaker-1', label: 'Built-in Speakers', kind: 'audiooutput'} as MediaDeviceInfo;
         renderWidget({channel: stubChannel, otherSessions: []});
-        fireDevices([defaultMic]);
+        act(() => {
+            client.setAudioDevices({inputs: [defaultMic], outputs: [speaker]});
+        });
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
 
         const menu = screen.getByTestId('calls-widget-menu');
         expect(within(menu).queryByRole('menuitem', {name: 'Microphone'})).not.toBeInTheDocument();
+        expect(within(menu).queryByRole('menuitem', {name: 'Audio output'})).not.toBeInTheDocument();
+        expect(document.getElementById('calls-widget-audiooutput-button')).not.toBeInTheDocument();
         expect(within(menu).queryByText('Additional settings')).not.toBeInTheDocument();
     });
 
-    test('the audio output submenu ticks the current speaker, switches on pick, and Escape still closes More options', async () => {
+    test('switches the speaker from the microphone menu', async () => {
         const user = userEvent.setup();
         const speaker = {deviceId: 'speaker-1', label: 'Built-in Speakers', kind: 'audiooutput'} as MediaDeviceInfo;
         const headphones = {deviceId: 'speaker-2', label: 'Headphones', kind: 'audiooutput'} as MediaDeviceInfo;
@@ -1098,23 +1103,12 @@ describe('camera video and device controls', () => {
             client.setAudioDevices({inputs: [defaultMic], outputs: [speaker, headphones]});
         });
 
-        await user.click(screen.getByRole('button', {name: 'More options'}));
-        await user.click(document.getElementById('calls-widget-audiooutput-button')!);
+        await user.click(screen.getByRole('button', {name: 'Microphone and speaker options'}));
+        expect(checkedItems('Microphone and speaker options')).toEqual([defaultMic.label, speaker.label]);
 
-        const menu = screen.getByRole('menu', {name: 'Audio output'});
-        expect(menu).toHaveAttribute('id', 'calls-widget-audiooutputs-menu');
-        expect(checkedItems('Audio output')).toEqual([speaker.label]);
-        expect(screen.getByRole('menuitemradio', {name: speaker.label})).toHaveFocus();
-
-        await user.keyboard('{Escape}');
-        expect(screen.queryByRole('menu', {name: 'Audio output'})).not.toBeInTheDocument();
-        expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument();
-
-        await user.click(screen.getByRole('button', {name: 'More options'}));
-        await user.click(document.getElementById('calls-widget-audiooutput-button')!);
         await user.click(screen.getByRole('menuitemradio', {name: headphones.label}));
         expect(client.setAudioOutputDevice).toHaveBeenCalledWith(headphones);
-        expect(screen.queryByRole('menu', {name: 'Audio output'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('menu', {name: 'Microphone and speaker options'})).not.toBeInTheDocument();
     });
 
     test('raise hand moved from the bottom bar into More options in a group call', async () => {
@@ -1143,13 +1137,16 @@ describe('camera video and device controls', () => {
         expect(client.unraiseHand).toHaveBeenCalledTimes(1);
     });
 
-    test('More options has no raise hand in a DM call', async () => {
+    test('More options has no raise hand in a DM call and ignores its shortcut', async () => {
         const user = userEvent.setup();
         renderWidget();
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
 
         expect(within(screen.getByTestId('calls-widget-menu')).queryByRole('menuitem', {name: 'Raise hand'})).not.toBeInTheDocument();
+
+        fireEvent.keyDown(document, {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true});
+        expect(client.raiseHand).not.toHaveBeenCalled();
     });
 
     test.each([
@@ -1165,27 +1162,6 @@ describe('camera video and device controls', () => {
 
         expect(client[method as 'shareScreen' | 'unshareScreen']).toHaveBeenCalledWith(...args);
         await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
-    });
-
-    test('the audio output row says Default until a speaker is chosen, and Tab closes only its submenu', async () => {
-        const user = userEvent.setup();
-        const speaker = {deviceId: 'speaker-1', label: 'Built-in Speakers', kind: 'audiooutput'} as MediaDeviceInfo;
-        client.currentAudioOutputDevice = null;
-        renderWidget();
-        act(() => {
-            client.setAudioDevices({inputs: [defaultMic], outputs: [speaker]});
-        });
-
-        await user.click(screen.getByRole('button', {name: 'More options'}));
-        const button = document.getElementById('calls-widget-audiooutput-button')!;
-        expect(button).toHaveTextContent('Default');
-
-        await user.click(button);
-        expect(screen.getByRole('menu', {name: 'Audio output'})).toBeInTheDocument();
-        await user.keyboard('{Tab}');
-
-        expect(screen.queryByRole('menu', {name: 'Audio output'})).not.toBeInTheDocument();
-        expect(screen.getByTestId('calls-widget-menu')).toBeInTheDocument();
     });
 
     describe('in the Desktop widget window', () => {
@@ -1239,20 +1215,6 @@ describe('camera video and device controls', () => {
             await user.keyboard('{Escape}');
             expect(observer!.disconnect).toHaveBeenCalled();
             expect(resizeCallsWidget).toHaveBeenLastCalledWith(6, 6);
-        });
-
-        test('watches the audio output submenu so the window fits it', async () => {
-            const user = userEvent.setup();
-            const speaker = {deviceId: 'speaker-1', label: 'Built-in Speakers', kind: 'audiooutput'} as MediaDeviceInfo;
-            renderWidget({global: true});
-            act(() => {
-                client.setAudioDevices({inputs: [defaultMic], outputs: [speaker]});
-            });
-
-            await user.click(screen.getByRole('button', {name: 'More options'}));
-            await user.click(document.getElementById('calls-widget-audiooutput-button')!);
-
-            expect(observerOf(screen.getByRole('menu', {name: 'Audio output'}))).toBeDefined();
         });
     });
 

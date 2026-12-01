@@ -94,7 +94,6 @@ export default function SelfView({sessionID}: Props) {
                             sessionID={sessionID}
                             size='small'
                             isSelf={true}
-                            hideMuteState={true}
                         />
                         <div className='SelfView__menuAnchor'>
                             <SelfViewMenu

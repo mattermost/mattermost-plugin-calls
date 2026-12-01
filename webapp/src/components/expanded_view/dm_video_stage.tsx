@@ -140,6 +140,7 @@ function ShareStage({share, selfSessionID, otherSessionID}: ShareStageProps) {
                         <VideoTile
                             sessionID={otherSessionID}
                             size='small'
+                            isSharingScreen={!share.isLocal && share.sessionID === otherSessionID}
                         />
                     </li>
                 }
@@ -148,7 +149,7 @@ function ShareStage({share, selfSessionID, otherSessionID}: ShareStageProps) {
                         sessionID={selfSessionID}
                         size='small'
                         isSelf={true}
-                        hideMuteState={true}
+                        isSharingScreen={share.isLocal || share.sessionID === selfSessionID}
                     />
                 </li>
             </ul>

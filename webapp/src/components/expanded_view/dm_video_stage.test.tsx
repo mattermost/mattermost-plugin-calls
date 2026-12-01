@@ -15,12 +15,24 @@ import DMVideoStage from './dm_video_stage';
 
 jest.mock('src/components/video_tile', () => ({
     __esModule: true,
-    default: ({sessionID, size, isSelf}: {sessionID: string; size: string; isSelf?: boolean}) => (
+    default: ({sessionID, size, isSelf, isSharingScreen, hideMuteState, hideName, hideOverlays}: {
+        sessionID: string;
+        size: string;
+        isSelf?: boolean;
+        isSharingScreen?: boolean;
+        hideMuteState?: boolean;
+        hideName?: boolean;
+        hideOverlays?: boolean;
+    }) => (
         <div
             data-testid='video-tile'
             data-session-id={sessionID}
             data-size={size}
             data-is-self={String(Boolean(isSelf))}
+            data-is-sharing-screen={String(Boolean(isSharingScreen))}
+            data-hide-mute-state={String(Boolean(hideMuteState))}
+            data-hide-name={String(Boolean(hideName))}
+            data-hide-overlays={String(Boolean(hideOverlays))}
         />
     ),
 }));
@@ -82,6 +94,10 @@ describe('DMVideoStage', () => {
         sessionID: tile.dataset.sessionId,
         size: tile.dataset.size,
         isSelf: tile.dataset.isSelf,
+        isSharingScreen: tile.dataset.isSharingScreen,
+        hideMuteState: tile.dataset.hideMuteState,
+        hideName: tile.dataset.hideName,
+        hideOverlays: tile.dataset.hideOverlays,
     }));
 
     beforeEach(() => {
@@ -97,7 +113,15 @@ describe('DMVideoStage', () => {
         renderStage('other-session');
 
         expect(screen.getByRole('region', {name: 'Call stage'})).toBeInTheDocument();
-        expect(tiles()).toEqual([{sessionID: 'other-session', size: 'stage', isSelf: 'false'}]);
+        expect(tiles()).toEqual([{
+            sessionID: 'other-session',
+            size: 'stage',
+            isSelf: 'false',
+            isSharingScreen: 'false',
+            hideMuteState: 'false',
+            hideName: 'false',
+            hideOverlays: 'false',
+        }]);
         expect(screen.getByTestId('self-view')).toHaveAttribute('data-session-id', 'self-session');
     });
 
@@ -119,7 +143,10 @@ describe('DMVideoStage', () => {
         expect(screen.getByRole('region', {name: 'alice is presenting'})).toBeInTheDocument();
         const filmstrip = screen.getByRole('list', {name: 'People in the call'});
         expect(within(filmstrip).getAllByTestId('video-tile').map((tile) => tile.dataset.sessionId)).toEqual(['other-session', 'self-session']);
-        expect(tiles().every((tile) => tile.size === 'small')).toBe(true);
+        expect(tiles()).toEqual([
+            {sessionID: 'other-session', size: 'small', isSelf: 'false', isSharingScreen: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+        ]);
         expect(screen.queryByTestId('self-view')).not.toBeInTheDocument();
     });
 
@@ -129,6 +156,10 @@ describe('DMVideoStage', () => {
         renderStage('other-session');
 
         expect(screen.getByTestId('calls-dm-video-stage-presenting')).toHaveTextContent('You are presenting');
+        expect(tiles()).toEqual([
+            {sessionID: 'other-session', size: 'small', isSelf: 'false', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+        ]);
     });
 
     test('goes back to cameras when the share ends', () => {
@@ -140,6 +171,14 @@ describe('DMVideoStage', () => {
         });
 
         expect(screen.queryByRole('list', {name: 'People in the call'})).not.toBeInTheDocument();
-        expect(tiles()).toEqual([{sessionID: 'other-session', size: 'stage', isSelf: 'false'}]);
+        expect(tiles()).toEqual([{
+            sessionID: 'other-session',
+            size: 'stage',
+            isSelf: 'false',
+            isSharingScreen: 'false',
+            hideMuteState: 'false',
+            hideName: 'false',
+            hideOverlays: 'false',
+        }]);
     });
 });

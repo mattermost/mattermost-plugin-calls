@@ -7,6 +7,7 @@ import React, {useState} from 'react';
 import {useSelector} from 'react-redux';
 import {useCameraTrack} from 'src/components/use_camera_track';
 import {connectionStateForSession} from 'src/state/connection_quality/selectors';
+import {screenSharingSessionForCurrentCall} from 'src/state/screen_sharing_ids/selectors';
 import {sessionsInCurrentCallMap} from 'src/state/session/selectors';
 import {mirrorSelfView} from 'src/utils';
 
@@ -16,14 +17,18 @@ type Props = {
     sessionID: string;
     size: VideoTileSize;
     isSelf?: boolean;
+    isSharingScreen?: boolean;
     hideMuteState?: boolean;
+    hideName?: boolean;
+    hideOverlays?: boolean;
     className?: string;
 };
 
-export default function ConnectedVideoTile({sessionID, size, isSelf = false, hideMuteState = false, className}: Props) {
+export default function ConnectedVideoTile({sessionID, size, isSelf = false, isSharingScreen: isSharingScreenProp, hideMuteState = false, hideName = false, hideOverlays = false, className}: Props) {
     const session = useSelector((state: GlobalState) => sessionsInCurrentCallMap(state)?.[sessionID]);
     const profile = useSelector((state: GlobalState) => (session ? getUser(state, session.user_id) : undefined));
     const connectionState = useSelector((state: GlobalState) => connectionStateForSession(state, sessionID));
+    const isSharingFromStore = useSelector((state: GlobalState) => screenSharingSessionForCurrentCall(state)?.session_id === sessionID);
     const {state: cameraState, track} = useCameraTrack(sessionID);
     const [mirrorPreference] = useState(mirrorSelfView);
 
@@ -41,7 +46,10 @@ export default function ConnectedVideoTile({sessionID, size, isSelf = false, hid
             size={size}
             isSelf={isSelf}
             isMirrored={isSelf && mirrorPreference}
+            isSharingScreen={isSharingScreenProp ?? isSharingFromStore}
             hideMuteState={hideMuteState}
+            hideName={hideName}
+            hideOverlays={hideOverlays}
             className={className}
         />
     );
