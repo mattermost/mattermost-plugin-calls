@@ -6,9 +6,10 @@ import './media_area.scss';
 import classNames from 'classnames';
 import {AnimatePresence, domAnimation, LazyMotion, m, type Transition, useIsPresent} from 'motion/react';
 import React, {useId} from 'react';
-import {defineMessage, IntlShape, MessageDescriptor, useIntl} from 'react-intl';
-import type {ScreenShareTrack, ScreenSharingSession} from 'src/clients/call/types';
+import {useIntl} from 'react-intl';
+import type {ScreenSharingSession} from 'src/clients/call/types';
 import ScreenSharePlayer from 'src/components/screen_share_player';
+import {getOwnPresentingText} from 'src/components/share_surface_text';
 import {useScreenShareTrack} from 'src/components/use_screen_share_track';
 import VideoTile from 'src/components/video_tile';
 
@@ -116,26 +117,6 @@ function ExpandingArea({content, onStopSharing}: ExpandingAreaProps) {
     );
 }
 
-type DisplaySurface = 'monitor' | 'window' | 'browser';
-
-const OWN_SHARE_MESSAGES: Record<DisplaySurface, MessageDescriptor> = {
-    monitor: defineMessage({defaultMessage: 'You are presenting your entire screen'}),
-    window: defineMessage({defaultMessage: 'You are presenting a window'}),
-    browser: defineMessage({defaultMessage: 'You are presenting a tab'}),
-};
-
-const isDisplaySurface = (surface: unknown): surface is DisplaySurface =>
-    typeof surface === 'string' && Object.hasOwn(OWN_SHARE_MESSAGES, surface);
-
-// Browsers only report the surface for getDisplayMedia captures, so Safari and the Desktop app fall back.
-const getOwnShareText = (track: ScreenShareTrack | null, formatMessage: IntlShape['formatMessage']) => {
-    const surface = track?.mediaStreamTrack.getSettings().displaySurface;
-    if (isDisplaySurface(surface)) {
-        return formatMessage(OWN_SHARE_MESSAGES[surface]);
-    }
-    return formatMessage({defaultMessage: 'You are presenting'});
-};
-
 type ScreenShareProps = {
     share: ScreenSharingSession;
     presenterName?: string;
@@ -148,7 +129,7 @@ function ScreenShare({share, presenterName, onStopSharing}: ScreenShareProps) {
 
     let presentingText: string | undefined;
     if (share.isLocal) {
-        presentingText = getOwnShareText(share.track, formatMessage);
+        presentingText = getOwnPresentingText(share.track, formatMessage);
     } else if (presenterName) {
         presentingText = formatMessage({defaultMessage: '{name} is presenting'}, {name: presenterName});
     }

@@ -1,0 +1,15 @@
+.ReactionBurst {
+  position: absolute;
+  z-index: 5;
+  overflow: hidden;
+  border-radius: inherit;
+  inset: 0;
+  pointer-events: none;
+
+  .ReactionBurst__emoji {
+    position: absolute;
+    bottom: var(--spacing-l);
+    display: flex;
+    will-change: transform, opacity;
+  }
+}

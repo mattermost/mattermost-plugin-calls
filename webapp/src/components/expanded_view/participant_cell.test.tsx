@@ -311,4 +311,15 @@ describe('ParticipantCell', () => {
 
         expect(onRemove).toHaveBeenCalled();
     });
+
+    test.each([
+        [true, userID],
+        [false, null],
+    ])('marks the avatar as able to slide to the video stage only when asked (morphAvatar: %s)', (morphAvatar, marker) => {
+        const {container} = renderCell({morphAvatar});
+
+        const avatar = container.querySelector('[data-calls-morph-avatar]');
+        expect(avatar?.getAttribute('data-calls-morph-avatar') ?? null).toBe(marker);
+        expect(screen.getByRole('listitem')).not.toHaveClass('participantCell--morphIn');
+    });
 });

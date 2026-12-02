@@ -2,6 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {autoUpdate, flip, FloatingPortal, offset, shift, useFloating} from '@floating-ui/react';
+import ArrowExpandAllIcon from '@mattermost/compass-icons/components/arrow-expand-all';
 import CheckIcon from '@mattermost/compass-icons/components/check';
 import ChevronRightIcon from '@mattermost/compass-icons/components/chevron-right';
 import DotsHorizontalIcon from '@mattermost/compass-icons/components/dots-horizontal';
@@ -27,6 +28,9 @@ type Props = {
     corner: SelfViewCorner;
     onMove: (corner: SelfViewCorner) => void;
     onHide: () => void;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    focusOnCloseRef?: React.RefObject<HTMLElement | null>;
 };
 
 const focusItem = (menu: HTMLElement | null, index: number | 'first' | 'last') => {
@@ -65,9 +69,17 @@ const navigateMenu = (e: React.KeyboardEvent, menu: HTMLElement | null) => {
     return false;
 };
 
-export default function SelfViewMenu({corner, onMove, onHide}: Props) {
+export default function SelfViewMenu({
+    corner,
+    onMove,
+    onHide,
+    open: controlledOpen,
+    onOpenChange,
+    focusOnCloseRef,
+}: Props) {
     const {formatMessage} = useIntl();
-    const [open, setOpen] = useState(false);
+    const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+    const open = controlledOpen ?? uncontrolledOpen;
     const [submenuOpen, setSubmenuOpen] = useState(false);
     const buttonRef = useRef<HTMLButtonElement | null>(null);
     const menuRef = useRef<HTMLDivElement | null>(null);
@@ -75,6 +87,13 @@ export default function SelfViewMenu({corner, onMove, onHide}: Props) {
     const moveItemRef = useRef<HTMLButtonElement | null>(null);
     const menuID = useId();
     const submenuID = useId();
+
+    const setOpen = (next: boolean) => {
+        if (controlledOpen === undefined) {
+            setUncontrolledOpen(next);
+        }
+        onOpenChange?.(next);
+    };
 
     const menu = useFloating({
         open,
@@ -95,7 +114,7 @@ export default function SelfViewMenu({corner, onMove, onHide}: Props) {
         setSubmenuOpen(false);
         setOpen(false);
         if (returnFocus) {
-            buttonRef.current?.focus();
+            (focusOnCloseRef?.current ?? buttonRef.current)?.focus();
         }
     };
 
@@ -133,6 +152,7 @@ export default function SelfViewMenu({corner, onMove, onHide}: Props) {
 
     useEffect(() => {
         if (!open) {
+            setSubmenuOpen(false);
             return undefined;
         }
         const onOutside = (e: MouseEvent) => {
@@ -232,7 +252,7 @@ export default function SelfViewMenu({corner, onMove, onHide}: Props) {
                                 }}
                                 role='menuitem'
                                 label={moveLabel}
-                                leadingElement={false}
+                                leadingVisual={<Icon glyph={<ArrowExpandAllIcon/>}/>}
                                 trailingElement={true}
                                 trailingVisual={<Icon glyph={<ChevronRightIcon/>}/>}
                                 active={submenuOpen}

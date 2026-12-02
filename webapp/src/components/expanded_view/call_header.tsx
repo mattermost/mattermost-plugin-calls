@@ -45,11 +45,15 @@ type Props = {
     participantCount?: number;
     recordingBadge: React.ReactNode;
     isSharing: boolean;
+
+    // Names what you share, for example "You are sharing a tab".
+    sharingText: string;
     onStopSharing: () => void;
     onCollapse: () => void;
     warnings: HeaderWarning[];
     view: CallView;
     onViewChange: (view: CallView) => void;
+    viewDisabled?: boolean;
 };
 
 export default function CallHeader({
@@ -58,11 +62,13 @@ export default function CallHeader({
     participantCount,
     recordingBadge,
     isSharing,
+    sharingText,
     onStopSharing,
     onCollapse,
     warnings,
     view,
     onViewChange,
+    viewDisabled = false,
 }: Props) {
     const {formatMessage} = useIntl();
     const collapseLabel = formatMessage({defaultMessage: 'Collapse call window'});
@@ -95,10 +101,6 @@ export default function CallHeader({
                 </div>
 
                 <div className='CallHeader__center'>
-                    <ExpandedIncomingCallContainer/>
-                </div>
-
-                <div className='CallHeader__end'>
                     {isSharing &&
                         <div
                             className='CallHeader__sharePill'
@@ -108,7 +110,7 @@ export default function CallHeader({
                                 className='CallHeader__liveDot'
                                 aria-hidden='true'
                             />
-                            <span>{formatMessage({defaultMessage: 'You are sharing your screen'})}</span>
+                            <span>{sharingText}</span>
                             <Button
                                 id='calls-popout-stop-screenshare'
                                 size='x-small'
@@ -121,9 +123,14 @@ export default function CallHeader({
                             </Button>
                         </div>
                     }
+                    <ExpandedIncomingCallContainer/>
+                </div>
+
+                <div className='CallHeader__end'>
                     <ViewMenu
                         view={view}
                         onChange={onViewChange}
+                        disabled={viewDisabled}
                     />
                     <OverlayTrigger
                         placement='bottom'

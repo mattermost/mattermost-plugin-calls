@@ -7,16 +7,20 @@ import EyeOutlineIcon from '@mattermost/compass-icons/components/eye-outline';
 import {Button} from '@mattermost/compass-ui/components/button';
 import {Icon} from '@mattermost/compass-ui/components/icon';
 import classNames from 'classnames';
-import {domMax, LazyMotion, m} from 'motion/react';
-import React, {useRef, useState} from 'react';
+import {domAnimation, LazyMotion, m} from 'motion/react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {defineMessage, MessageDescriptor, useIntl} from 'react-intl';
+import {useSelector} from 'react-redux';
 import VideoTile from 'src/components/video_tile';
+import {AVATAR_SIZE_PX, type VideoTileSize} from 'src/components/video_tile/video_tile';
+import {sessionsInCurrentCallMap} from 'src/state/session/selectors';
 import type {SelfViewCorner} from 'src/types/types';
 
-import {stageLayoutTransition} from '../stage_motion';
+import {useMorphTile} from '../avatar_morph';
+import type {StageRect} from '../stage_motion';
 import {TileMenuConfig, useTileMenu} from '../tile_menu';
 import SelfViewMenu from './self_view_menu';
-import {readSelfViewState, writeSelfViewState} from './self_view_position';
+import {readSelfViewState, Size, writeSelfViewState} from './self_view_position';
 import {useSelfViewPosition} from './use_self_view_position';
 
 const MOVED_ANNOUNCEMENTS: Record<SelfViewCorner, MessageDescriptor> = {
@@ -36,30 +40,55 @@ const TILE_LABELS: Record<SelfViewCorner, MessageDescriptor> = {
 type Props = {
     sessionID: string;
     isPinned?: boolean;
+    isSharingScreen?: boolean;
     menu?: TileMenuConfig;
+    docked?: boolean;
+    size?: VideoTileSize;
+    stageSize?: Size | null;
+    dockRect?: StageRect | null;
+    layoutKey?: string;
 
-    // Shared with the in-flow tile, so this view glides into the column or grid.
-    layoutId?: string;
+    // Docked in a paged filmstrip, but not on the page being shown.
+    offPage?: boolean;
+    className?: string;
 };
 
 const noop = () => undefined;
 
-export default function SelfView({sessionID, isPinned = false, menu, layoutId}: Props) {
+export default function SelfView({
+    sessionID,
+    isPinned = false,
+    isSharingScreen = false,
+    menu,
+    docked = false,
+    size = 'small',
+    stageSize = null,
+    dockRect = null,
+    layoutKey,
+    offPage = false,
+    className,
+}: Props) {
     const {formatMessage} = useIntl();
     const [initialState] = useState(readSelfViewState);
     const [hidden, setHidden] = useState(initialState.hidden);
     const [announcement, setAnnouncement] = useState('');
+    const [optionsOpen, setOptionsOpen] = useState(false);
+    const [openedByContext, setOpenedByContext] = useState(false);
     const focusRef = useRef<HTMLDivElement | null>(null);
+    const showHiddenChip = !docked && hidden;
+    const tileSize = docked ? size : 'small';
+    const userID = useSelector(sessionsInCurrentCallMap)?.[sessionID]?.user_id;
+    const morph = useMorphTile(userID, AVATAR_SIZE_PX[tileSize]);
+
     const tileMenu = useTileMenu({
         sessionID,
         isSelf: true,
-        canPin: menu?.canPin ?? false,
+        canPin: docked && Boolean(menu?.canPin),
         canMuteOthers: menu?.canMuteOthers ?? false,
         callID: menu?.callID,
         isPinned: menu?.isPinned ?? false,
         onPin: menu?.onPin ?? noop,
         onUnpin: menu?.onUnpin ?? noop,
-        inline: true,
         contextFocusRef: focusRef,
     });
 
@@ -69,7 +98,16 @@ export default function SelfView({sessionID, isPinned = false, menu, layoutId}: 
             writeSelfViewState({corner: next});
             setAnnouncement(formatMessage(MOVED_ANNOUNCEMENTS[next]));
         },
+        stageSize,
+        dockRect: docked ? dockRect : null,
+        layoutKey,
     });
+
+    // Keep the callback ref stable so re-renders do not reset the tile's animated position.
+    const setTileRef = useCallback((el: HTMLDivElement | null) => {
+        focusRef.current = el;
+        setTileElement(el);
+    }, [setTileElement]);
 
     const setHiddenAndSave = (next: boolean) => {
         setHidden(next);
@@ -77,13 +115,43 @@ export default function SelfView({sessionID, isPinned = false, menu, layoutId}: 
         setAnnouncement(next ? formatMessage({defaultMessage: 'Self view hidden'}) : formatMessage({defaultMessage: 'Self view shown'}));
     };
 
+    const onContextMenu = (e: React.MouseEvent) => {
+        if (docked) {
+            tileMenu.onContextMenu(e);
+            return;
+        }
+        if (e.target instanceof Element && e.target.closest('button, [role="menu"]')) {
+            return;
+        }
+        e.preventDefault();
+        setOpenedByContext(true);
+        setOptionsOpen(true);
+    };
+
+    const onOptionsOpenChange = (next: boolean) => {
+        setOptionsOpen(next);
+        if (!next) {
+            setOpenedByContext(false);
+        }
+    };
+
+    useEffect(() => {
+        if (docked) {
+            setOptionsOpen(false);
+            setOpenedByContext(false);
+        }
+    }, [docked]);
+
     return (
         <div
             ref={containerRef}
-            className='SelfView'
+            className={classNames('SelfView', {
+                'SelfView--docked': docked,
+                'SelfView--measured': Boolean(stageSize),
+            }, className)}
             data-testid='calls-self-view'
         >
-            {hidden ? (
+            {showHiddenChip ? (
                 <div className={classNames('SelfView__chip', `SelfView__chip--${corner}`)}>
                     <Button
                         id='calls-self-view-show'
@@ -98,47 +166,52 @@ export default function SelfView({sessionID, isPinned = false, menu, layoutId}: 
                 </div>
             ) : (
                 <LazyMotion
-                    features={domMax}
+                    features={domAnimation}
                     strict={true}
                 >
                     <m.div
-                        ref={(el) => {
-                            focusRef.current = el;
-                            setTileElement(el);
-                        }}
-                        layout={Boolean(layoutId) && !dragging}
-                        layoutId={layoutId}
-                        transition={stageLayoutTransition()}
-                        className={classNames('SelfView__tile', {'SelfView__tile--dragging': dragging})}
-                        style={tileStyle}
-                        data-testid='calls-self-view-tile'
-                        data-corner={corner}
-                        role='group'
-                        tabIndex={0}
-                        aria-label={formatMessage(TILE_LABELS[corner])}
-                        {...tileHandlers}
-                        onContextMenu={tileMenu.onContextMenu}
+                        ref={setTileRef}
+                        className={classNames(
+                            docked ? 'StageTile' : 'SelfView__tile',
+                            {
+                                'SelfView__tile--dragging': !docked && dragging,
+                                SelfView__dockedTile: docked,
+                                'StageTile--fill': docked && size === 'stage',
+                                'StageTile--offPage': docked && offPage,
+                            },
+                        )}
+                        style={morph.style ? {...tileStyle, ...morph.style} : tileStyle}
+                        aria-hidden={(docked && offPage) || undefined}
+                        {...morph.attrs}
+                        data-testid={docked ? 'calls-stage-self-tile' : 'calls-self-view-tile'}
+                        data-corner={docked ? undefined : corner}
+                        role={docked ? undefined : 'group'}
+                        tabIndex={docked ? -1 : 0}
+                        aria-label={docked ? undefined : formatMessage(TILE_LABELS[corner])}
+                        {...(docked ? {} : tileHandlers)}
+                        onContextMenu={onContextMenu}
                     >
-                        <m.div
-                            layout={Boolean(layoutId) && !dragging}
-                            className='SelfView__layoutContent'
-                            transition={stageLayoutTransition()}
-                        >
-                            <VideoTile
-                                sessionID={sessionID}
-                                size='small'
-                                isSelf={true}
-                                isPinned={isPinned}
-                            />
+                        <VideoTile
+                            sessionID={sessionID}
+                            size={tileSize}
+                            isSelf={true}
+                            isPinned={isPinned}
+                            isSharingScreen={isSharingScreen}
+                        />
+                        {docked ? (
+                            tileMenu.menu
+                        ) : (
                             <div className='SelfView__menuAnchor'>
-                                {tileMenu.menu}
                                 <SelfViewMenu
                                     corner={corner}
                                     onMove={moveTo}
                                     onHide={() => setHiddenAndSave(true)}
+                                    open={optionsOpen}
+                                    onOpenChange={onOptionsOpenChange}
+                                    focusOnCloseRef={openedByContext ? focusRef : undefined}
                                 />
                             </div>
-                        </m.div>
+                        )}
                     </m.div>
                 </LazyMotion>
             )}

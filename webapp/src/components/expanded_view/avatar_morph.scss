@@ -1,0 +1,11 @@
+.AvatarMorph__avatar {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  transform-origin: center;
+  will-change: transform, opacity;
+
+  img {
+    display: block;
+  }
+}

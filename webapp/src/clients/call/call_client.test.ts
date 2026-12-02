@@ -2856,8 +2856,11 @@ describe('CallClient', () => {
 
                 const videoTrack = {} as MediaStreamTrack;
                 (getScreenStream as jest.Mock).mockResolvedValue({
-                    getVideoTracks: () => [videoTrack],
-                    getAudioTracks: () => [],
+                    stream: {
+                        getVideoTracks: () => [videoTrack],
+                        getAudioTracks: () => [],
+                    },
+                    cancelled: false,
                 });
 
                 // Mirror LiveKit: publishing fires LocalTrackPublished and the participant's
@@ -2900,8 +2903,11 @@ describe('CallClient', () => {
                 const videoTrack = {} as MediaStreamTrack;
                 const audioTrack = {} as MediaStreamTrack;
                 (getScreenStream as jest.Mock).mockResolvedValue({
-                    getVideoTracks: () => [videoTrack],
-                    getAudioTracks: () => [audioTrack],
+                    stream: {
+                        getVideoTracks: () => [videoTrack],
+                        getAudioTracks: () => [audioTrack],
+                    },
+                    cancelled: false,
                 });
 
                 await client.shareScreen('screen:1:0', true);
@@ -2914,10 +2920,10 @@ describe('CallClient', () => {
                 expect(sources).toEqual([Track.Source.ScreenShare, Track.Source.ScreenShareAudio]);
             });
 
-            it('returns capture-error without publishing when getScreenStream yields no stream (user cancelled)', async () => {
+            it('returns capture-error without publishing when getScreenStream yields no stream', async () => {
                 await client.connect({channelID: 'test-channel'});
 
-                (getScreenStream as jest.Mock).mockResolvedValue(null);
+                (getScreenStream as jest.Mock).mockResolvedValue({stream: null, cancelled: false});
 
                 const result = await client.shareScreen('screen:1:0', false);
 
@@ -3395,20 +3401,23 @@ describe('CallClient', () => {
             expect(errorListener).not.toHaveBeenCalled();
         });
 
-        it('shareScreen returns permission-denied and does NOT emit ERROR when the picker is cancelled/denied (PermissionDenied)', async () => {
+        // Dismissing the screen picker rejects getDisplayMedia with NotAllowedError, which LiveKit
+        // re-throws from createScreenTracks. Only Chrome's "by system" message marks a real block.
+        test.each([
+            ['the picker was closed', 'Permission denied by user', 'cancelled'],
+            ['the browser gives no reason', 'Permission denied', 'cancelled'],
+            ['the system blocked capture', 'Permission denied by system', 'permission-denied'],
+        ])('shareScreen does not emit ERROR when %s', async (_, message, expected) => {
             await client.connect({channelID: 'test-channel'});
 
-            // Dismissing the screen picker rejects getDisplayMedia with NotAllowedError, which
-            // LiveKit re-throws from createScreenTracks. MediaDeviceFailure classifies that as
-            // PermissionDenied (it reads err.name), so we must NOT raise the global error modal.
-            const notAllowed = Object.assign(new Error('Permission denied'), {name: 'NotAllowedError'});
+            const notAllowed = Object.assign(new Error(message), {name: 'NotAllowedError'});
             mockRoom.localParticipant.createScreenTracks.mockRejectedValueOnce(notAllowed);
             const errorListener = jest.fn();
             client.on(CALL_EVENT.ERROR, errorListener);
 
             const result = await client.shareScreen();
 
-            expect(result).toEqual([null, 'permission-denied']);
+            expect(result).toEqual([null, expected]);
             expect(errorListener).not.toHaveBeenCalled();
         });
     });

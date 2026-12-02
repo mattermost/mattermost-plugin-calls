@@ -13,7 +13,7 @@ import {UserProfile} from '@mattermost/types/users';
 import {IDMappedObjects} from '@mattermost/types/utilities';
 import {Theme} from 'mattermost-redux/selectors/entities/preferences';
 import {MediaControlBar, MediaController, MediaFullscreenButton} from 'media-chrome/dist/react';
-import {MotionConfig} from 'motion/react';
+import {AnimatePresence, domAnimation, LazyMotion, m, MotionConfig} from 'motion/react';
 import React from 'react';
 import {OverlayTrigger, Tooltip} from 'react-bootstrap';
 import {defineMessage, IntlShape, MessageDescriptor} from 'react-intl';
@@ -52,6 +52,7 @@ import {ExpandedIncomingCallContainer} from 'src/components/incoming_calls/expan
 import {LeaveCallMenu} from 'src/components/leave_call_menu';
 import {ReactionStream} from 'src/components/reaction_stream/reaction_stream';
 import ScreenSharePlayer from 'src/components/screen_share_player';
+import {getOwnSharingText} from 'src/components/share_surface_text';
 import {CallAlertConfigs, DEGRADED_CALL_QUALITY_ALERT_WAIT} from 'src/constants';
 import {logDebug, logErr} from 'src/log';
 import {
@@ -91,6 +92,7 @@ import {serverDismissedAt} from 'src/utils/clock_skew';
 import {CallAlertID, CAMERA_ALERT_IDS, CAMERA_ERROR_ALERT_IDS, isVideoMode, showCameras} from 'src/video_mode';
 import styled, {createGlobalStyle, css, keyframes} from 'styled-components';
 
+import {MORPH_FADE_MS, MORPH_STEP_MS} from './avatar_morph';
 import CallHeader, {HeaderWarning} from './call_header';
 import {CallSettingsButton} from './call_settings';
 import ControlsButton, {CallThreadIcon, MentionsCounter, UnreadDot} from './controls_button';
@@ -101,7 +103,19 @@ import {ParticipantsGrid} from './participants_grid';
 import {ReactionButton, ReactionButtonRef} from './reaction_button';
 import RecordingInfoPrompt from './recording_info_prompt';
 import {RemoveConfirmation} from './remove_confirmation';
-import {CallView, keptPin} from './stage_layout';
+import {prefersReducedMotion} from './self_view/self_view_position';
+import {CallView} from './stage_layout';
+
+const MEDIA_EXIT_EASE = [0.4, 0, 1, 1] as const;
+
+// The avatars carry the swap between the grid and the stage (see avatar_morph), so neither view
+// animates in. The grid fades out as the avatars leave it; the stage stays while its tiles shrink.
+const mediaExit = (holdMs: number) => ({
+    exit: {
+        opacity: 0,
+        transition: prefersReducedMotion() ? {duration: 0} : {delay: holdMs / 1000, duration: MORPH_FADE_MS / 1000, ease: MEDIA_EXIT_EASE},
+    },
+});
 
 interface Props extends RouteComponentProps {
     intl: IntlShape,
@@ -173,7 +187,6 @@ interface State {
 
     // Your own layout for this window. It is not shared, and it goes away with the window.
     callView: CallView,
-    pinnedSessionID: string | null,
 }
 
 const OWN_CONNECTION_MESSAGES: Record<Exclude<ConnectionState, 'good'>, MessageDescriptor> = {
@@ -356,7 +369,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             currentAudioOutputDevice: null,
             dismissedConnectionState: null,
             callView: 'speaker',
-            pinnedSessionID: null,
         };
 
         if (window.opener) {
@@ -642,7 +654,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         } else if (window.opener) {
             // Popout: Firefox blocks getDisplayMedia in the unfocused opener where
             // the Room lives. Capture here (focused), then publish via shareScreenWithStream.
-            const preCapture = await getScreenStream('', shareAudioWithScreen());
+            const {stream: preCapture, cancelled} = await getScreenStream('', shareAudioWithScreen());
             if (preCapture) {
                 const ok = await callsClient?.shareScreenWithStream(preCapture);
                 if (ok) {
@@ -651,15 +663,15 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                 } else {
                     this.setMissingScreenPermissions(true, true);
                 }
-            } else {
+            } else if (!cancelled) {
                 this.setMissingScreenPermissions(true, true);
             }
         } else {
             // Main window: LiveKit drives getDisplayMedia in the same (focused) window.
-            const [track] = await callsClient?.shareScreen('', shareAudioWithScreen()) ?? [null, null];
+            const [track, err] = await callsClient?.shareScreen('', shareAudioWithScreen()) ?? [null, null];
             if (track) {
                 this.setMissingScreenPermissions(false, true);
-            } else {
+            } else if (err !== 'cancelled') {
                 this.setMissingScreenPermissions(true, true);
             }
         }
@@ -713,14 +725,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         this.setState({callView});
     };
 
-    onPinSession = (sessionID: string) => {
-        this.setState({pinnedSessionID: sessionID});
-    };
-
-    onUnpinSession = () => {
-        this.setState({pinnedSessionID: null});
-    };
-
     onCloseViewClick = () => {
         if (window.opener) {
             window.close();
@@ -742,12 +746,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         if (prevProps.ownConnectionState !== this.props.ownConnectionState && this.state.dismissedConnectionState) {
             // eslint-disable-next-line react/no-did-update-set-state
             this.setState({dismissedConnectionState: null});
-        }
-
-        const nextPin = keptPin(this.state.pinnedSessionID, this.props.currentSession?.session_id, this.props.otherSessions[0]?.session_id);
-        if (nextPin !== this.state.pinnedSessionID) {
-            // eslint-disable-next-line react/no-did-update-set-state
-            this.setState({pinnedSessionID: nextPin});
         }
 
         const chatWasOpen = this.isChatOpen(prevProps);
@@ -1363,11 +1361,13 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                             participantCount={isDM ? undefined : this.props.sessions.length}
                             recordingBadge={this.renderRecordingBadge()}
                             isSharing={isSharing}
+                            sharingText={getOwnSharingText(this.state.screenTrack, formatMessage)}
                             onStopSharing={this.onShareScreenToggle}
                             onCollapse={this.onCloseViewClick}
                             warnings={this.getHeaderWarnings()}
                             view={this.state.callView}
                             onViewChange={this.onViewChange}
+                            viewDisabled={!showVideoStage}
                         />
                     ) : this.renderAlertBanner()}
 
@@ -1407,30 +1407,48 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                     </div>
                     }
 
-                    {showVideoStage && this.props.currentSession &&
-                    <DMVideoStage
-                        selfSessionID={this.props.currentSession.session_id}
-                        otherSessionID={this.props.otherSessions[0]?.session_id}
-                        view={this.state.callView}
-                        pinnedSessionID={this.state.pinnedSessionID}
-                        onPin={this.onPinSession}
-                        onUnpin={this.onUnpinSession}
-                        callID={this.props.channel?.id}
-                        canMuteOthers={Boolean(hostControlsAvailable)}
-                    />
-                    }
+                    <LazyMotion
+                        features={domAnimation}
+                        strict={true}
+                    >
+                        <AnimatePresence
+                            mode='popLayout'
+                            initial={false}
+                        >
+                            {showVideoStage && this.props.currentSession &&
+                            <m.div
+                                key='video-stage'
+                                className='ExpandedView__media'
+                                {...mediaExit(MORPH_STEP_MS)}
+                            >
+                                <DMVideoStage
+                                    selfSessionID={this.props.currentSession.session_id}
+                                    otherSessionID={this.props.otherSessions[0]?.session_id}
+                                    view={this.state.callView}
+                                />
+                            </m.div>
+                            }
 
-                    {!showVideoStage && !this.props.screenSharingSession && this.props.currentSession && this.props.channel &&
-                    <ParticipantsGrid
-                        callID={this.props.channel.id}
-                        callHostID={this.props.callHostID}
-                        currentSessionID={this.props.currentSession.session_id}
-                        currentUserID={this.props.currentUserID}
-                        profiles={this.props.profiles}
-                        sessions={this.props.sessions}
-                        onParticipantRemove={this.onRemove}
-                    />
-                    }
+                            {!showVideoStage && !this.props.screenSharingSession && this.props.currentSession && this.props.channel &&
+                            <m.div
+                                key='participants-grid'
+                                className='ExpandedView__media'
+                                {...mediaExit(0)}
+                            >
+                                <ParticipantsGrid
+                                    callID={this.props.channel.id}
+                                    callHostID={this.props.callHostID}
+                                    currentSessionID={this.props.currentSession.session_id}
+                                    currentUserID={this.props.currentUserID}
+                                    profiles={this.props.profiles}
+                                    sessions={this.props.sessions}
+                                    onParticipantRemove={this.onRemove}
+                                    morphAvatars={videoMode}
+                                />
+                            </m.div>
+                            }
+                        </AnimatePresence>
+                    </LazyMotion>
 
                     {!videoMode && this.props.screenSharingSession && this.renderScreenSharingPlayer()}
 

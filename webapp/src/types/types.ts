@@ -194,7 +194,7 @@ export type CallJobReduxState = {
     prompt_dismissed_at?: number;
 }
 
-export type ShareScreenError = 'not-connected' | 'already-sharing' | 'permission-denied' | 'capture-error';
+export type ShareScreenError = 'not-connected' | 'already-sharing' | 'permission-denied' | 'cancelled' | 'capture-error';
 export type ShareScreenResult = [track: ScreenShareTrack | null, error: ShareScreenError | null];
 
 // currentCallData (of type CurrentCallData) is attached to the widget's window to keep persistent data across

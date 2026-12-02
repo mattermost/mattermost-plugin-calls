@@ -23,6 +23,9 @@ type Props = {
 
     // Used by the recorder client.
     profileImages?: Record<string, string>,
+
+    // In a video call, avatars slide to and from their tiles on the video stage.
+    morphAvatars?: boolean,
 };
 
 const tileSizesMap = {
@@ -53,6 +56,7 @@ export function ParticipantsGrid({
     sessions,
     onParticipantRemove,
     profileImages,
+    morphAvatars = false,
 }: Props) {
     const {isDM, isDMCalling, dmCalleeID, dmCallee} = useDMCallingState();
 
@@ -164,6 +168,7 @@ export function ParticipantsGrid({
                         // A 1:1 call has no meaningful host to point out.
                         showHostBadge={!isDM}
                         onParticipantRemove={onParticipantRemove}
+                        morphAvatar={morphAvatars}
                     />
                 ))}
 
@@ -174,6 +179,7 @@ export function ParticipantsGrid({
                         userID={dmCalleeID}
                         profile={dmCallee}
                         tileSize={tileSize}
+                        morphAvatar={morphAvatars}
                     />
                 )}
             </ParticipantsList>

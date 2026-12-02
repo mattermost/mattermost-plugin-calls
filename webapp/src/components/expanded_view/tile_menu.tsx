@@ -5,6 +5,8 @@ import './tile_menu.scss';
 
 import {autoUpdate, flip, FloatingPortal, offset, shift, useFloating} from '@floating-ui/react';
 import DotsHorizontalIcon from '@mattermost/compass-icons/components/dots-horizontal';
+import PinIcon from '@mattermost/compass-icons/components/pin';
+import PinOutlineIcon from '@mattermost/compass-icons/components/pin-outline';
 import {Icon} from '@mattermost/compass-ui/components/icon';
 import {IconButton} from '@mattermost/compass-ui/components/icon-button';
 import {MenuItem} from '@mattermost/compass-ui/components/menu-item';
@@ -33,7 +35,6 @@ export type TileMenuConfig = {
 type Options = TileMenuConfig & {
     sessionID: string;
     isSelf: boolean;
-    inline?: boolean;
 
     // Focus returns here when the menu was opened with a right-click.
     contextFocusRef: React.RefObject<HTMLElement | null>;
@@ -69,7 +70,6 @@ export function useTileMenu({
     isPinned,
     onPin,
     onUnpin,
-    inline = false,
     contextFocusRef,
 }: Options) {
     const {formatMessage} = useIntl();
@@ -201,7 +201,7 @@ export function useTileMenu({
     }
 
     const menu = (
-        <span className={classNames('TileMenu', {'TileMenu--open': open, 'TileMenu--inline': inline})}>
+        <span className={classNames('TileMenu', {'TileMenu--open': open})}>
             <IconButton
                 ref={(el: HTMLButtonElement | null) => {
                     buttonRef.current = el;
@@ -234,7 +234,7 @@ export function useTileMenu({
                             {canPin &&
                                 <MenuItem
                                     role='menuitem'
-                                    leadingElement={false}
+                                    leadingVisual={<Icon glyph={isPinned ? <PinIcon/> : <PinOutlineIcon/>}/>}
                                     label={isPinned ? formatMessage({defaultMessage: 'Unpin'}) : formatMessage({defaultMessage: 'Pin'})}
                                     onClick={choosePin}
                                 />

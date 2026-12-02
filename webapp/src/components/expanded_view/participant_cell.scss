@@ -24,4 +24,35 @@ li.participantCell {
         overflow-wrap: break-word;
         width: 100%;
     }
+
+    .participantCell__avatar {
+        display: flex;
+        transform-origin: center;
+    }
+
+    // Back from the video stage, the avatar slides in first and the rest follows it.
+    &.participantCell--morphIn {
+        span.participantName,
+        .participantCell__badge {
+            animation: calls-morph-fade-in 150ms ease-out 300ms both;
+        }
+    }
+
+    &.participantCell--fadeIn {
+        animation: calls-morph-fade-in 150ms ease-out 300ms both;
+    }
+}
+
+@keyframes calls-morph-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    li.participantCell--morphIn span.participantName,
+    li.participantCell--morphIn .participantCell__badge,
+    li.participantCell--fadeIn {
+        animation: none;
+    }
 }

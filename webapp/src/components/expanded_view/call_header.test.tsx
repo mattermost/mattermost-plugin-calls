@@ -28,6 +28,7 @@ describe('CallHeader', () => {
                 participantCount={2}
                 recordingBadge={null}
                 isSharing={false}
+                sharingText='You are sharing your screen'
                 onStopSharing={jest.fn()}
                 onCollapse={jest.fn()}
                 warnings={[]}
@@ -78,8 +79,10 @@ describe('CallHeader', () => {
         renderHeader({onStopSharing});
         expect(screen.queryByTestId('calls-expanded-view-share-pill')).not.toBeInTheDocument();
 
-        renderHeader({isSharing: true, onStopSharing});
-        expect(screen.getByTestId('calls-expanded-view-share-pill')).toHaveTextContent('You are sharing your screen');
+        renderHeader({isSharing: true, sharingText: 'You are sharing a tab', onStopSharing});
+        const pill = screen.getByTestId('calls-expanded-view-share-pill');
+        expect(pill).toHaveTextContent('You are sharing a tab');
+        expect(pill.parentElement).toHaveClass('CallHeader__center');
 
         await userEvent.click(screen.getByRole('button', {name: 'Stop'}));
         expect(onStopSharing).toHaveBeenCalled();

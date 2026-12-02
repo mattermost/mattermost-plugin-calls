@@ -234,7 +234,19 @@ export function stateSortSessions(presenterID: string, considerReaction = false)
     };
 }
 
-export async function getScreenStream(sourceID?: string, withAudio?: boolean): Promise<MediaStream | null> {
+// Closing the browser's picker rejects the same way a blocked capture does. Only Chrome's
+// "Permission denied by system" message tells a real block apart, so anything else is a cancel.
+export function isScreenShareCancel(err: unknown): boolean {
+    const {name, message} = (err ?? {}) as {name?: unknown; message?: unknown};
+    return name === 'NotAllowedError' && !(typeof message === 'string' && (/by system/i).test(message));
+}
+
+export type ScreenCapture = {
+    stream: MediaStream | null;
+    cancelled: boolean;
+};
+
+export async function getScreenStream(sourceID?: string, withAudio?: boolean): Promise<ScreenCapture> {
     logDebug(`getScreenStream called with sourceID: ${sourceID}, withAudio: ${withAudio}`);
     let screenStream: MediaStream | null = null;
 
@@ -256,7 +268,7 @@ export async function getScreenStream(sourceID?: string, withAudio?: boolean): P
             });
         } catch (err) {
             logErr('getScreenStream error:', err);
-            return null;
+            return {stream: null, cancelled: false};
         }
     } else {
         // browser
@@ -268,11 +280,15 @@ export async function getScreenStream(sourceID?: string, withAudio?: boolean): P
             });
             logDebug(`getScreenStream: received stream with ${screenStream?.getVideoTracks().length} video tracks and ${screenStream?.getAudioTracks().length} audio tracks`);
         } catch (err) {
+            if (isScreenShareCancel(err)) {
+                logDebug('getScreenStream: the screen picker was closed without choosing');
+                return {stream: null, cancelled: true};
+            }
             logErr('getScreenStream error:', err);
         }
     }
 
-    return screenStream;
+    return {stream: screenStream, cancelled: false};
 }
 
 export function isDMChannel(channel?: Channel) {

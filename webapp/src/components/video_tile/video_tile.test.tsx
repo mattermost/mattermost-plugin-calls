@@ -3,7 +3,7 @@
 
 import {Reaction, UserSessionState} from '@mattermost/calls-common/lib/types';
 import {UserProfile} from '@mattermost/types/users';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {VideoTrack} from 'livekit-client';
 import React from 'react';
@@ -11,7 +11,7 @@ import {createIntl, RawIntlProvider} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 
-import VideoTile, {Props, VideoTileState} from './video_tile';
+import VideoTile, {Props, TILE_REACTION_MS, VideoTileState} from './video_tile';
 
 const intl = createIntl({locale: 'en', messages: {}});
 
@@ -314,6 +314,35 @@ describe('VideoTile', () => {
         renderTile({session: {...session, reaction}});
 
         expect(screen.getByText('smile')).toBeInTheDocument();
+    });
+
+    test('pops the reaction on the tile for 2.5 seconds, and again for a new reaction', () => {
+        jest.useFakeTimers();
+        try {
+            const {rerender, allProps} = renderTile({session: {...session, reaction}});
+
+            act(() => {
+                jest.advanceTimersByTime(TILE_REACTION_MS - 1);
+            });
+            expect(screen.getByText('smile')).toBeInTheDocument();
+
+            act(() => {
+                jest.advanceTimersByTime(1);
+            });
+            expect(screen.queryByText('smile')).not.toBeInTheDocument();
+
+            rerender(
+                <RawIntlProvider value={intl}>
+                    <VideoTile
+                        {...allProps}
+                        session={{...session, reaction: {...reaction, timestamp: 2}}}
+                    />
+                </RawIntlProvider>,
+            );
+            expect(screen.getByText('smile')).toBeInTheDocument();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test.each([true, false])('mirrors the video when isMirrored is %s', (isMirrored) => {

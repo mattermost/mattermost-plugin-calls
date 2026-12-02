@@ -1,6 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import {AnimatePresence} from 'motion/react';
 import React from 'react';
 import {createIntl} from 'react-intl';
 import {CallStoreSyncOptions, syncCallClientToStore} from 'src/call_store_sync';
@@ -99,6 +100,25 @@ describe('ExpandedView call client events', () => {
         const shown = Object.entries(alerts as Record<string, {show: boolean}>).filter(([, state]) => state.show).map(([id]) => id);
         expect(shown).toEqual([alertID]);
         view.componentWillUnmount();
+    });
+
+    test.each([
+        ['closing the picker shows no warning', 'cancelled', false],
+        ['a blocked capture shows the warning', 'permission-denied', true],
+        ['a failed capture shows the warning', 'capture-error', true],
+    ] as const)('sharing from the window: %s', async (_, err, warns) => {
+        const callsClient = installFakeCallClient();
+        callsClient.shareScreen.mockResolvedValueOnce([null, err]);
+        const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
+        view.setMissingScreenPermissions = jest.fn();
+
+        await view.doShareScreen();
+
+        if (warns) {
+            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
+        } else {
+            expect(view.setMissingScreenPermissions).not.toHaveBeenCalled();
+        }
     });
 });
 
@@ -288,19 +308,23 @@ describe('ExpandedView in a direct message video call', () => {
             selfSessionID: 'session-id',
             otherSessionID: undefined,
             view: 'speaker',
-            pinnedSessionID: null,
-            callID: 'channel-id',
-            canMuteOthers: false,
-            onPin: expect.any(Function),
-            onUnpin: expect.any(Function),
         } : null);
         expect(Boolean(findElement(tree, (el) => el.type === ParticipantsGrid))).toBe(!showsStage);
         expect(findElement(tree, byID('calls-popout-mic'))?.props.toggleId).toBe('calls-popout-mute-button');
         expect(findElement(tree, byID('calls-popout-camera'))).not.toBeNull();
         expect(findElement(tree, byID('calls-popout-raise-hand-button'))).toBeNull();
         expect(findElement(tree, (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(true);
-        expect(findElement(tree, (el) => el.type === CallHeader)).not.toBeNull();
+        expect(findElement(tree, (el) => el.type === CallHeader)?.props.viewDisabled).toBe(!showsStage);
         expect(findElement(tree, (el) => el.type === CallNoticeStack)).not.toBeNull();
+        if (!showsStage) {
+            expect(findElement(tree, (el) => el.type === ParticipantsGrid)?.props.morphAvatars).toBe(true);
+        }
+    });
+
+    test('overlaps the avatar grid and the video stage while they swap, so the avatars can travel between them', () => {
+        const presence = findElement(makeView().render(), (el) => el.type === AnimatePresence);
+
+        expect(presence?.props).toMatchObject({mode: 'popLayout', initial: false});
     });
 
     test('leaves the participant count out of the header in a direct message', () => {
@@ -326,7 +350,7 @@ describe('ExpandedView in a direct message video call', () => {
             toggleTestId: 'calls-popout-muted',
         });
         expect(findElement(tree, byID('calls-popout-record-button'))).not.toBeNull();
-        expect(findElement(tree, (el) => el.type === ParticipantsGrid)).not.toBeNull();
+        expect(findElement(tree, (el) => el.type === ParticipantsGrid)?.props.morphAvatars).toBe(false);
     });
 
     test('shows raise hand in non-DM calls and hides it in DM calls', () => {

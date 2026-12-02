@@ -958,6 +958,16 @@ describe('utils', () => {
 
             expect(getDisplayMedia).toHaveBeenCalledWith({video: true, audio: false});
         });
+
+        test.each([
+            ['the picker was closed', new DOMException('Permission denied by user', 'NotAllowedError'), true],
+            ['the system blocked capture', new DOMException('Permission denied by system', 'NotAllowedError'), false],
+            ['capture failed', new DOMException('Could not start video source', 'NotReadableError'), false],
+        ])('reports whether no stream came back because %s', async (_, err, cancelled) => {
+            getDisplayMedia.mockRejectedValueOnce(err);
+
+            expect(await getScreenStream('', false)).toEqual({stream: null, cancelled});
+        });
     });
 });
 

@@ -5,8 +5,7 @@ import './view_menu.scss';
 
 import {autoUpdate, flip, FloatingPortal, offset, shift, useFloating} from '@floating-ui/react';
 import AppsIcon from '@mattermost/compass-icons/components/apps';
-import DockLeftIcon from '@mattermost/compass-icons/components/dock-left';
-import ImageOutlineIcon from '@mattermost/compass-icons/components/image-outline';
+import CheckIcon from '@mattermost/compass-icons/components/check';
 import {Button} from '@mattermost/compass-ui/components/button';
 import {Icon} from '@mattermost/compass-ui/components/icon';
 import {MenuItem} from '@mattermost/compass-ui/components/menu-item';
@@ -22,15 +21,58 @@ const VIEW_LABELS: Record<CallView, MessageDescriptor> = {
     grid: defineMessage({defaultMessage: 'Grid'}),
 };
 
+// Speaker view: one large tile with a strip of small tiles along the top.
+function ViewSpeakerGlyph() {
+    return (
+        <svg
+            width='16'
+            height='16'
+            viewBox='0 0 24 24'
+            fill='currentColor'
+            aria-hidden='true'
+            focusable='false'
+            data-testid='view-glyph-speaker'
+        >
+            <path
+                transform='translate(0 24) scale(1 -1)'
+                d='M1 3V21H23V3H1M21 5V14H3V5H21M11 16V19H8V16H11M3 16H6V19H3V16M13 19V16H16V19H13M18 19V16H21V19H18Z'
+            />
+        </svg>
+    );
+}
+
+// Speaker-side view: one large tile on the left with a column of small tiles on the right.
+function ViewSpeakerSideGlyph() {
+    return (
+        <svg
+            width='16'
+            height='16'
+            viewBox='0 0 24 24'
+            fill='currentColor'
+            aria-hidden='true'
+            focusable='false'
+            data-testid='view-glyph-speaker-side'
+        >
+            <path
+                fillRule='evenodd'
+                d='M1 3H23V21H1V3M3 5V19H16V5H3M18 5V8H21V5H18M18 10.5V13.5H21V10.5H18M18 16V19H21V16H18Z'
+            />
+        </svg>
+    );
+}
+
 const VIEW_ICONS: Record<CallView, React.ComponentType> = {
-    speaker: ImageOutlineIcon,
-    'speaker-side': DockLeftIcon,
+    speaker: ViewSpeakerGlyph,
+    'speaker-side': ViewSpeakerSideGlyph,
     grid: AppsIcon,
 };
 
 type Props = {
     view: CallView;
     onChange: (view: CallView) => void;
+
+    // The layouts only apply to the video stage, so View is off while it isn't shown.
+    disabled?: boolean;
 };
 
 const focusRadio = (menu: HTMLElement | null, index: number | 'checked') => {
@@ -46,7 +88,7 @@ const focusRadio = (menu: HTMLElement | null, index: number | 'checked') => {
     radios[(index + radios.length) % radios.length].focus();
 };
 
-export default function ViewMenu({view, onChange}: Props) {
+export default function ViewMenu({view, onChange, disabled = false}: Props) {
     const {formatMessage} = useIntl();
     const [open, setOpen] = useState(false);
     const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -84,6 +126,12 @@ export default function ViewMenu({view, onChange}: Props) {
     useEffect(() => {
         focusRadio(menuElement, 'checked');
     }, [menuElement]);
+
+    useEffect(() => {
+        if (disabled) {
+            setOpen(false);
+        }
+    }, [disabled]);
 
     useEffect(() => {
         if (!open) {
@@ -145,16 +193,22 @@ export default function ViewMenu({view, onChange}: Props) {
                 emphasis='tertiary'
                 appearance='inverted'
                 size='small'
-                leadingIcon={<Icon glyph={<SelectedIcon/>}/>}
+                leadingIcon={(
+                    <Icon
+                        size='16'
+                        glyph={<SelectedIcon/>}
+                    />
+                )}
                 aria-label={buttonName}
                 aria-haspopup='true'
                 aria-expanded={open}
                 aria-controls={open ? menuID : undefined}
+                disabled={disabled}
                 onClick={() => (open ? close(false) : setOpen(true))}
             >
                 {buttonLabel}
             </Button>
-            {open &&
+            {open && !disabled &&
                 <FloatingPortal>
                     <div
                         ref={setMenuNode}
@@ -176,8 +230,19 @@ export default function ViewMenu({view, onChange}: Props) {
                                         role='radio'
                                         aria-checked={selected}
                                         label={formatMessage(VIEW_LABELS[option])}
-                                        leadingVisual={<Icon glyph={<OptionIcon/>}/>}
+                                        leadingVisual={(
+                                            <Icon
+                                                size='16'
+                                                glyph={<OptionIcon/>}
+                                            />
+                                        )}
                                         trailingElement={selected}
+                                        trailingVisual={(
+                                            <Icon
+                                                size='16'
+                                                glyph={<CheckIcon/>}
+                                            />
+                                        )}
                                         onClick={() => {
                                             close(true);
                                             onChange(option);

@@ -50,7 +50,9 @@
   .CallHeader__center {
     display: flex;
     min-width: 0;
+    align-items: center;
     justify-content: center;
+    gap: var(--spacing-xs);
   }
 
   .CallHeader__end {

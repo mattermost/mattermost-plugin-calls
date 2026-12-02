@@ -20,6 +20,8 @@ import UnmutedIcon from 'src/components/icons/unmuted_icon';
 import {useHostControls} from 'src/components/use_host_controls';
 import styled from 'styled-components';
 
+import {GridAvatarMorph, useGridAvatarMorph} from './avatar_morph';
+
 export enum TileSize {
     Small,
     Medium,
@@ -44,6 +46,9 @@ export type Props = {
     sessionID: string,
     onRemove: () => void,
     isSharingScreen?: boolean,
+
+    // In a video call, the avatar slides to and from the person's tile on the video stage.
+    morphAvatar?: boolean,
 }
 
 export const tileSizePropsMap = {
@@ -106,9 +111,11 @@ export default function ParticipantCell({
     sessionID,
     onRemove,
     isSharingScreen = false,
+    morphAvatar = false,
 }: Props) {
     const {formatMessage} = useIntl();
     const {hoverOn, hoverOff, onOpenChange, hostControlsAvailable, showHostControls} = useHostControls(isYou, isHost, iAmHost);
+    const avatarMorph = useGridAvatarMorph(userID, morphAvatar);
 
     const MuteIcon = isMuted ? MutedIcon : UnmutedIcon;
 
@@ -119,15 +126,20 @@ export default function ParticipantCell({
     const innerParticipant = (
         <>
             <div style={{position: 'relative'}}>
-                <Avatar
-                    size={tileSizePropsMap[size].avatarSize}
-                    fontSize={tileSizePropsMap[size].fontSize}
-                    border={false}
-                    borderGlowWidth={isSpeaking ? 3 : 0}
-                    url={pictureURL}
-                />
+                <MorphableAvatar
+                    morph={morphAvatar ? avatarMorph : null}
+                >
+                    <Avatar
+                        size={tileSizePropsMap[size].avatarSize}
+                        fontSize={tileSizePropsMap[size].fontSize}
+                        border={false}
+                        borderGlowWidth={isSpeaking ? 3 : 0}
+                        url={pictureURL}
+                    />
+                </MorphableAvatar>
 
                 <MuteIconWrapper
+                    className='participantCell__badge'
                     $isMuted={isMuted}
                     $padding={tileSizePropsMap[size].iconPadding}
                     $size={tileSizePropsMap[size].iconSize}
@@ -139,6 +151,7 @@ export default function ParticipantCell({
 
                 {isHandRaised &&
                     <ReactionWrapper
+                        className='participantCell__badge'
                         $isHandRaised={isHandRaised}
                         $padding={tileSizePropsMap[size].iconPadding}
                         $size={tileSizePropsMap[size].iconSize}
@@ -150,6 +163,7 @@ export default function ParticipantCell({
                 }
                 {!isHandRaised && reaction &&
                     <ReactionWrapper
+                        className='participantCell__badge'
                         $isHandRaised={isHandRaised}
                         $padding={tileSizePropsMap[size].iconPadding}
                         $size={tileSizePropsMap[size].iconSize}
@@ -179,7 +193,7 @@ export default function ParticipantCell({
     if (hostControlsAvailable) {
         return (
             <li
-                className={classNames('participantCell', {showHostControls})}
+                className={classNames('participantCell', morphClass(avatarMorph.morph), {showHostControls})}
                 style={{
                     width: tileSizePropsMap[size].avatarSize + (tileSizePropsMap[size].padding * 2),
                     padding: tileSizePropsMap[size].padding,
@@ -223,7 +237,7 @@ export default function ParticipantCell({
 
     return (
         <li
-            className='participantCell'
+            className={classNames('participantCell', morphClass(avatarMorph.morph))}
             style={{
                 width: `${tileSizePropsMap[size].avatarSize + (tileSizePropsMap[size].padding * 2)}px`,
                 padding: `${tileSizePropsMap[size].padding}px`,
@@ -232,6 +246,31 @@ export default function ParticipantCell({
         >
             {innerParticipant}
         </li>
+    );
+}
+
+export const morphClass = (morph: GridAvatarMorph) => ({
+    'participantCell--morphIn': morph === 'fly',
+    'participantCell--fadeIn': morph === 'fade',
+});
+
+type MorphableAvatarProps = {
+    morph: ReturnType<typeof useGridAvatarMorph> | null;
+    children: React.ReactNode;
+};
+
+export function MorphableAvatar({morph, children}: MorphableAvatarProps) {
+    if (!morph) {
+        return <>{children}</>;
+    }
+    return (
+        <div
+            ref={morph.ref}
+            className='participantCell__avatar'
+            {...morph.attrs}
+        >
+            {children}
+        </div>
     );
 }
 

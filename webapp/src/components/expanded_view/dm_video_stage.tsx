@@ -3,138 +3,68 @@
 
 import './dm_video_stage.scss';
 
+import {UserSessionState} from '@mattermost/calls-common/lib/types';
 import {GlobalState} from '@mattermost/types/store';
 import classNames from 'classnames';
 import {getUser} from 'mattermost-redux/selectors/entities/users';
-import {LayoutGroup, motion} from 'motion/react';
-import React, {useId, useRef, useState} from 'react';
+import {domAnimation, LazyMotion, m, useMotionValue} from 'motion/react';
+import React, {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {useSelector} from 'react-redux';
-import type {ScreenSharingSession} from 'src/clients/call/types';
+import {CameraState, type ScreenSharingSession} from 'src/clients/call/types';
 import ScreenSharePlayer from 'src/components/screen_share_player';
 import {useDMCallingState} from 'src/components/use_dm_calling_state';
 import {useScreenShareTrack} from 'src/components/use_screen_share_track';
 import VideoTile from 'src/components/video_tile';
-import type {VideoTileSize} from 'src/components/video_tile/video_tile';
+import VideoTileView, {AVATAR_SIZE_PX, type VideoTileSize} from 'src/components/video_tile/video_tile';
+import {sessionsInCurrentCallMap} from 'src/state/session/selectors';
 import {getUserDisplayName} from 'src/utils';
 
-import {TileSize} from './participant_cell';
-import {ParticipantTileLoading} from './participant_tile_loading';
+import {AvatarMorphLayer, useMorphTile} from './avatar_morph';
+import FilmstripPagerButtons from './filmstrip_pager';
+import ReactionBurst from './reaction_burst';
 import SelfView from './self_view/self_view';
-import {CallView, getStageArrangement, isPinOffered, StagePerson} from './stage_layout';
-import {stageLayoutTransition, stageTileLayoutId} from './stage_motion';
+import type {Size} from './self_view/self_view_position';
+import {CallView, getStageArrangement, StageArrangement} from './stage_layout';
+import {arrangementKey, moveRectValues, StageRect, stageRects} from './stage_motion';
 import {TileMenuConfig, useTileMenu} from './tile_menu';
 
 type Props = {
     selfSessionID: string;
     otherSessionID?: string;
     view?: CallView;
-    pinnedSessionID?: string | null;
-    onPin?: (sessionID: string) => void;
-    onUnpin?: () => void;
-    callID?: string;
-    canMuteOthers?: boolean;
 };
 
-export default function DMVideoStage({
-    selfSessionID,
-    otherSessionID,
-    view = 'speaker',
-    pinnedSessionID = null,
-    onPin = () => undefined,
-    onUnpin = () => undefined,
-    callID,
-    canMuteOthers = false,
-}: Props) {
-    const {formatMessage} = useIntl();
+const noop = () => undefined;
+
+// A 1:1 call offers no pin and no host controls, so its tiles have no menu.
+const DM_TILE_MENU: TileMenuConfig = {
+    canPin: false,
+    canMuteOthers: false,
+    isPinned: false,
+    onPin: noop,
+    onUnpin: noop,
+};
+
+export default function DMVideoStage({selfSessionID, otherSessionID, view = 'speaker'}: Props) {
     const share = useScreenShareTrack();
-    const [announcement, setAnnouncement] = useState('');
-    const pinOffered = isPinOffered(view, Boolean(share));
-
-    const pin = (sessionID: string, name: string) => {
-        setAnnouncement(formatMessage({defaultMessage: 'Pinned {name}'}, {name}));
-        onPin(sessionID);
-    };
-    const unpin = (name: string) => {
-        setAnnouncement(formatMessage({defaultMessage: 'Unpinned {name}'}, {name}));
-        onUnpin();
-    };
-
-    const menuFor = (sessionID: string): TileMenuConfig => ({
-        canPin: pinOffered,
-        canMuteOthers,
-        callID,
-        isPinned: pinOffered && pinnedSessionID === sessionID,
-        onPin: pin,
-        onUnpin: unpin,
-    });
 
     const arrangement = getStageArrangement({
         view,
-        pinnedSessionID,
+        pinnedSessionID: null,
         selfSessionID,
         otherSessionID,
         sharing: Boolean(share),
     });
 
-    let stage: React.ReactNode = null;
-    if (share && arrangement.kind === 'share') {
-        stage = (
-            <ShareStage
-                share={share}
-                selfSessionID={selfSessionID}
-                otherSessionID={otherSessionID}
-                menuFor={menuFor}
-            />
-        );
-    } else if (arrangement.kind === 'pip') {
-        stage = (
-            <CameraStage
-                selfSessionID={selfSessionID}
-                otherSessionID={otherSessionID}
-                selfMenu={menuFor(selfSessionID)}
-                otherMenu={otherSessionID ? menuFor(otherSessionID) : undefined}
-            />
-        );
-    } else if (arrangement.kind === 'side') {
-        stage = (
-            <SideStage
-                featured={arrangement.featured}
-                column={arrangement.column}
-                selfSessionID={selfSessionID}
-                otherSessionID={otherSessionID}
-                menuFor={menuFor}
-            />
-        );
-    } else if (arrangement.kind === 'grid') {
-        stage = (
-            <GridStage
-                selfSessionID={selfSessionID}
-                otherSessionID={otherSessionID}
-                menuFor={menuFor}
-            />
-        );
-    }
-
     return (
-        <>
-            <div
-                className='DMVideoStage__announcer'
-                role='status'
-                aria-live='polite'
-                data-testid='calls-stage-announcement'
-            >
-                {announcement}
-            </div>
-            <LayoutGroup>
-                <motion.div
-                    layoutRoot={true}
-                    className='DMVideoStage__motionRoot'
-                >
-                    {stage}
-                </motion.div>
-            </LayoutGroup>
-        </>
+        <ArrangedStage
+            arrangement={arrangement}
+            share={share}
+            selfSessionID={selfSessionID}
+            otherSessionID={otherSessionID}
+            menu={DM_TILE_MENU}
+        />
     );
 }
 
@@ -150,6 +80,8 @@ type PersonTileProps = {
 
 function PersonTile({sessionID, isSelf = false, size, menu, isSharingScreen, className, tileClassName}: PersonTileProps) {
     const frameRef = useRef<HTMLDivElement>(null);
+    const userID = useSelector((state: GlobalState) => sessionsInCurrentCallMap(state)?.[sessionID]?.user_id);
+    const morph = useMorphTile(userID, AVATAR_SIZE_PX[size]);
     const tileMenu = useTileMenu({
         sessionID,
         isSelf,
@@ -157,228 +89,102 @@ function PersonTile({sessionID, isSelf = false, size, menu, isSharingScreen, cla
         contextFocusRef: frameRef,
     });
 
-    const transition = stageLayoutTransition();
-
     return (
-        <motion.div
+        <div
             ref={frameRef}
-            layout={true}
-            layoutId={stageTileLayoutId(sessionID)}
-            transition={transition}
             className={classNames('StageTile', className)}
+            style={morph.style}
             tabIndex={-1}
             onContextMenu={tileMenu.onContextMenu}
+            {...morph.attrs}
         >
-            <motion.div
-                layout={true}
-                className='StageTile__frame'
-                transition={transition}
-            >
-                <VideoTile
-                    sessionID={sessionID}
-                    size={size}
-                    isSelf={isSelf}
-                    isPinned={menu.isPinned}
-                    isSharingScreen={isSharingScreen}
-                    className={tileClassName}
-                />
-                {tileMenu.menu}
-            </motion.div>
-        </motion.div>
-    );
-}
-
-function RingingTile() {
-    const {dmCalleeID, dmCallee} = useDMCallingState();
-
-    return (
-        <ul
-            className='DMVideoStage__ringing'
-            data-testid='calls-dm-video-stage-ringing'
-        >
-            <ParticipantTileLoading
-                userID={dmCalleeID}
-                profile={dmCallee}
-                tileSize={TileSize.ExtraLarge}
+            <VideoTile
+                sessionID={sessionID}
+                size={size}
+                isSelf={isSelf}
+                isPinned={menu.isPinned}
+                isSharingScreen={isSharingScreen}
+                className={tileClassName}
             />
-        </ul>
+            {tileMenu.menu}
+        </div>
     );
 }
 
-type SlotProps = {
-    who: StagePerson;
+type CalleeTileProps = {
     size: VideoTileSize;
-    selfSessionID: string;
-    otherSessionID?: string;
-    menuFor: (sessionID: string) => TileMenuConfig;
     className?: string;
     tileClassName?: string;
 };
 
-function PersonSlot({who, size, selfSessionID, otherSessionID, menuFor, className, tileClassName}: SlotProps) {
-    const {isDMCalling} = useDMCallingState();
-    if (who === 'self') {
-        return (
-            <PersonTile
-                sessionID={selfSessionID}
-                isSelf={true}
+// The person being called hasn't joined, so their tile is drawn from their profile, camera off.
+function CalleeTile({size, className, tileClassName}: CalleeTileProps) {
+    const {dmCalleeID, dmCallee} = useDMCallingState();
+    const morph = useMorphTile(dmCalleeID, AVATAR_SIZE_PX[size]);
+    if (!dmCalleeID) {
+        return null;
+    }
+
+    const session: UserSessionState = {session_id: `calling-${dmCalleeID}`, user_id: dmCalleeID, unmuted: false, raised_hand: 0};
+    return (
+        <div
+            className={classNames('StageTile', className)}
+            style={morph.style}
+            data-testid='calls-dm-video-stage-ringing'
+            {...morph.attrs}
+        >
+            <VideoTileView
+                session={session}
+                profile={dmCallee}
+                track={null}
+                cameraState={CameraState.Off}
+                connectionState='good'
                 size={size}
-                menu={menuFor(selfSessionID)}
-                className={className}
-                tileClassName={tileClassName}
-            />
-        );
-    }
-    if (otherSessionID) {
-        return (
-            <PersonTile
-                sessionID={otherSessionID}
-                size={size}
-                menu={menuFor(otherSessionID)}
-                className={className}
-                tileClassName={tileClassName}
-            />
-        );
-    }
-    if (isDMCalling) {
-        return <RingingTile/>;
-    }
-    return null;
-}
-
-type CameraStageProps = {
-    selfSessionID: string;
-    otherSessionID?: string;
-    selfMenu: TileMenuConfig;
-    otherMenu?: TileMenuConfig;
-};
-
-function CameraStage({selfSessionID, otherSessionID, selfMenu, otherMenu}: CameraStageProps) {
-    const {formatMessage} = useIntl();
-    const {isDMCalling} = useDMCallingState();
-
-    let main: React.ReactNode = null;
-    if (otherSessionID && otherMenu) {
-        main = (
-            <PersonTile
-                sessionID={otherSessionID}
-                size='stage'
-                menu={otherMenu}
-                className='StageTile--fill'
-                tileClassName='DMVideoStage__remote'
-            />
-        );
-    } else if (isDMCalling) {
-        main = <RingingTile/>;
-    }
-
-    return (
-        <div
-            className='DMVideoStage'
-            data-testid='calls-dm-video-stage'
-            data-arrangement='pip'
-            role='region'
-            aria-label={formatMessage({defaultMessage: 'Call stage'})}
-        >
-            {main}
-            <SelfView
-                sessionID={selfSessionID}
-                isPinned={selfMenu.isPinned}
-                menu={selfMenu}
-                layoutId={stageTileLayoutId(selfSessionID)}
+                hideMuteState={true}
+                className={classNames('DMVideoStage__callee', tileClassName)}
             />
         </div>
     );
 }
 
-type SideStageProps = {
-    featured: StagePerson;
-    column: StagePerson;
-    selfSessionID: string;
-    otherSessionID?: string;
-    menuFor: (sessionID: string) => TileMenuConfig;
-};
-
-function SideStage({featured, column, selfSessionID, otherSessionID, menuFor}: SideStageProps) {
-    const {formatMessage} = useIntl();
-
-    return (
-        <div
-            className='DMVideoStage DMVideoStage--side'
-            data-testid='calls-dm-video-stage'
-            data-arrangement='side'
-            role='region'
-            aria-label={formatMessage({defaultMessage: 'Call stage'})}
-        >
-            <div className='DMVideoStage__featured'>
-                <PersonSlot
-                    who={featured}
-                    size='stage'
-                    selfSessionID={selfSessionID}
-                    otherSessionID={otherSessionID}
-                    menuFor={menuFor}
-                    className='StageTile--fill'
-                />
-            </div>
-            <div className='DMVideoStage__column'>
-                <PersonSlot
-                    who={column}
-                    size='large'
-                    selfSessionID={selfSessionID}
-                    otherSessionID={otherSessionID}
-                    menuFor={menuFor}
-                />
-            </div>
-        </div>
-    );
-}
-
-type GridStageProps = {
-    selfSessionID: string;
-    otherSessionID?: string;
-    menuFor: (sessionID: string) => TileMenuConfig;
-};
-
-function GridStage({selfSessionID, otherSessionID, menuFor}: GridStageProps) {
-    const {formatMessage} = useIntl();
-
-    return (
-        <div
-            className='DMVideoStage DMVideoStage--grid'
-            data-testid='calls-dm-video-stage'
-            data-arrangement='grid'
-            role='region'
-            aria-label={formatMessage({defaultMessage: 'Call stage'})}
-        >
-            <PersonSlot
-                who='other'
-                size='large'
-                selfSessionID={selfSessionID}
-                otherSessionID={otherSessionID}
-                menuFor={menuFor}
-            />
-            <PersonSlot
-                who='self'
-                size='large'
-                selfSessionID={selfSessionID}
-                otherSessionID={otherSessionID}
-                menuFor={menuFor}
-            />
-        </div>
-    );
-}
-
-type ShareStageProps = {
+type SharePanelProps = {
     share: ScreenSharingSession;
-    selfSessionID: string;
-    otherSessionID?: string;
-    menuFor: (sessionID: string) => TileMenuConfig;
+    rect: StageRect | null;
+    layoutKey: string;
 };
 
-function ShareStage({share, selfSessionID, otherSessionID, menuFor}: ShareStageProps) {
+function SharePanel({share, rect, layoutKey}: SharePanelProps) {
     const {formatMessage} = useIntl();
     const labelID = useId();
     const presenter = useSelector((state: GlobalState) => getUser(state, share.userID));
+
+    const x = useMotionValue(0);
+    const y = useMotionValue(0);
+    const width = useMotionValue(0);
+    const height = useMotionValue(0);
+    const positionedRef = useRef(false);
+    const prevKeyRef = useRef(layoutKey);
+
+    useLayoutEffect(() => {
+        if (!rect) {
+            prevKeyRef.current = layoutKey;
+            return;
+        }
+        const layoutChanged = positionedRef.current && prevKeyRef.current !== layoutKey;
+        prevKeyRef.current = layoutKey;
+
+        const animating = x.isAnimating() || y.isAnimating() || width.isAnimating() || height.isAnimating();
+        const shouldAnimate = layoutChanged || (positionedRef.current && animating);
+        moveRectValues({x, y, width, height}, rect, shouldAnimate);
+        positionedRef.current = true;
+    }, [rect?.x, rect?.y, rect?.width, rect?.height, layoutKey]);
+
+    useEffect(() => () => {
+        x.stop();
+        y.stop();
+        width.stop();
+        height.stop();
+    }, []);
 
     let presentingText = formatMessage({defaultMessage: 'You are presenting'});
     if (!share.isLocal) {
@@ -386,54 +192,257 @@ function ShareStage({share, selfSessionID, otherSessionID, menuFor}: ShareStageP
     }
 
     return (
-        <div
-            className='DMVideoStage DMVideoStage--sharing'
-            data-testid='calls-dm-video-stage'
-            data-arrangement='share'
+        <m.div
+            className='DMVideoStage__share'
+            style={rect ? {x, y, width, height} : undefined}
+            role='region'
+            aria-labelledby={labelID}
+            data-testid='calls-dm-video-stage-share'
+        >
+            <ScreenSharePlayer
+                track={share.track}
+                className='DMVideoStage__screen'
+                autoPlay={true}
+                muted={true}
+            />
+            <span
+                id={labelID}
+                className='DMVideoStage__presenting'
+                data-testid='calls-dm-video-stage-presenting'
+            >
+                {presentingText}
+            </span>
+        </m.div>
+    );
+}
+
+type ArrangedStageProps = {
+    arrangement: StageArrangement;
+    share: ScreenSharingSession | null;
+    selfSessionID: string;
+    otherSessionID?: string;
+    menu: TileMenuConfig;
+};
+
+const placeClass = (place?: 'featured' | 'column') => {
+    if (place === 'featured') {
+        return 'DMVideoStage__featured';
+    }
+    if (place === 'column') {
+        return 'DMVideoStage__column';
+    }
+    return undefined;
+};
+
+// Both people stay mounted in fixed DOM order across pip, side, grid, and screen share so
+// neither <video> detaches or moves in the tree, while Motion glides their boxes between views.
+function ArrangedStage({arrangement, share, selfSessionID, otherSessionID, menu}: ArrangedStageProps) {
+    const {formatMessage} = useIntl();
+    const {isDMCalling, dmCalleeID} = useDMCallingState();
+    const sessions = useSelector(sessionsInCurrentCallMap);
+    const stageRef = useRef<HTMLDivElement | null>(null);
+    const [stageSize, setStageSize] = useState<Size | null>(null);
+
+    const otherX = useMotionValue(0);
+    const otherY = useMotionValue(0);
+    const otherWidth = useMotionValue(0);
+    const otherHeight = useMotionValue(0);
+    const otherPositionedRef = useRef(false);
+    const [page, setPage] = useState(0);
+
+    useLayoutEffect(() => {
+        const el = stageRef.current;
+        if (!el) {
+            return undefined;
+        }
+        const measure = () => {
+            const width = el.clientWidth;
+            const height = el.clientHeight;
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+            setStageSize((prev) => (prev && prev.width === width && prev.height === height ? prev : {width, height}));
+        };
+        measure();
+        if (typeof ResizeObserver === 'undefined') {
+            return undefined;
+        }
+        const observer = new ResizeObserver(measure);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
+    const hasOther = Boolean(otherSessionID || (!share && isDMCalling));
+    const rects = stageSize ? stageRects(stageSize, arrangement, hasOther, page) : null;
+    const pager = rects?.pager ?? null;
+
+    // A page flip is its own layout, so the tiles glide to their new places.
+    const key = pager ? `${arrangementKey(arrangement)}:page${pager.page}` : arrangementKey(arrangement);
+    const prevKeyRef = useRef(key);
+
+    useEffect(() => {
+        if (!pager && page !== 0) {
+            setPage(0);
+        }
+    }, [pager, page]);
+
+    useLayoutEffect(() => {
+        if (!rects) {
+            prevKeyRef.current = key;
+            return;
+        }
+        const layoutChanged = otherPositionedRef.current && prevKeyRef.current !== key;
+        prevKeyRef.current = key;
+
+        const animating = otherX.isAnimating() || otherY.isAnimating() || otherWidth.isAnimating() || otherHeight.isAnimating();
+        const shouldAnimate = layoutChanged || (otherPositionedRef.current && animating);
+        moveRectValues({x: otherX, y: otherY, width: otherWidth, height: otherHeight}, rects.other, shouldAnimate);
+        otherPositionedRef.current = true;
+    }, [rects?.other.x, rects?.other.y, rects?.other.width, rects?.other.height, key]);
+
+    useEffect(() => () => {
+        otherX.stop();
+        otherY.stop();
+        otherWidth.stop();
+        otherHeight.stop();
+    }, []);
+
+    let otherSize: VideoTileSize = 'stage';
+    let selfSize: VideoTileSize = 'small';
+    let otherPlace: 'featured' | 'column' | undefined;
+    let selfPlace: 'featured' | 'column' | undefined;
+
+    if (arrangement.kind === 'grid') {
+        otherSize = 'large';
+        selfSize = 'large';
+    } else if (arrangement.kind === 'side') {
+        const otherFeatured = arrangement.featured === 'other';
+        otherSize = otherFeatured ? 'stage' : 'large';
+        selfSize = otherFeatured ? 'large' : 'stage';
+        otherPlace = otherFeatured ? 'featured' : 'column';
+        selfPlace = otherFeatured ? 'column' : 'featured';
+    } else if (arrangement.kind === 'share') {
+        const shareTileSize: VideoTileSize = arrangement.largeTiles ? 'large' : 'small';
+        otherSize = shareTileSize;
+        selfSize = shareTileSize;
+    }
+
+    const otherIsSharing = Boolean(share && !share.isLocal && otherSessionID && share.sessionID === otherSessionID);
+    const selfIsSharing = Boolean(share && (share.isLocal || share.sessionID === selfSessionID));
+
+    let otherContent: React.ReactNode = null;
+    if (otherSessionID) {
+        otherContent = (
+            <PersonTile
+                sessionID={otherSessionID}
+                size={otherSize}
+                menu={menu}
+                isSharingScreen={otherIsSharing}
+                className={classNames({
+                    'StageTile--fill': otherSize === 'stage',
+                    'StageTile--pip': arrangement.kind === 'pip',
+                })}
+                tileClassName={arrangement.kind === 'pip' ? 'DMVideoStage__remote' : undefined}
+            />
+        );
+    } else if (!share && isDMCalling) {
+        otherContent = (
+            <CalleeTile
+                size={otherSize}
+                className={classNames({
+                    'StageTile--fill': otherSize === 'stage',
+                    'StageTile--pip': arrangement.kind === 'pip',
+                })}
+                tileClassName={arrangement.kind === 'pip' ? 'DMVideoStage__remote' : undefined}
+            />
+        );
+    }
+
+    const otherUserID = otherSessionID ? sessions?.[otherSessionID]?.user_id : dmCalleeID;
+    const morphUserIDs = [otherContent ? otherUserID : undefined, sessions?.[selfSessionID]?.user_id].filter((id): id is string => Boolean(id));
+
+    const otherOffPage = Boolean(pager && !pager.onPage.includes('other'));
+    const selfOffPage = Boolean(pager && !pager.onPage.includes('self'));
+
+    let shareTilesAttr: 'large' | 'small' | undefined;
+    if (arrangement.kind === 'share') {
+        shareTilesAttr = arrangement.largeTiles ? 'large' : 'small';
+    }
+
+    return (
+        <LazyMotion
+            features={domAnimation}
+            strict={true}
         >
             <div
-                className='DMVideoStage__share'
+                ref={stageRef}
+                className={classNames('DMVideoStage', {
+                    'DMVideoStage--side': arrangement.kind === 'side',
+                    'DMVideoStage--grid': arrangement.kind === 'grid',
+                    'DMVideoStage--sharing': arrangement.kind === 'share',
+                    'DMVideoStage--share-top': arrangement.kind === 'share' && arrangement.filmstrip === 'top',
+                    'DMVideoStage--share-side': arrangement.kind === 'share' && arrangement.filmstrip === 'side',
+                    'DMVideoStage--share-grid': arrangement.kind === 'share' && arrangement.largeTiles,
+                    'DMVideoStage--measured': Boolean(stageSize),
+                })}
+                data-testid='calls-dm-video-stage'
+                data-arrangement={arrangement.kind}
+                data-share-filmstrip={arrangement.kind === 'share' ? arrangement.filmstrip : undefined}
+                data-share-tiles={shareTilesAttr}
                 role='region'
-                aria-labelledby={labelID}
+                aria-label={formatMessage({defaultMessage: 'Call stage'})}
             >
-                <ScreenSharePlayer
-                    track={share.track}
-                    className='DMVideoStage__screen'
-                    autoPlay={true}
-                    muted={true}
-                />
-                <span
-                    id={labelID}
-                    className='DMVideoStage__presenting'
-                    data-testid='calls-dm-video-stage-presenting'
+                <AvatarMorphLayer
+                    userIDs={morphUserIDs}
+                    ready={Boolean(stageSize)}
+                    stageRef={stageRef}
                 >
-                    {presentingText}
-                </span>
-            </div>
-            <ul
-                className='DMVideoStage__filmstrip'
-                aria-label={formatMessage({defaultMessage: 'People in the call'})}
-            >
-                {otherSessionID &&
-                    <li className='DMVideoStage__filmstripItem'>
-                        <PersonTile
-                            sessionID={otherSessionID}
-                            size='small'
-                            menu={menuFor(otherSessionID)}
-                            isSharingScreen={!share.isLocal && share.sessionID === otherSessionID}
-                        />
-                    </li>
-                }
-                <li className='DMVideoStage__filmstripItem'>
-                    <PersonTile
+                    <m.div
+                        className={classNames('DMVideoStage__tile', {
+                            'DMVideoStage__slot--fill': otherSize === 'stage',
+                            'DMVideoStage__tile--empty': !otherContent,
+                            'DMVideoStage__tile--offPage': otherOffPage,
+                        }, stageSize ? undefined : placeClass(otherPlace))}
+                        style={rects ? {x: otherX, y: otherY, width: otherWidth, height: otherHeight} : undefined}
+                        aria-hidden={otherOffPage || undefined}
+                        data-testid='calls-stage-other-slot'
+                        data-place={otherPlace}
+                    >
+                        {otherContent}
+                    </m.div>
+                    <SelfView
                         sessionID={selfSessionID}
-                        isSelf={true}
-                        size='small'
-                        menu={menuFor(selfSessionID)}
-                        isSharingScreen={share.isLocal || share.sessionID === selfSessionID}
+                        isPinned={menu.isPinned}
+                        isSharingScreen={selfIsSharing}
+                        menu={menu}
+                        docked={arrangement.kind !== 'pip'}
+                        size={selfSize}
+                        stageSize={stageSize}
+                        dockRect={rects?.self ?? null}
+                        layoutKey={key}
+                        offPage={selfOffPage}
+                        className={stageSize ? undefined : placeClass(selfPlace)}
                     />
-                </li>
-            </ul>
-        </div>
+                    {share && arrangement.kind === 'share' &&
+                    <SharePanel
+                        share={share}
+                        rect={rects?.share ?? null}
+                        layoutKey={key}
+                    />
+                    }
+                    <ReactionBurst
+                        sessionIDs={otherSessionID ? [otherSessionID, selfSessionID] : [selfSessionID]}
+                        stageHeight={stageSize?.height}
+                    />
+                    {pager && arrangement.kind === 'share' &&
+                    <FilmstripPagerButtons
+                        pager={pager}
+                        vertical={arrangement.filmstrip === 'side'}
+                        onPageChange={setPage}
+                    />
+                    }
+                </AvatarMorphLayer>
+            </div>
+        </LazyMotion>
     );
 }

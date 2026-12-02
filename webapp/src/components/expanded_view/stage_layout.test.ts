@@ -49,10 +49,13 @@ describe('getStageArrangement', () => {
         expect(isPinOffered('speaker-side', false)).toBe(true);
     });
 
-    test('lets a screen share replace every layout and hides pin', () => {
-        expect(arrange('speaker', selfID, true)).toEqual({kind: 'share'});
-        expect(arrange('grid', null, true)).toEqual({kind: 'share'});
+    test('lets a screen share follow the selected view for filmstrip placement and hides pin', () => {
+        expect(arrange('speaker', selfID, true)).toEqual({kind: 'share', filmstrip: 'top', largeTiles: false});
+        expect(arrange('speaker-side', selfID, true)).toEqual({kind: 'share', filmstrip: 'side', largeTiles: false});
+        expect(arrange('grid', null, true)).toEqual({kind: 'share', filmstrip: 'side', largeTiles: true});
         expect(isPinOffered('speaker', true)).toBe(false);
+        expect(isPinOffered('speaker-side', true)).toBe(false);
+        expect(isPinOffered('grid', true)).toBe(false);
     });
 
     test('ignores a pin for someone who is no longer in the call', () => {

@@ -1,9 +1,10 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {act, render, screen, within} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {VideoTrack} from 'livekit-client';
+import {MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
 import {Provider} from 'react-redux';
@@ -11,6 +12,7 @@ import type {ScreenSharingSession} from 'src/clients/call/types';
 import {useDMCallingState} from 'src/components/use_dm_calling_state';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {mockStore} from 'src/testUtils';
+import {CurrentCallDataDefault} from 'src/types/types';
 
 import DMVideoStage from './dm_video_stage';
 
@@ -40,21 +42,23 @@ jest.mock('src/components/video_tile', () => ({
     ),
 }));
 
-jest.mock('./self_view/self_view', () => ({
+jest.mock('src/components/video_tile/video_tile', () => ({
     __esModule: true,
-    default: ({sessionID}: {sessionID: string}) => (
+    ...jest.requireActual('src/components/video_tile/video_tile'),
+    default: ({session, size, cameraState, hideMuteState, className}: {
+        session: {user_id: string};
+        size: string;
+        cameraState: string;
+        hideMuteState?: boolean;
+        className?: string;
+    }) => (
         <div
-            data-testid='self-view'
-            data-session-id={sessionID}
-        />
-    ),
-}));
-
-jest.mock('./participant_tile_loading', () => ({
-    ParticipantTileLoading: ({userID}: {userID?: string}) => (
-        <li
             data-testid='ringing-tile'
-            data-user-id={userID}
+            data-user-id={session.user_id}
+            data-size={size}
+            data-camera-state={cameraState}
+            data-hide-mute-state={String(Boolean(hideMuteState))}
+            className={className}
         />
     ),
 }));
@@ -75,7 +79,7 @@ const ownShare = (): ScreenSharingSession => ({sessionID: 'session-id', userID: 
 describe('DMVideoStage', () => {
     let client: FakeCallClient;
 
-    const renderStage = (otherSessionID?: string, props: Partial<React.ComponentProps<typeof DMVideoStage>> = {}) => render(
+    const makeStageElement = (otherSessionID?: string, props: Partial<React.ComponentProps<typeof DMVideoStage>> = {}) => (
         <Provider
             store={mockStore({
                 entities: {users: {profiles: {
@@ -97,8 +101,11 @@ describe('DMVideoStage', () => {
                     {...props}
                 />
             </IntlProvider>
-        </Provider>,
+        </Provider>
     );
+
+    const renderStage = (otherSessionID?: string, props: Partial<React.ComponentProps<typeof DMVideoStage>> = {}) =>
+        render(makeStageElement(otherSessionID, props));
 
     const tiles = () => screen.queryAllByTestId('video-tile').map((tile) => ({
         sessionID: tile.dataset.sessionId,
@@ -111,8 +118,17 @@ describe('DMVideoStage', () => {
         hideOverlays: tile.dataset.hideOverlays,
     }));
 
+    beforeAll(() => {
+        MotionGlobalConfig.skipAnimations = true;
+    });
+
+    afterAll(() => {
+        MotionGlobalConfig.skipAnimations = false;
+    });
+
     beforeEach(() => {
         client = installFakeCallClient();
+        window.currentCallData = {...CurrentCallDataDefault};
         mockedDMCallingState.mockReturnValue({isDM: true, isDMCalling: false});
     });
 
@@ -120,58 +136,66 @@ describe('DMVideoStage', () => {
         window.callsClient = undefined;
     });
 
-    test('fills the stage with the other person and puts us in the self view', () => {
+    test('fills the stage with the other person and puts us in the floating self view', () => {
         renderStage('other-session');
 
         expect(screen.getByRole('region', {name: 'Call stage'})).toBeInTheDocument();
-        expect(tiles()).toEqual([{
-            sessionID: 'other-session',
-            size: 'stage',
-            isSelf: 'false',
-            isSharingScreen: 'false',
-            isPinned: 'false',
-            hideMuteState: 'false',
-            hideName: 'false',
-            hideOverlays: 'false',
-        }]);
-        expect(screen.getByTestId('self-view')).toHaveAttribute('data-session-id', 'self-session');
+        expect(screen.getByTestId('calls-self-view-tile')).toBeInTheDocument();
+        expect(tiles()).toEqual([
+            {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+        ]);
     });
 
-    test('shows the pulsing placeholder for the callee and our self view while ringing', () => {
+    test('shows the person being called as a camera-off tile filling the stage, with our self view, while ringing', () => {
         mockedDMCallingState.mockReturnValue({isDM: true, isDMCalling: true, dmCalleeID: 'other-user'});
 
         renderStage();
 
-        expect(screen.getAllByTestId('ringing-tile').map((tile) => tile.dataset.userId)).toEqual(['other-user']);
-        expect(tiles()).toEqual([]);
-        expect(screen.getByTestId('self-view')).toHaveAttribute('data-session-id', 'self-session');
+        const [callee] = screen.getAllByTestId('ringing-tile');
+        expect(callee.dataset).toMatchObject({userId: 'other-user', size: 'stage', cameraState: 'off', hideMuteState: 'true'});
+        expect(callee).toHaveClass('DMVideoStage__callee');
+        expect(screen.getByTestId('calls-dm-video-stage-ringing')).toHaveClass('StageTile', 'StageTile--fill');
+        expect(screen.getByTestId('calls-self-view-tile')).toBeInTheDocument();
+        expect(tiles()).toEqual([
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+        ]);
     });
 
-    test('shows a remote share with a filmstrip of both people', () => {
+    test('shows a remote share with a top filmstrip in Speaker view', () => {
         client.setScreenShare(remoteShare());
 
         renderStage('other-session');
 
         expect(screen.getByRole('region', {name: 'alice is presenting'})).toBeInTheDocument();
-        const filmstrip = screen.getByRole('list', {name: 'People in the call'});
-        expect(within(filmstrip).getAllByTestId('video-tile').map((tile) => tile.dataset.sessionId)).toEqual(['other-session', 'self-session']);
+        expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-arrangement', 'share');
+        expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-filmstrip', 'top');
+        expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-tiles', 'small');
+        expect(screen.queryByTestId('calls-self-view-tile')).not.toBeInTheDocument();
         expect(tiles()).toEqual([
             {sessionID: 'other-session', size: 'small', isSelf: 'false', isSharingScreen: 'true', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
             {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
-        expect(screen.queryByTestId('self-view')).not.toBeInTheDocument();
     });
 
-    test('labels our own share', () => {
+    test('adapts the screen share filmstrip to Speaker with side strip and Grid views', () => {
         client.setScreenShare(ownShare());
 
-        renderStage('other-session');
+        const {rerender} = renderStage('other-session', {view: 'speaker-side'});
 
         expect(screen.getByTestId('calls-dm-video-stage-presenting')).toHaveTextContent('You are presenting');
+        expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-filmstrip', 'side');
+        expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-tiles', 'small');
         expect(tiles()).toEqual([
             {sessionID: 'other-session', size: 'small', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
             {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'true', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
+
+        rerender(makeStageElement('other-session', {view: 'grid'}));
+
+        expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-filmstrip', 'side');
+        expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-tiles', 'large');
+        expect(tiles().map((tile) => tile.size)).toEqual(['large', 'large']);
     });
 
     test('goes back to cameras when the share ends', () => {
@@ -182,73 +206,245 @@ describe('DMVideoStage', () => {
             client.setScreenShare(null);
         });
 
-        expect(screen.queryByRole('list', {name: 'People in the call'})).not.toBeInTheDocument();
-        expect(tiles()).toEqual([{
-            sessionID: 'other-session',
-            size: 'stage',
-            isSelf: 'false',
-            isSharingScreen: 'false',
-            isPinned: 'false',
-            hideMuteState: 'false',
-            hideName: 'false',
-            hideOverlays: 'false',
-        }]);
+        expect(screen.queryByTestId('calls-dm-video-stage-share')).not.toBeInTheDocument();
+        expect(screen.getByTestId('calls-self-view-tile')).toBeInTheDocument();
+        expect(tiles()).toEqual([
+            {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+        ]);
     });
 
     test('puts you in the side column when that view is selected', () => {
         renderStage('other-session', {view: 'speaker-side'});
 
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-arrangement', 'side');
-        expect(screen.queryByTestId('self-view')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('calls-self-view-tile')).not.toBeInTheDocument();
+        expect(screen.getByTestId('calls-stage-self-tile')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Self view options'})).not.toBeInTheDocument();
         expect(tiles()).toEqual([
             {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
             {sessionID: 'self-session', size: 'large', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
     });
 
-    test('shows two equal tiles in grid and hides the pin', () => {
-        renderStage('other-session', {view: 'grid', pinnedSessionID: 'self-session'});
+    test('shows two equal tiles in grid', () => {
+        renderStage('other-session', {view: 'grid'});
 
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-arrangement', 'grid');
-        expect(screen.queryByTestId('self-view')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: /More options/})).not.toBeInTheDocument();
-        expect(tiles().map((tile) => tile.isPinned)).toEqual(['false', 'false']);
+        expect(screen.queryByTestId('calls-self-view-tile')).not.toBeInTheDocument();
         expect(tiles().map((tile) => tile.size)).toEqual(['large', 'large']);
     });
 
-    test('pinning yourself makes you large and moves the other person to the column', () => {
-        renderStage('other-session', {view: 'speaker', pinnedSessionID: 'self-session'});
+    test('keeps the same tile elements mounted in fixed DOM order across camera layouts and screen share', () => {
+        const {rerender} = renderStage('other-session', {view: 'speaker'});
+        const [otherTile, selfTile] = screen.getAllByTestId('video-tile');
 
-        expect(screen.queryByTestId('self-view')).not.toBeInTheDocument();
-        expect(tiles()).toEqual([
-            {sessionID: 'self-session', size: 'stage', isSelf: 'true', isSharingScreen: 'false', isPinned: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
-            {sessionID: 'other-session', size: 'large', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
-        ]);
+        const assertSameTiles = () => {
+            const current = screen.getAllByTestId('video-tile');
+            expect(current[0]).toBe(otherTile);
+            expect(current[1]).toBe(selfTile);
+        };
+
+        const transitions: Array<Partial<React.ComponentProps<typeof DMVideoStage>>> = [
+            {view: 'speaker-side'},
+            {view: 'grid'},
+            {view: 'speaker'},
+        ];
+
+        for (const next of transitions) {
+            rerender(makeStageElement('other-session', next));
+            assertSameTiles();
+        }
+
+        act(() => {
+            client.setScreenShare(remoteShare());
+        });
+        assertSameTiles();
+
+        rerender(makeStageElement('other-session', {view: 'speaker-side'}));
+        assertSameTiles();
+
+        rerender(makeStageElement('other-session', {view: 'grid'}));
+        assertSameTiles();
+
+        act(() => {
+            client.setScreenShare(null);
+        });
+        assertSameTiles();
     });
 
-    test('announces pinning the other person without moving them', async () => {
-        const onPin = jest.fn();
-        renderStage('other-session', {onPin});
+    test('positions tiles and shared content on a measured stage across camera and share views', async () => {
+        jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+        jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+        try {
+            const {rerender} = renderStage('other-session', {view: 'speaker'});
+            const otherSlot = screen.getByTestId('calls-stage-other-slot');
 
-        await userEvent.click(screen.getByRole('button', {name: 'More options for alice'}));
-        await userEvent.click(screen.getByRole('menuitem', {name: 'Pin'}));
+            await waitFor(() => {
+                expect(otherSlot.style.width).toBe('1200px');
+                expect(otherSlot.style.height).toBe('700px');
+            });
 
-        expect(onPin).toHaveBeenCalledWith('other-session');
-        expect(screen.getByTestId('calls-stage-announcement')).toHaveTextContent('Pinned alice');
-        expect(screen.getByTestId('self-view')).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: 'Make host'})).not.toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: 'Remove from call'})).not.toBeInTheDocument();
+            rerender(makeStageElement('other-session', {view: 'speaker-side'}));
+
+            const selfSlot = screen.getByTestId('calls-stage-self-tile');
+            expect(screen.getByTestId('calls-self-view')).not.toHaveClass('DMVideoStage__column');
+            await waitFor(() => {
+                expect(otherSlot.style.width).toBe('880px');
+                expect(otherSlot.style.height).toBe('684px');
+                expect(selfSlot.style.width).toBe('296px');
+                expect(selfSlot.style.height).toBe('167px');
+                expect(selfSlot.style.transform).toContain('translateY(267px)');
+            });
+
+            rerender(makeStageElement('other-session', {view: 'grid'}));
+
+            await waitFor(() => {
+                expect(otherSlot.style.width).toBe('580px');
+                expect(selfSlot.style.width).toBe('580px');
+            });
+
+            act(() => {
+                client.setScreenShare(remoteShare());
+            });
+            rerender(makeStageElement('other-session', {view: 'speaker'}));
+
+            const shareSlot = screen.getByTestId('calls-dm-video-stage-share');
+            await waitFor(() => {
+                expect(otherSlot.style.width).toBe('200px');
+                expect(selfSlot.style.width).toBe('200px');
+                expect(shareSlot.style.width).toBe('1184px');
+                expect(shareSlot.style.height).toBe('563px');
+            });
+
+            rerender(makeStageElement('other-session', {view: 'speaker-side'}));
+
+            await waitFor(() => {
+                expect(shareSlot.style.width).toBe('976px');
+                expect(shareSlot.style.height).toBe('684px');
+                expect(otherSlot.style.width).toBe('200px');
+                expect(selfSlot.style.width).toBe('200px');
+            });
+
+            rerender(makeStageElement('other-session', {view: 'grid'}));
+
+            await waitFor(() => {
+                expect(shareSlot.style.width).toBe('816px');
+                expect(shareSlot.style.height).toBe('684px');
+                expect(otherSlot.style.width).toBe('360px');
+                expect(selfSlot.style.width).toBe('360px');
+            });
+        } finally {
+            jest.restoreAllMocks();
+        }
     });
 
-    test('keeps the ringing placeholder beside you in the side column', () => {
+    test('pages the filmstrip on a narrow stage instead of shrinking the tiles, keeping both tiles mounted', async () => {
+        jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+        jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+        client.setScreenShare(remoteShare());
+        try {
+            renderStage('other-session', {view: 'speaker'});
+            const [otherTile, selfTile] = screen.getAllByTestId('video-tile');
+            const otherSlot = screen.getByTestId('calls-stage-other-slot');
+            const selfSlot = screen.getByTestId('calls-stage-self-tile');
+
+            const previous = await screen.findByRole('button', {name: 'Previous participants'});
+            const next = screen.getByRole('button', {name: 'Next participants'});
+            expect(previous).toBeDisabled();
+            expect(next).toBeEnabled();
+            expect(otherSlot).toHaveClass('DMVideoStage__tile--offPage');
+            expect(otherSlot).toHaveAttribute('aria-hidden', 'true');
+            expect(selfSlot).not.toHaveClass('StageTile--offPage');
+            await waitFor(() => expect(selfSlot.style.width).toBe('200px'));
+
+            await userEvent.click(next);
+
+            expect(selfSlot).toHaveClass('StageTile--offPage');
+            expect(otherSlot).not.toHaveClass('DMVideoStage__tile--offPage');
+            expect(next).toBeDisabled();
+            expect(previous).toHaveFocus();
+            expect(screen.getAllByTestId('video-tile')).toEqual([otherTile, selfTile]);
+
+            act(() => {
+                client.setScreenShare(null);
+            });
+
+            expect(screen.queryByRole('button', {name: 'Next participants'})).not.toBeInTheDocument();
+            expect(otherSlot).not.toHaveClass('DMVideoStage__tile--offPage');
+            expect(screen.getAllByTestId('video-tile')).toEqual([otherTile, selfTile]);
+        } finally {
+            jest.restoreAllMocks();
+        }
+    });
+
+    test('glides both tiles smoothly between views when animations are enabled', async () => {
+        jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+        jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+        MotionGlobalConfig.skipAnimations = false;
+        try {
+            const {rerender} = renderStage('other-session', {view: 'speaker'});
+            const otherSlot = screen.getByTestId('calls-stage-other-slot');
+            const selfSlot = screen.getByTestId('calls-self-view-tile');
+
+            await waitFor(() => {
+                expect(otherSlot.style.width).toBe('1200px');
+                expect(selfSlot.style.width).toBe('264px');
+            });
+
+            rerender(makeStageElement('other-session', {view: 'speaker-side'}));
+
+            const seenOtherWidths: number[] = [];
+            const seenSelfWidths: number[] = [];
+            await waitFor(() => {
+                const otherW = Number.parseFloat(otherSlot.style.width);
+                const selfW = Number.parseFloat(selfSlot.style.width);
+                if (!Number.isNaN(otherW)) {
+                    seenOtherWidths.push(otherW);
+                }
+                if (!Number.isNaN(selfW)) {
+                    seenSelfWidths.push(selfW);
+                }
+                expect(otherSlot.style.width).toBe('880px');
+                expect(selfSlot.style.width).toBe('296px');
+            }, {timeout: 2000});
+
+            expect(seenOtherWidths.some((width) => width < 1200 && width > 880)).toBe(true);
+            expect(seenSelfWidths.some((width) => width > 264 && width < 296)).toBe(true);
+        } finally {
+            MotionGlobalConfig.skipAnimations = true;
+            jest.restoreAllMocks();
+        }
+    });
+
+    test('offers no pin or host controls, so only the floating self view has a menu', async () => {
+        const {rerender} = renderStage('other-session');
+
+        expect(screen.queryByRole('button', {name: /More options/})).not.toBeInTheDocument();
+        expect(tiles().map((tile) => tile.isPinned)).toEqual(['false', 'false']);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Self view options'}));
+
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Hide self view', 'Move self view']);
+
+        for (const view of ['speaker-side', 'grid'] as const) {
+            rerender(makeStageElement('other-session', {view}));
+            expect(screen.queryByRole('button', {name: /More options/})).not.toBeInTheDocument();
+        }
+    });
+
+    test('keeps the person being called beside you in the side column and grid while ringing', () => {
         mockedDMCallingState.mockReturnValue({isDM: true, isDMCalling: true, dmCalleeID: 'other-user'});
 
-        renderStage(undefined, {view: 'speaker-side'});
+        const {rerender} = renderStage(undefined, {view: 'grid'});
+        expect(screen.getByTestId('ringing-tile')).toHaveAttribute('data-size', 'large');
 
-        expect(screen.getAllByTestId('ringing-tile')).toHaveLength(1);
+        rerender(makeStageElement(undefined, {view: 'speaker-side'}));
+
+        expect(screen.getByTestId('ringing-tile')).toHaveAttribute('data-size', 'stage');
         expect(tiles()).toEqual([
             {sessionID: 'self-session', size: 'large', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
-        expect(screen.queryByTestId('self-view')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('calls-self-view-tile')).not.toBeInTheDocument();
     });
 });

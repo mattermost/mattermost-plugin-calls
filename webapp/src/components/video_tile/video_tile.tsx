@@ -46,7 +46,7 @@ export type Props = {
     className?: string;
 };
 
-const AVATAR_SIZE_PX: Record<VideoTileSize, number> = {
+export const AVATAR_SIZE_PX: Record<VideoTileSize, number> = {
     stage: 128,
     large: 72,
     small: 32,
@@ -59,6 +59,24 @@ const AVATAR_FONT_SIZE_PX: Record<VideoTileSize, number> = {
 };
 
 const BADGE_EMOJI_SIZE_PX = 14;
+
+// A reaction pops on the tile briefly; the reaction stream keeps it for longer.
+export const TILE_REACTION_MS = 2500;
+
+function useTileReaction(reaction: UserSessionState['reaction']) {
+    const [shown, setShown] = useState(reaction);
+
+    useEffect(() => {
+        setShown(reaction);
+        if (!reaction) {
+            return undefined;
+        }
+        const timer = window.setTimeout(() => setShown(undefined), TILE_REACTION_MS);
+        return () => window.clearTimeout(timer);
+    }, [reaction]);
+
+    return shown;
+}
 
 const TILE_STATES: Record<CameraState, (hasFrames: boolean, connectionState: ConnectionState) => VideoTileState> = {
     [CameraState.Off]: () => 'off',
@@ -131,7 +149,7 @@ export default function VideoTile({
     const isMuted = !session.unmuted;
     const isSpeaking = Boolean(session.voice);
     const isHandRaised = session.raised_hand > 0;
-    const reaction = session.reaction;
+    const reaction = useTileReaction(session.reaction);
 
     // Holds the last frame on screen while reconnecting.
     useEffect(() => {

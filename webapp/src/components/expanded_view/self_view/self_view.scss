@@ -1,7 +1,7 @@
 // Covers the stage, so the view's position is measured against it; only the view itself takes input.
 .SelfView {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   inset: 0;
   pointer-events: none;
 
@@ -18,17 +18,6 @@
     user-select: none;
     will-change: transform;
 
-    .SelfView__layoutContent {
-      width: 100%;
-      height: 100%;
-    }
-
-    &:hover:has(.TileMenu) .VideoTile__badge--topRight,
-    &:focus-within:has(.TileMenu) .VideoTile__badge--topRight,
-    &:has(.TileMenu--open) .VideoTile__badge--topRight {
-      right: calc(var(--spacing-xxs) + 24px + var(--spacing-xxs) + 24px + var(--spacing-xxs));
-    }
-
     &:focus-visible {
       outline: 2px solid var(--focus-ring-color, var(--button-bg));
       outline-offset: 2px;
@@ -36,9 +25,13 @@
 
     &:hover,
     &:focus-within,
-    &:has(.TileMenu--open) {
+    &:has(.SelfView__menuButton[aria-expanded='true']) {
       .SelfView__menuAnchor {
         opacity: 1;
+      }
+
+      .VideoTile__badge--topRight {
+        right: calc(var(--spacing-xxs) + 24px + var(--spacing-xxs));
       }
     }
   }
@@ -47,15 +40,16 @@
     cursor: grabbing;
   }
 
+  .SelfView__dockedTile {
+    pointer-events: auto;
+  }
+
   .SelfView__menuAnchor {
     position: absolute;
     z-index: 4;
     top: var(--spacing-xxs);
     right: var(--spacing-xxs);
-    display: flex;
-    align-items: center;
     opacity: 0;
-    gap: var(--spacing-xxs);
     transition: opacity var(--duration-quick) var(--ease-entrance);
   }
 
@@ -91,6 +85,32 @@
     height: 1px;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+.SelfView--docked:not(.SelfView--measured) {
+  position: static;
+  pointer-events: auto;
+}
+
+.SelfView--measured {
+  width: 100%;
+  height: 100%;
+  align-self: auto;
+  inset: 0;
+
+  .SelfView__tile,
+  .SelfView__dockedTile {
+    position: absolute;
+    top: 0;
+    left: 0;
+    will-change: transform, width, height;
+
+    .VideoTile {
+      width: 100%;
+      height: 100%;
+      aspect-ratio: auto;
+    }
   }
 }
 
