@@ -25,7 +25,6 @@ import {ErrorModal, IdForErrorModel} from 'src/components/error_modal';
 import {GenericErrorModal, IDGenericErrorModal} from 'src/components/generic_error_modal';
 import {CallsInTestModeModal, IDTestModeUser} from 'src/components/modals';
 import {JOINED_USER_NOTIFICATION_TIMEOUT, LIVE_CAPTION_TIMEOUT, RING_LENGTH} from 'src/constants';
-import {applyCallHostChanged} from 'src/host_change';
 import {logDebug, logErr} from 'src/log';
 import {getPhoneCallProps, withoutSIPSessions} from 'src/phone_utils';
 import {
@@ -806,10 +805,6 @@ export const setDMCalleeAnsweredAt = (callID: string, answeredAt: number) => ({
         answeredAt,
     },
 });
-
-export const callHostChanged = (channelID: string, hostID: string) => (dispatch: Dispatch, getState: GetStateFunc) => {
-    applyCallHostChanged({dispatch, getState}, channelID, hostID, getCallIDForChannel(getState(), channelID));
-};
 
 export async function followThread(store: Store, channelID: string, teamID?: string) {
     if (!teamID) {
