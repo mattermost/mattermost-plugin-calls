@@ -194,7 +194,7 @@ func main() {
 			}
 		} else {
 			ctx, cancel = context.WithTimeout(context.Background(), client.HTTPRequestTimeout)
-			channel, _, err := adminClient.GetChannel(ctx, channelID, "")
+			channel, _, err := adminClient.GetChannel(ctx, channelID)
 			cancel()
 			if err != nil {
 				log.Fatalf("failed to search channels: %s", err.Error())
