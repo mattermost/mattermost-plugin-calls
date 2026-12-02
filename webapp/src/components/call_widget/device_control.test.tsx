@@ -335,6 +335,27 @@ describe('DeviceControl', () => {
         expect(onMenuOpenChange).toHaveBeenLastCalledWith(false);
     });
 
+    test('a menu open when the control is disabled stays closed once it is enabled again', async () => {
+        const {rerender, props} = renderControl();
+        await openMenu();
+
+        const withStatus = (status: DeviceControlProps['status']) => (
+            <IntlProvider locale='en'>
+                <ControlledDeviceControl
+                    {...props}
+                    status={status}
+                />
+            </IntlProvider>
+        );
+
+        rerender(withStatus('starting'));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(props.onMenuOpenChange).toHaveBeenLastCalledWith(false);
+
+        rerender(withStatus('ready'));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
     test('menuRef receives the menu element', async () => {
         const menuRef = jest.fn();
         renderControl({menuRef});

@@ -95,7 +95,7 @@ describe('VideoTile', () => {
         ['video on', {cameraState: CameraState.Ready, connectionState: 'good', hasTrack: true, expected: 'video', videoVisible: true, avatar: false, statusText: null, poorBadge: false, paused: false}],
         ['video off', {cameraState: CameraState.Off, connectionState: 'good', hasTrack: false, expected: 'off', videoVisible: false, avatar: true, statusText: null, poorBadge: false, paused: false}],
         ['loading', {cameraState: CameraState.Loading, connectionState: 'good', hasTrack: false, expected: 'loading', videoVisible: false, avatar: true, statusText: 'Connecting…', poorBadge: false, paused: false}],
-        ['poor connection', {cameraState: CameraState.Ready, connectionState: 'poor', hasTrack: true, expected: 'poor', videoVisible: true, avatar: false, statusText: null, poorBadge: true, paused: true}],
+        ['poor connection', {cameraState: CameraState.Ready, connectionState: 'poor', hasTrack: true, expected: 'poor', videoVisible: true, avatar: false, statusText: null, poorBadge: true, paused: false}],
         ['reconnecting', {cameraState: CameraState.Ready, connectionState: 'reconnecting', hasTrack: true, expected: 'reconnecting', videoVisible: true, avatar: false, statusText: 'Reconnecting…', poorBadge: false, paused: true}],
     ])('renders the %s state', (_, c) => {
         const {container} = renderTile({
@@ -158,7 +158,7 @@ describe('VideoTile', () => {
 
     test('resumes the paused video once the connection recovers', () => {
         const track = makeTrack();
-        const {container, rerender, allProps} = renderTile({cameraState: CameraState.Ready, track, connectionState: 'poor'});
+        const {container, rerender, allProps} = renderTile({cameraState: CameraState.Ready, track, connectionState: 'reconnecting'});
         startPlaying(container);
         expect(pause).toHaveBeenCalledTimes(1);
 
@@ -173,6 +173,14 @@ describe('VideoTile', () => {
 
         expect(play).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('video-tile')).toHaveAttribute('data-state', 'video');
+    });
+
+    test.each<ConnectionState>(['poor', 'reconnecting'])('never pauses the self view, even when %s', (connectionState) => {
+        const {container} = renderTile({cameraState: CameraState.Ready, track: makeTrack(), connectionState, isSelf: true});
+        startPlaying(container);
+
+        expect(screen.getByTestId('video-tile')).toHaveAttribute('data-state', connectionState);
+        expect(pause).not.toHaveBeenCalled();
     });
 
     test.each<[ConnectionState | 'loading', string]>([

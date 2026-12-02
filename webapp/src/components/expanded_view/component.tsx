@@ -419,7 +419,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
         switch (keyToAction('popout', ev)) {
         case PUSH_TO_TALK:
-            if (this.pushToTalk) {
+            if (this.pushToTalk || !this.canUnmute()) {
                 return;
             }
             getCallsClient()?.unmute();
@@ -479,12 +479,24 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
     };
 
+    // Unmuting before the muted mic track is published would make LiveKit publish a second track that ignores mute.
+    canUnmute() {
+        return this.state.micStatus !== 'starting' && this.state.micStatus !== 'missing';
+    }
+
     onMuteToggle = () => {
         if (this.pushToTalk) {
             return;
         }
+
+        // Muting only flips the flag, so it always goes through.
+        const muted = this.isMuted();
+        if (muted && !this.canUnmute()) {
+            return;
+        }
+
         const callsClient = getCallsClient();
-        if (this.isMuted()) {
+        if (muted) {
             logDebug('ExpandedView.onMuteToggle: unmuting (user toggled on)');
             callsClient?.unmute();
         } else {

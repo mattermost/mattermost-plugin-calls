@@ -165,6 +165,13 @@ export default function DeviceControl(props: DeviceControlProps) {
     const closeMenuRef = useRef(closeMenu);
     closeMenuRef.current = closeMenu;
 
+    // Otherwise the parent still has the menu open, and it pops back up once the control is enabled again.
+    useEffect(() => {
+        if (menuDisabled && props.menuOpen) {
+            closeMenuRef.current(false);
+        }
+    }, [menuDisabled, props.menuOpen]);
+
     useEffect(() => {
         if (!menuOpen) {
             return undefined;

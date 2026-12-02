@@ -110,14 +110,16 @@ export default function VideoTile({
     const showVideo = cameraState === CameraState.Ready && Boolean(track);
     const hasFrames = showVideo && playingTrack === track;
     const tileState = getVideoTileState(cameraState, hasFrames, connectionState);
-    const isFrozen = hasFrames && connectionState !== 'good';
+
+    // A poor connection usually still delivers frames, and our own camera never goes over the network.
+    const isFrozen = hasFrames && !isSelf && connectionState === 'reconnecting';
 
     const isMuted = !session.unmuted;
     const isSpeaking = Boolean(session.voice);
     const isHandRaised = session.raised_hand > 0;
     const reaction = session.reaction;
 
-    // Holds the last frame on screen while the connection is degraded.
+    // Holds the last frame on screen while reconnecting.
     useEffect(() => {
         const video = videoWrapperRef.current?.querySelector('video');
         if (!video) {

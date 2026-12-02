@@ -71,10 +71,10 @@ describe('ExpandedView call client events', () => {
     });
 });
 
-describe('ExpandedView mute button', () => {
-    const intl = createIntl({locale: 'en', messages: {}});
-    const session = {session_id: 'session-id', user_id: 'user-id', unmuted: false, raised_hand: 0};
+const intl = createIntl({locale: 'en', messages: {}});
+const session = {session_id: 'session-id', user_id: 'user-id', unmuted: false, raised_hand: 0};
 
+describe('ExpandedView mute button', () => {
     type ElementProps = {id?: string; children?: React.ReactNode};
 
     const findByID = (node: React.ReactNode, id: string): React.ReactElement<Record<string, unknown>> | null => {
@@ -133,6 +133,56 @@ describe('ExpandedView mute button', () => {
         expect(typeof props.onToggle === 'function').toBe(canToggle);
         expect(props.unavailable).toBe(unavailable);
         expect(props.shortcut === undefined).toBe(unavailable);
+    });
+});
+
+describe('ExpandedView mic shortcuts', () => {
+    const muteShortcut = () => new KeyboardEvent('keydown', {key: ' ', code: 'Space', ctrlKey: true, shiftKey: true});
+    const pushToTalk = () => new KeyboardEvent('keydown', {key: ' ', code: 'Space'});
+
+    const createView = (micStatus: DeviceStatus, unmuted: boolean) => {
+        const callsClient = installFakeCallClient();
+        const view = new ExpandedView({
+            intl,
+            show: true,
+            theme: {type: 'Denim', sidebarBg: '#1e325c'},
+            history: {},
+            currentSession: {...session, unmuted},
+        });
+        view.state = {...view.state, micStatus};
+        view.forceUpdate = jest.fn();
+        return {view, callsClient};
+    };
+
+    afterEach(() => {
+        window.callsClient = undefined;
+    });
+
+    test.each(['starting', 'missing'] as const)('a %s mic ignores unmuting from the shortcut and push to talk', (micStatus) => {
+        const {view, callsClient} = createView(micStatus, false);
+
+        view.handleKBShortcuts(muteShortcut());
+        view.handleKBShortcuts(pushToTalk());
+
+        expect(callsClient.unmute).not.toHaveBeenCalled();
+    });
+
+    test.each(['starting', 'missing'] as const)('a %s mic still mutes from the shortcut', (micStatus) => {
+        const {view, callsClient} = createView(micStatus, true);
+
+        view.handleKBShortcuts(muteShortcut());
+
+        expect(callsClient.mute).toHaveBeenCalledTimes(1);
+    });
+
+    test('a ready mic unmutes from the shortcut and push to talk', () => {
+        const {view, callsClient} = createView('ready', false);
+
+        view.handleKBShortcuts(muteShortcut());
+        expect(callsClient.unmute).toHaveBeenCalledTimes(1);
+
+        view.handleKBShortcuts(pushToTalk());
+        expect(callsClient.unmute).toHaveBeenCalledTimes(2);
     });
 });
 
