@@ -1,7 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {encode} from '@msgpack/msgpack/dist';
+import {encode} from '@msgpack/msgpack';
 import {EventEmitter} from 'events';
 
 import {logDebug, logErr, logInfo, logWarn} from './log';
