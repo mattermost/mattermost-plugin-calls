@@ -38,7 +38,7 @@
     "redux": "4.2.0",
     "redux-batched-actions": "0.5.0",
     "semver-parser": "4.2.2",
-    "styled-components": "6.1.8",
+    "styled-components": "6.7.0",
     "stylis": "4.4.0"
   },
   "devDependencies": {
