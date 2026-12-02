@@ -50,7 +50,7 @@
     "@babel/preset-env": "7.29.7",
     "@babel/preset-react": "7.29.7",
     "@babel/preset-typescript": "7.29.7",
-    "@formatjs/cli": "5.1.13",
+    "@formatjs/cli": "6.23.2",
     "@mattermost/client": "file:mattermost-webapp/webapp/platform/client",
     "@mattermost/desktop-api": "6.3.0-2",
     "@mattermost/eslint-plugin": "1.1.0-0",
