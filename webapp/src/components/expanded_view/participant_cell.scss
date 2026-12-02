@@ -30,11 +30,12 @@ li.participantCell {
         transform-origin: center;
     }
 
-    // Back from the video stage, the avatar slides in first and the rest follows it.
+    // Back from the video stage, the avatar waits for its tile to shrink (300ms), then slides in (300ms);
+    // the name and badges stay hidden until it lands, so nothing shows around an empty spot.
     &.participantCell--morphIn {
         span.participantName,
         .participantCell__badge {
-            animation: calls-morph-fade-in 150ms ease-out 300ms both;
+            animation: calls-morph-fade-in 150ms ease-out 600ms both;
         }
     }
 

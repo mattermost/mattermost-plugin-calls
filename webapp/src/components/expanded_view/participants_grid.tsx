@@ -4,7 +4,7 @@
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
 import {UserProfile} from '@mattermost/types/users';
 import {IDMappedObjects} from '@mattermost/types/utilities';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useDMCallingState} from 'src/components/use_dm_calling_state';
 import styled from 'styled-components';
 
@@ -137,7 +137,8 @@ export function ParticipantsGrid({
         return () => resizeObserver.disconnect();
     }, []);
 
-    useEffect(() => {
+    // Sized before the first paint, so the grid never shows (or gets measured) at the fallback size.
+    useLayoutEffect(() => {
         const res = computeSizes();
         setTileSize(res.tileSize);
         setPaddingH(res.paddingH);
@@ -147,6 +148,7 @@ export function ParticipantsGrid({
     return (
         <ParticipantsGridContainer
             ref={ref}
+            className='ParticipantsGrid'
             $paddingV={paddingV}
             $paddingH={paddingH}
         >

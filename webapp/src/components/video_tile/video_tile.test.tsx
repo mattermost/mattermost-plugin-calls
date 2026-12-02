@@ -316,6 +316,46 @@ describe('VideoTile', () => {
         expect(screen.getByText('smile')).toBeInTheDocument();
     });
 
+    describe('turning the camera off and on again', () => {
+        const withCamera = (allProps: Props, cameraState: CameraState, track: VideoTrack | null) => (
+            <RawIntlProvider value={intl}>
+                <VideoTile
+                    {...allProps}
+                    cameraState={cameraState}
+                    track={track}
+                />
+            </RawIntlProvider>
+        );
+
+        test('swaps the video for the avatar when the camera turns off', () => {
+            const track = makeTrack();
+            const {container, rerender, allProps} = renderTile({cameraState: CameraState.Ready, track});
+            startPlaying(container);
+
+            rerender(withCamera(allProps, CameraState.Off, null));
+
+            expect(container.querySelector('.VideoTile__video')).not.toBeInTheDocument();
+            expect(container.querySelector('.VideoTile__avatar')).toBeInTheDocument();
+        });
+
+        test('fades the same track in again once it plays, rather than showing it at once', () => {
+            const track = makeTrack();
+            const {container, rerender, allProps} = renderTile({cameraState: CameraState.Ready, track});
+            startPlaying(container);
+            rerender(withCamera(allProps, CameraState.Off, null));
+
+            rerender(withCamera(allProps, CameraState.Ready, track));
+
+            expect(container.querySelector('.VideoTile__video')).not.toHaveClass('VideoTile__video--visible');
+            expect(container.querySelector('.VideoTile__avatar')).toBeInTheDocument();
+
+            startPlaying(container);
+
+            expect(container.querySelector('.VideoTile__video')).toHaveClass('VideoTile__video--visible');
+            expect(container.querySelector('.VideoTile__avatar')).not.toBeInTheDocument();
+        });
+    });
+
     test('pops the reaction on the tile for 2.5 seconds, and again for a new reaction', () => {
         jest.useFakeTimers();
         try {

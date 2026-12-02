@@ -64,7 +64,9 @@ describe('avatar_morph', () => {
                     data-testid='grid-avatar'
                     data-morph={morph.morph ?? 'none'}
                     {...morph.attrs}
-                />
+                >
+                    <div data-testid='grid-avatar-image'/>
+                </div>
             );
         }
 
@@ -76,16 +78,24 @@ describe('avatar_morph', () => {
             expect(calls).toHaveLength(0);
         });
 
-        test('slides in from the middle of its tile once the tile has shrunk', () => {
+        test('slides in from the middle of its tile, measured once the grid has settled', async () => {
             addElement('tile', {'data-calls-morph-tile': 'alice', 'data-calls-morph-size': '128'}, box(100, 100, 800, 400));
-            boxes.set('grid-avatar', box(400, 200, 96, 96));
 
+            // The grid first lays out at its fallback size, then settles a moment later.
+            boxes.set('grid-avatar-image', box(424, 224, 48, 48));
             render(<GridAvatar userID='alice'/>);
+            boxes.set('grid-avatar-image', box(400, 200, 96, 96));
 
-            expect(screen.getByTestId('grid-avatar')).toHaveAttribute('data-morph', 'fly');
-            expect(calls).toHaveLength(1);
+            const avatar = screen.getByTestId('grid-avatar');
+            expect(avatar).toHaveAttribute('data-morph', 'fly');
+            expect(avatar.style.visibility).toBe('hidden');
+            expect(calls).toHaveLength(0);
+
+            await waitFor(() => expect(calls).toHaveLength(1));
+            expect(avatar.style.visibility).toBe('');
             expect(calls[0].keyframes).toEqual([{transform: 'translate(52px, 52px) scale(1.3333333333333333)'}, {transform: 'none'}]);
-            expect(calls[0].options).toMatchObject({duration: MORPH_STEP_MS, delay: MORPH_STEP_MS, fill: 'backwards'});
+            expect(calls[0].options).toMatchObject({duration: MORPH_STEP_MS, fill: 'backwards'});
+            expect(calls[0].options.delay).toBeLessThanOrEqual(MORPH_STEP_MS);
         });
 
         test('fades in when the stage has no tile for this person', () => {
@@ -221,8 +231,9 @@ describe('avatar_morph', () => {
 
             const shrink = calls.find((call) => call.el === screen.queryByTestId('tile-alice'));
             expect(shrink?.keyframes).toEqual([
-                {clipPath: 'inset(0px 0px 0px 0px round 8px)'},
-                {clipPath: 'inset(236px 436px 236px 436px round 32px)'},
+                expect.objectContaining({clipPath: 'inset(0px 0px 0px 0px round 8px)', opacity: 1}),
+                {clipPath: 'inset(236px 436px 236px 436px round 32px)', opacity: 1, offset: 0.85},
+                {clipPath: 'inset(236px 436px 236px 436px round 32px)', opacity: 0},
             ]);
             expect(shrink?.options).toMatchObject({duration: MORPH_STEP_MS, fill: 'forwards'});
         });

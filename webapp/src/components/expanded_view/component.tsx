@@ -11,9 +11,10 @@ import {Post} from '@mattermost/types/posts';
 import {Team} from '@mattermost/types/teams';
 import {UserProfile} from '@mattermost/types/users';
 import {IDMappedObjects} from '@mattermost/types/utilities';
+import classNames from 'classnames';
 import {Theme} from 'mattermost-redux/selectors/entities/preferences';
 import {MediaControlBar, MediaController, MediaFullscreenButton} from 'media-chrome/dist/react';
-import {AnimatePresence, domAnimation, LazyMotion, m, MotionConfig} from 'motion/react';
+import {AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useIsPresent} from 'motion/react';
 import React from 'react';
 import {OverlayTrigger, Tooltip} from 'react-bootstrap';
 import {defineMessage, IntlShape, MessageDescriptor} from 'react-intl';
@@ -116,6 +117,16 @@ const mediaExit = (holdMs: number) => ({
         transition: prefersReducedMotion() ? {duration: 0} : {delay: holdMs / 1000, duration: MORPH_FADE_MS / 1000, ease: MEDIA_EXIT_EASE},
     },
 });
+
+// Both views draw the same see-through background, so the one leaving drops its own while they overlap.
+function MediaPresence({children}: {children: React.ReactNode}) {
+    const isPresent = useIsPresent();
+    return (
+        <div className={classNames('ExpandedView__mediaPresence', {'ExpandedView__mediaPresence--leaving': !isPresent})}>
+            {children}
+        </div>
+    );
+}
 
 interface Props extends RouteComponentProps {
     intl: IntlShape,
@@ -1421,11 +1432,13 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                 className='ExpandedView__media'
                                 {...mediaExit(MORPH_STEP_MS)}
                             >
-                                <DMVideoStage
-                                    selfSessionID={this.props.currentSession.session_id}
-                                    otherSessionID={this.props.otherSessions[0]?.session_id}
-                                    view={this.state.callView}
-                                />
+                                <MediaPresence>
+                                    <DMVideoStage
+                                        selfSessionID={this.props.currentSession.session_id}
+                                        otherSessionID={this.props.otherSessions[0]?.session_id}
+                                        view={this.state.callView}
+                                    />
+                                </MediaPresence>
                             </m.div>
                             }
 
@@ -1435,16 +1448,18 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                 className='ExpandedView__media'
                                 {...mediaExit(0)}
                             >
-                                <ParticipantsGrid
-                                    callID={this.props.channel.id}
-                                    callHostID={this.props.callHostID}
-                                    currentSessionID={this.props.currentSession.session_id}
-                                    currentUserID={this.props.currentUserID}
-                                    profiles={this.props.profiles}
-                                    sessions={this.props.sessions}
-                                    onParticipantRemove={this.onRemove}
-                                    morphAvatars={videoMode}
-                                />
+                                <MediaPresence>
+                                    <ParticipantsGrid
+                                        callID={this.props.channel.id}
+                                        callHostID={this.props.callHostID}
+                                        currentSessionID={this.props.currentSession.session_id}
+                                        currentUserID={this.props.currentUserID}
+                                        profiles={this.props.profiles}
+                                        sessions={this.props.sessions}
+                                        onParticipantRemove={this.onRemove}
+                                        morphAvatars={videoMode}
+                                    />
+                                </MediaPresence>
                             </m.div>
                             }
                         </AnimatePresence>

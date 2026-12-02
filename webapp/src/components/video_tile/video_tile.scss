@@ -4,6 +4,12 @@
   }
 }
 
+@keyframes video-tile-avatar-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes video-tile-pulse {
   0%,
   100% {
@@ -137,10 +143,13 @@
     filter: grayscale(1) brightness(0.48);
   }
 
+  // The video is already gone when a camera turns off (LiveKit stops or detaches it), so the avatar
+  // fades in instead. Short enough to finish inside the stage's 300ms shrink.
   .VideoTile__avatar {
     display: flex;
     align-items: center;
     justify-content: center;
+    animation: video-tile-avatar-in 200ms ease-out;
   }
 
   &.VideoTile--loading .VideoTile__avatar {
@@ -325,6 +334,7 @@
       transition: none;
     }
 
+    .VideoTile__avatar,
     &.VideoTile--loading .VideoTile__avatar {
       animation: none;
     }

@@ -151,6 +151,14 @@ export default function VideoTile({
     const isHandRaised = session.raised_hand > 0;
     const reaction = useTileReaction(session.reaction);
 
+    // LiveKit reuses the same track when a camera comes back on, so it has to play again before it counts
+    // as showing; otherwise the video skips its fade-in and the avatar goes before any frame arrives.
+    useEffect(() => {
+        if (!showVideo) {
+            setPlayingTrack(null);
+        }
+    }, [showVideo]);
+
     // Holds the last frame on screen while reconnecting.
     useEffect(() => {
         const video = videoWrapperRef.current?.querySelector('video');

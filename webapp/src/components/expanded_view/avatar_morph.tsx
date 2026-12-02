@@ -37,6 +37,9 @@ const canAnimate = (el: Element | null): el is HTMLElement => Boolean(el) && typ
 
 const tileAvatarSize = (tile: HTMLElement) => Number(tile.getAttribute(TILE_AVATAR_SIZE_ATTR)) || 0;
 
+// The grid's marked wrapper holds the avatar, so the avatar itself sets the size.
+const gridAvatarBox = (wrapper: HTMLElement) => (wrapper.firstElementChild ?? wrapper).getBoundingClientRect();
+
 // Moves and scales an element whose box is `to` so it covers a `size`-wide avatar centred at `from`.
 const transformFrom = (from: Point, size: number, to: Box) => {
     const target = centerOf(to);
@@ -74,16 +77,38 @@ export function useGridAvatarMorph(userID: string | undefined, enabled: boolean)
             const cleared = window.setTimeout(() => setMorph(null), MORPH_STEP_MS + MORPH_FADE_MS);
             return () => window.clearTimeout(cleared);
         }
-        const from = transformFrom(centerOf(tile.getBoundingClientRect()), tileAvatarSize(tile), el.getBoundingClientRect());
+
+        // The tile won't move while it shrinks, but the grid only reaches its final size after this
+        // effect, so the avatar is hidden and measured a couple of frames later.
+        const tileCenter = centerOf(tile.getBoundingClientRect());
+        const size = tileAvatarSize(tile);
+        const startedAt = performance.now();
         setMorph('fly');
-        const animation = el.animate([{transform: from}, {transform: 'none'}], {
-            duration: MORPH_STEP_MS,
-            delay: MORPH_STEP_MS,
-            easing: MORPH_EASE,
-            fill: 'backwards',
+        el.style.visibility = 'hidden';
+
+        let animation: Animation | null = null;
+        let second = 0;
+        const start = () => {
+            const avatarBox = gridAvatarBox(el);
+            const elapsed = performance.now() - startedAt;
+            el.style.visibility = '';
+            animation = el.animate([{transform: transformFrom(tileCenter, size, avatarBox)}, {transform: 'none'}], {
+                duration: MORPH_STEP_MS,
+                delay: Math.max(0, MORPH_STEP_MS - elapsed),
+                easing: MORPH_EASE,
+                fill: 'backwards',
+            });
+            animation.onfinish = () => setMorph(null);
+        };
+        const first = requestAnimationFrame(() => {
+            second = requestAnimationFrame(start);
         });
-        animation.onfinish = () => setMorph(null);
-        return () => animation.cancel();
+        return () => {
+            cancelAnimationFrame(first);
+            cancelAnimationFrame(second);
+            animation?.cancel();
+            el.style.visibility = '';
+        };
     }, []);
 
     return {ref, morph, attrs: enabled && userID ? {[GRID_AVATAR_ATTR]: userID} : {}};
@@ -127,7 +152,7 @@ const measureFlights = (stage: HTMLElement, userIDs: string[]): Flight[] => {
         }
         const size = tileAvatarSize(tile);
         const tileCenter = centerOf(tile.getBoundingClientRect());
-        const gridBox = gridAvatar.getBoundingClientRect();
+        const gridBox = gridAvatarBox(gridAvatar);
         const box: Box = {left: tileCenter.x - (size / 2), top: tileCenter.y - (size / 2), width: size, height: size};
         flights.push({
             userID,
@@ -237,8 +262,14 @@ export function AvatarMorphLayer({userIDs, ready, stageRef, children}: LayerProp
             if (!canAnimate(tile)) {
                 continue;
             }
+
+            // The tile is gone by the time the grid's copy of the avatar flies off, so it can't linger behind it.
             const clips = tileClips(tile.getBoundingClientRect(), tileAvatarSize(tile));
-            animations.push(tile.animate([{clipPath: clips.full}, {clipPath: clips.square}], {duration: MORPH_STEP_MS, easing: MORPH_EASE, fill: 'forwards'}));
+            animations.push(tile.animate([
+                {clipPath: clips.full, opacity: 1, easing: MORPH_EASE},
+                {clipPath: clips.square, opacity: 1, offset: 0.85},
+                {clipPath: clips.square, opacity: 0},
+            ], {duration: MORPH_STEP_MS, fill: 'forwards'}));
         }
         return () => animations.forEach((animation) => animation.cancel());
     }, [isPresent]);

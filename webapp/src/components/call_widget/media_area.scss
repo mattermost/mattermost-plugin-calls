@@ -6,9 +6,11 @@
   pointer-events: none;
 }
 
+// Isolated, so the self view's layer stays inside the media area and can't cover the device menus.
 .CallWidgetMediaArea {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
   margin: 0 8px;
   border-radius: 8px;
   aspect-ratio: 16 / 9;
