@@ -212,6 +212,20 @@ describe('VideoTile', () => {
         expect(screen.getByRole('img', {name: expected})).toBeInTheDocument();
     });
 
+    test('shows a pin after the name and includes it in the accessible name', () => {
+        renderTile({isPinned: true});
+
+        expect(screen.getByTestId('video-tile-pinned')).toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi: camera off, muted, pinned'})).toBeInTheDocument();
+    });
+
+    test('hides the pin with the other overlays', () => {
+        renderTile({isPinned: true, hideOverlays: true, isSelf: true});
+
+        expect(screen.queryByTestId('video-tile-pinned')).not.toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi (you): camera off'})).toBeInTheDocument();
+    });
+
     test('shows the name with the mute state', () => {
         renderTile();
 

@@ -4,6 +4,7 @@
 import './video_tile.scss';
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
+import PinIcon from '@mattermost/compass-icons/components/pin';
 import {UserProfile} from '@mattermost/types/users';
 import classNames from 'classnames';
 import type {VideoTrack} from 'livekit-client';
@@ -38,6 +39,7 @@ export type Props = {
     isSelf?: boolean;
     isMirrored?: boolean;
     isSharingScreen?: boolean;
+    isPinned?: boolean;
     hideMuteState?: boolean;
     hideName?: boolean;
     hideOverlays?: boolean;
@@ -107,6 +109,7 @@ export default function VideoTile({
     isSelf = false,
     isMirrored = false,
     isSharingScreen = false,
+    isPinned = false,
     hideMuteState = false,
     hideName = false,
     hideOverlays = false,
@@ -167,6 +170,7 @@ export default function VideoTile({
         muteStatus(),
         !hideOverlays && isSharingScreen ? formatMessage({defaultMessage: 'sharing screen'}) : null,
         !hideOverlays && isHandRaised ? formatMessage({defaultMessage: 'hand raised'}) : null,
+        !hideOverlays && isPinned ? formatMessage({defaultMessage: 'pinned'}) : null,
     ].filter(Boolean);
     const ariaLabel = formatMessage({defaultMessage: '{name}: {statuses}'}, {name, statuses: statuses.join(', ')});
 
@@ -184,8 +188,9 @@ export default function VideoTile({
     const showMuteIcon = !hideOverlays && !hideMuteState;
     const showScreenIcon = !hideOverlays && isSharingScreen;
     const showName = !hideOverlays && !hideName;
+    const showPin = !hideOverlays && isPinned;
     const showSpeaking = !hideOverlays && isSpeaking;
-    const showLabel = showMuteIcon || showScreenIcon || showName || showSpeaking;
+    const showLabel = showMuteIcon || showScreenIcon || showName || showPin || showSpeaking;
 
     return (
         <div
@@ -277,6 +282,13 @@ export default function VideoTile({
                         />
                     )}
                     {showName && <span className='VideoTile__name'>{name}</span>}
+                    {showPin &&
+                        <PinIcon
+                            className='VideoTile__pinIcon'
+                            data-testid='video-tile-pinned'
+                            aria-hidden={true}
+                        />
+                    }
                     {showScreenIcon && (
                         <ScreenIcon
                             className='VideoTile__screenIcon'

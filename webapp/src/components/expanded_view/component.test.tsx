@@ -284,7 +284,16 @@ describe('ExpandedView in a direct message video call', () => {
     ])('%s, shows the video stage: %s, keeping the video mode controls', (_, props, showsStage) => {
         const tree = makeView(props).render();
 
-        expect(findElement(tree, (el) => el.type === DMVideoStage)?.props ?? null).toEqual(showsStage ? {selfSessionID: 'session-id', otherSessionID: undefined} : null);
+        expect(findElement(tree, (el) => el.type === DMVideoStage)?.props ?? null).toEqual(showsStage ? {
+            selfSessionID: 'session-id',
+            otherSessionID: undefined,
+            view: 'speaker',
+            pinnedSessionID: null,
+            callID: 'channel-id',
+            canMuteOthers: false,
+            onPin: expect.any(Function),
+            onUnpin: expect.any(Function),
+        } : null);
         expect(Boolean(findElement(tree, (el) => el.type === ParticipantsGrid))).toBe(!showsStage);
         expect(findElement(tree, byID('calls-popout-mic'))?.props.toggleId).toBe('calls-popout-mute-button');
         expect(findElement(tree, byID('calls-popout-camera'))).not.toBeNull();

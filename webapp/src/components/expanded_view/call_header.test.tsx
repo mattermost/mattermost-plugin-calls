@@ -31,6 +31,8 @@ describe('CallHeader', () => {
                 onStopSharing={jest.fn()}
                 onCollapse={jest.fn()}
                 warnings={[]}
+                view='speaker'
+                onViewChange={jest.fn()}
                 {...props}
             />
         </IntlProvider>,
@@ -54,6 +56,12 @@ describe('CallHeader', () => {
         renderHeader();
 
         expect(screen.getByTestId('incoming-calls').parentElement).toHaveClass('CallHeader__center');
+    });
+
+    test('shows the view control before the window is collapsed', () => {
+        renderHeader();
+
+        expect(screen.getByRole('button', {name: 'View, change call layout'})).toHaveTextContent('View');
     });
 
     test('collapses the window', async () => {

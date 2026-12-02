@@ -18,13 +18,25 @@
     user-select: none;
     will-change: transform;
 
+    .SelfView__layoutContent {
+      width: 100%;
+      height: 100%;
+    }
+
+    &:hover:has(.TileMenu) .VideoTile__badge--topRight,
+    &:focus-within:has(.TileMenu) .VideoTile__badge--topRight,
+    &:has(.TileMenu--open) .VideoTile__badge--topRight {
+      right: calc(var(--spacing-xxs) + 24px + var(--spacing-xxs) + 24px + var(--spacing-xxs));
+    }
+
     &:focus-visible {
       outline: 2px solid var(--focus-ring-color, var(--button-bg));
       outline-offset: 2px;
     }
 
     &:hover,
-    &:focus-within {
+    &:focus-within,
+    &:has(.TileMenu--open) {
       .SelfView__menuAnchor {
         opacity: 1;
       }
@@ -40,7 +52,10 @@
     z-index: 4;
     top: var(--spacing-xxs);
     right: var(--spacing-xxs);
+    display: flex;
+    align-items: center;
     opacity: 0;
+    gap: var(--spacing-xxs);
     transition: opacity var(--duration-quick) var(--ease-entrance);
   }
 
@@ -81,6 +96,12 @@
 
 .SelfView__menu {
   z-index: var(--z-menu);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .SelfView .SelfView__menuAnchor {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

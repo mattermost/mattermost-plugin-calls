@@ -7,12 +7,14 @@ import EyeOutlineIcon from '@mattermost/compass-icons/components/eye-outline';
 import {Button} from '@mattermost/compass-ui/components/button';
 import {Icon} from '@mattermost/compass-ui/components/icon';
 import classNames from 'classnames';
-import {domAnimation, LazyMotion, m} from 'motion/react';
-import React, {useState} from 'react';
+import {domMax, LazyMotion, m} from 'motion/react';
+import React, {useRef, useState} from 'react';
 import {defineMessage, MessageDescriptor, useIntl} from 'react-intl';
 import VideoTile from 'src/components/video_tile';
 import type {SelfViewCorner} from 'src/types/types';
 
+import {stageLayoutTransition} from '../stage_motion';
+import {TileMenuConfig, useTileMenu} from '../tile_menu';
 import SelfViewMenu from './self_view_menu';
 import {readSelfViewState, writeSelfViewState} from './self_view_position';
 import {useSelfViewPosition} from './use_self_view_position';
@@ -33,13 +35,33 @@ const TILE_LABELS: Record<SelfViewCorner, MessageDescriptor> = {
 
 type Props = {
     sessionID: string;
+    isPinned?: boolean;
+    menu?: TileMenuConfig;
+
+    // Shared with the in-flow tile, so this view glides into the column or grid.
+    layoutId?: string;
 };
 
-export default function SelfView({sessionID}: Props) {
+const noop = () => undefined;
+
+export default function SelfView({sessionID, isPinned = false, menu, layoutId}: Props) {
     const {formatMessage} = useIntl();
     const [initialState] = useState(readSelfViewState);
     const [hidden, setHidden] = useState(initialState.hidden);
     const [announcement, setAnnouncement] = useState('');
+    const focusRef = useRef<HTMLDivElement | null>(null);
+    const tileMenu = useTileMenu({
+        sessionID,
+        isSelf: true,
+        canPin: menu?.canPin ?? false,
+        canMuteOthers: menu?.canMuteOthers ?? false,
+        callID: menu?.callID,
+        isPinned: menu?.isPinned ?? false,
+        onPin: menu?.onPin ?? noop,
+        onUnpin: menu?.onUnpin ?? noop,
+        inline: true,
+        contextFocusRef: focusRef,
+    });
 
     const {corner, dragging, containerRef, setTileElement, tileStyle, moveTo, tileHandlers} = useSelfViewPosition({
         initialCorner: initialState.corner,
@@ -76,11 +98,17 @@ export default function SelfView({sessionID}: Props) {
                 </div>
             ) : (
                 <LazyMotion
-                    features={domAnimation}
+                    features={domMax}
                     strict={true}
                 >
                     <m.div
-                        ref={setTileElement}
+                        ref={(el) => {
+                            focusRef.current = el;
+                            setTileElement(el);
+                        }}
+                        layout={Boolean(layoutId) && !dragging}
+                        layoutId={layoutId}
+                        transition={stageLayoutTransition()}
                         className={classNames('SelfView__tile', {'SelfView__tile--dragging': dragging})}
                         style={tileStyle}
                         data-testid='calls-self-view-tile'
@@ -89,19 +117,28 @@ export default function SelfView({sessionID}: Props) {
                         tabIndex={0}
                         aria-label={formatMessage(TILE_LABELS[corner])}
                         {...tileHandlers}
+                        onContextMenu={tileMenu.onContextMenu}
                     >
-                        <VideoTile
-                            sessionID={sessionID}
-                            size='small'
-                            isSelf={true}
-                        />
-                        <div className='SelfView__menuAnchor'>
-                            <SelfViewMenu
-                                corner={corner}
-                                onMove={moveTo}
-                                onHide={() => setHiddenAndSave(true)}
+                        <m.div
+                            layout={Boolean(layoutId) && !dragging}
+                            className='SelfView__layoutContent'
+                            transition={stageLayoutTransition()}
+                        >
+                            <VideoTile
+                                sessionID={sessionID}
+                                size='small'
+                                isSelf={true}
+                                isPinned={isPinned}
                             />
-                        </div>
+                            <div className='SelfView__menuAnchor'>
+                                {tileMenu.menu}
+                                <SelfViewMenu
+                                    corner={corner}
+                                    onMove={moveTo}
+                                    onHide={() => setHiddenAndSave(true)}
+                                />
+                            </div>
+                        </m.div>
                     </m.div>
                 </LazyMotion>
             )}

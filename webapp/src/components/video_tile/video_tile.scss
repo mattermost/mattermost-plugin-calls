@@ -86,7 +86,8 @@
     }
 
     .VideoTile__muteIcon,
-    .VideoTile__screenIcon {
+    .VideoTile__screenIcon,
+    .VideoTile__pinIcon {
       width: 16px;
       height: 16px;
     }
@@ -292,6 +293,13 @@
     height: 12px;
     flex-shrink: 0;
     fill: var(--dnd-indicator, #d24b4e);
+  }
+
+  .VideoTile__pinIcon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    fill: currentColor;
   }
 
   .VideoTile__wave {

@@ -6,6 +6,8 @@ import userEvent from '@testing-library/user-event';
 import {MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
+import {Provider} from 'react-redux';
+import {mockStore} from 'src/testUtils';
 import {CurrentCallData, CurrentCallDataDefault} from 'src/types/types';
 
 import SelfView from './self_view';
@@ -31,9 +33,11 @@ jest.mock('src/components/video_tile', () => ({
 }));
 
 const renderSelfView = () => render(
-    <IntlProvider locale='en'>
-        <SelfView sessionID='self-session'/>
-    </IntlProvider>,
+    <Provider store={mockStore({'plugins-com.mattermost.calls': {sessions: {}}, entities: {users: {profiles: {}}}})}>
+        <IntlProvider locale='en'>
+            <SelfView sessionID='self-session'/>
+        </IntlProvider>
+    </Provider>,
 );
 
 const callData = () => window.currentCallData as CurrentCallData;

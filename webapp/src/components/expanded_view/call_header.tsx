@@ -18,6 +18,9 @@ import {ExpandedIncomingCallContainer} from 'src/components/incoming_calls/expan
 import {CallAlertType} from 'src/types/types';
 import {untranslatable} from 'src/utils';
 
+import {CallView} from './stage_layout';
+import ViewMenu from './view_menu';
+
 export type HeaderWarning = {
     id: string;
     tone: CallAlertType;
@@ -45,6 +48,8 @@ type Props = {
     onStopSharing: () => void;
     onCollapse: () => void;
     warnings: HeaderWarning[];
+    view: CallView;
+    onViewChange: (view: CallView) => void;
 };
 
 export default function CallHeader({
@@ -56,6 +61,8 @@ export default function CallHeader({
     onStopSharing,
     onCollapse,
     warnings,
+    view,
+    onViewChange,
 }: Props) {
     const {formatMessage} = useIntl();
     const collapseLabel = formatMessage({defaultMessage: 'Collapse call window'});
@@ -114,6 +121,10 @@ export default function CallHeader({
                             </Button>
                         </div>
                     }
+                    <ViewMenu
+                        view={view}
+                        onChange={onViewChange}
+                    />
                     <OverlayTrigger
                         placement='bottom'
                         overlay={<Tooltip id='tooltip-collapse-call-window'>{collapseLabel}</Tooltip>}

@@ -101,6 +101,7 @@ import {ParticipantsGrid} from './participants_grid';
 import {ReactionButton, ReactionButtonRef} from './reaction_button';
 import RecordingInfoPrompt from './recording_info_prompt';
 import {RemoveConfirmation} from './remove_confirmation';
+import {CallView, keptPin} from './stage_layout';
 
 interface Props extends RouteComponentProps {
     intl: IntlShape,
@@ -169,6 +170,10 @@ interface State {
 
     // The connection state whose notice was dismissed; a change of state shows the notice again.
     dismissedConnectionState: ConnectionState | null,
+
+    // Your own layout for this window. It is not shared, and it goes away with the window.
+    callView: CallView,
+    pinnedSessionID: string | null,
 }
 
 const OWN_CONNECTION_MESSAGES: Record<Exclude<ConnectionState, 'good'>, MessageDescriptor> = {
@@ -350,6 +355,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             currentAudioInputDevice: null,
             currentAudioOutputDevice: null,
             dismissedConnectionState: null,
+            callView: 'speaker',
+            pinnedSessionID: null,
         };
 
         if (window.opener) {
@@ -702,6 +709,18 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         });
     };
 
+    onViewChange = (callView: CallView) => {
+        this.setState({callView});
+    };
+
+    onPinSession = (sessionID: string) => {
+        this.setState({pinnedSessionID: sessionID});
+    };
+
+    onUnpinSession = () => {
+        this.setState({pinnedSessionID: null});
+    };
+
     onCloseViewClick = () => {
         if (window.opener) {
             window.close();
@@ -723,6 +742,12 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         if (prevProps.ownConnectionState !== this.props.ownConnectionState && this.state.dismissedConnectionState) {
             // eslint-disable-next-line react/no-did-update-set-state
             this.setState({dismissedConnectionState: null});
+        }
+
+        const nextPin = keptPin(this.state.pinnedSessionID, this.props.currentSession?.session_id, this.props.otherSessions[0]?.session_id);
+        if (nextPin !== this.state.pinnedSessionID) {
+            // eslint-disable-next-line react/no-did-update-set-state
+            this.setState({pinnedSessionID: nextPin});
         }
 
         const chatWasOpen = this.isChatOpen(prevProps);
@@ -1341,6 +1366,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                             onStopSharing={this.onShareScreenToggle}
                             onCollapse={this.onCloseViewClick}
                             warnings={this.getHeaderWarnings()}
+                            view={this.state.callView}
+                            onViewChange={this.onViewChange}
                         />
                     ) : this.renderAlertBanner()}
 
@@ -1384,6 +1411,12 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                     <DMVideoStage
                         selfSessionID={this.props.currentSession.session_id}
                         otherSessionID={this.props.otherSessions[0]?.session_id}
+                        view={this.state.callView}
+                        pinnedSessionID={this.state.pinnedSessionID}
+                        onPin={this.onPinSession}
+                        onUnpin={this.onUnpinSession}
+                        callID={this.props.channel?.id}
+                        canMuteOthers={Boolean(hostControlsAvailable)}
                     />
                     }
 
