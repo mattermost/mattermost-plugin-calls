@@ -21,7 +21,7 @@ import {hostMuteOthers, hostRemove} from 'src/actions';
 import type {CallStoreSyncOptions} from 'src/call_store_sync';
 import type CallClient from 'src/clients/call';
 import {CALL_EVENT, CONNECTION_QUALITY} from 'src/clients/call/constants';
-import type {ScreenShareTrack, ScreenSharingSession} from 'src/clients/call/types';
+import type {DeviceStatus, ScreenShareTrack, ScreenSharingSession} from 'src/clients/call/types';
 import {Badge} from 'src/components/badge';
 import {CallStatusTimer} from 'src/components/call_status_timer';
 import DotMenu, {DotMenuButton, DropdownMenu} from 'src/components/dot_menu/dot_menu';
@@ -143,7 +143,7 @@ interface State {
     showParticipantsList: boolean,
     showLiveCaptions: boolean,
     showFirefoxScreenShareWarning: boolean,
-    micPermissionPending: boolean,
+    micStatus: DeviceStatus,
     alerts: CallAlertStates,
     removeConfirmation: RemoveConfirmationData | null,
     leaveMenuOpen: boolean,
@@ -306,7 +306,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             showParticipantsList: false,
             showLiveCaptions: false,
             showFirefoxScreenShareWarning: false,
-            micPermissionPending: true,
+            micStatus: 'starting',
             alerts: CallAlertStatesDefault,
             removeConfirmation: null,
             leaveMenuOpen: false,
@@ -405,7 +405,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
         switch (keyToAction('popout', ev)) {
         case PUSH_TO_TALK:
-            if (this.pushToTalk) {
+            if (this.pushToTalk || !this.canUnmute()) {
                 return;
             }
             getCallsClient()?.unmute();
@@ -465,12 +465,24 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
     };
 
+    // Unmuting before the muted mic track is published would make LiveKit publish a second track that ignores mute.
+    canUnmute() {
+        return this.state.micStatus !== 'starting' && this.state.micStatus !== 'missing';
+    }
+
     onMuteToggle = () => {
         if (this.pushToTalk) {
             return;
         }
+
+        // Muting only flips the flag, so it always goes through.
+        const muted = this.isMuted();
+        if (muted && !this.canUnmute()) {
+            return;
+        }
+
         const callsClient = getCallsClient();
-        if (this.isMuted()) {
+        if (muted) {
             logDebug('ExpandedView.onMuteToggle: unmuting (user toggled on)');
             callsClient?.unmute();
         } else {
@@ -697,16 +709,15 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             }
         });
 
+        onClient(CALL_EVENT.MIC_STATUS_CHANGED, (micStatus: DeviceStatus) => {
+            this.setState({micStatus});
+        });
         onClient(CALL_EVENT.DEVICE_CHANGE, (audioDevices: MediaDevices) => {
             this.setAudioDevices(audioDevices);
-            if (audioDevices.inputs.length === 0) {
-                this.setState({micPermissionPending: false});
-            }
         });
         onClient(CALL_EVENT.ERROR, (err: Error) => {
             if (err?.message === AudioInputPermissionsErr.message) {
                 this.setState({
-                    micPermissionPending: false,
                     alerts: {
                         ...this.state.alerts,
                         missingAudioInputPermissions: {
@@ -715,14 +726,11 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                         },
                     },
                 });
-            } else {
-                this.setState({micPermissionPending: false});
             }
         });
 
         onClient(CALL_EVENT.INIT_AUDIO, () => {
             this.setState({
-                micPermissionPending: false,
                 alerts: {
                     ...this.state.alerts,
                     missingAudioInputPermissions: {
@@ -738,7 +746,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
         // eslint-disable-next-line react/no-did-mount-set-state
         this.setState({
-            micPermissionPending: !callsClient.isMicTrackPublished(),
+            micStatus: callsClient.getMicStatus(),
             alerts: {
                 ...this.state.alerts,
                 missingAudioInputPermissions: {
@@ -1063,21 +1071,19 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
         const {formatMessage} = this.props.intl;
 
-        const noInputDevices = this.state.alerts.missingAudioInput.active;
-        const noAudioPermissions = this.state.alerts.missingAudioInputPermissions.active;
+        const {micStatus} = this.state;
+        const micUnavailable = micStatus !== 'ready';
         const noScreenPermissions = this.state.alerts.missingScreenPermissions.active;
-        const micPermissionPending = this.state.micPermissionPending;
         const isMuted = this.isMuted();
-        const MuteIcon = isMuted && !noInputDevices && !noAudioPermissions && !micPermissionPending ? MutedIcon : UnmutedIcon;
+        const MuteIcon = isMuted && !micUnavailable ? MutedIcon : UnmutedIcon;
 
         let muteTooltipText = isMuted ? formatMessage({defaultMessage: 'Unmute'}) : formatMessage({defaultMessage: 'Mute'});
         let muteTooltipSubtext = isMuted ? formatMessage({defaultMessage: 'Or hold space bar'}) : '';
 
-        if (noInputDevices) {
+        if (micStatus === 'missing') {
             muteTooltipText = formatMessage(CallAlertConfigs.missingAudioInput.tooltipText!);
             muteTooltipSubtext = formatMessage(CallAlertConfigs.missingAudioInput.tooltipSubtext!);
-        }
-        if (noAudioPermissions) {
+        } else if (micStatus === 'blocked') {
             muteTooltipText = formatMessage(CallAlertConfigs.missingAudioInputPermissions.tooltipText!);
             muteTooltipSubtext = formatMessage(CallAlertConfigs.missingAudioInputPermissions.tooltipSubtext!);
         }
@@ -1235,11 +1241,11 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                 dataTestId={isMuted ? 'calls-popout-muted' : 'calls-popout-unmuted'}
                                 ariaLabel={muteTooltipText}
                                 // eslint-disable-next-line no-undefined
-                                onToggle={noInputDevices || micPermissionPending ? undefined : this.onMuteToggle}
+                                onToggle={micStatus === 'missing' || micStatus === 'starting' ? undefined : this.onMuteToggle}
                                 tooltipText={muteTooltipText}
                                 tooltipSubtext={muteTooltipSubtext}
                                 // eslint-disable-next-line no-undefined
-                                shortcut={noInputDevices || noAudioPermissions || micPermissionPending ? undefined : reverseKeyMappings.popout[MUTE_UNMUTE][0]}
+                                shortcut={micUnavailable ? undefined : reverseKeyMappings.popout[MUTE_UNMUTE][0]}
                                 bgColor={isMuted ? '' : 'rgba(61, 184, 135, 0.16)'}
                                 bgColorHover={isMuted ? '' : 'rgba(61, 184, 135, 0.20)'}
                                 iconFill={isMuted ? '' : 'rgba(61, 184, 135, 0.80)'}
@@ -1252,7 +1258,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                         }}
                                     />
                                 }
-                                unavailable={noInputDevices || noAudioPermissions || micPermissionPending}
+                                unavailable={micUnavailable}
                             />
 
                             {this.props.allowScreenSharing &&

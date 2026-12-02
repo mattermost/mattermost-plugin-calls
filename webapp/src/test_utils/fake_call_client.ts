@@ -4,7 +4,7 @@
 import {EventEmitter} from 'events';
 import type CallClient from 'src/clients/call';
 import {CALL_EVENT} from 'src/clients/call/constants';
-import {CameraState, type CameraTrack, type ScreenShareTrack, type ScreenSharingSession} from 'src/clients/call/types';
+import {CameraState, type CameraTrack, type DeviceStatus, type ScreenShareTrack, type ScreenSharingSession} from 'src/clients/call/types';
 import type {MediaDevices, ShareScreenResult} from 'src/types/types';
 
 /**
@@ -18,6 +18,7 @@ export class FakeCallClient extends EventEmitter {
     currentAudioInputDevice: MediaDeviceInfo | null = null;
     currentAudioOutputDevice: MediaDeviceInfo | null = null;
     cameras = new Map<string, CameraTrack>();
+    micStatus: DeviceStatus = 'ready';
     audioDevices: MediaDevices = {inputs: [], outputs: []};
     screenSharingSessionID: string | null = null;
     localScreenTrack: ScreenShareTrack | null = null;
@@ -42,13 +43,18 @@ export class FakeCallClient extends EventEmitter {
     getCurrentScreenSharingSessionID = jest.fn(() => this.screenSharingSessionID);
     shareScreen = jest.fn(async (_sourceID?: string, _withAudio?: boolean): Promise<ShareScreenResult> => [null, null]);
     unshareScreen = jest.fn(async () => undefined);
-    isMicTrackPublished = jest.fn(() => true);
+    getMicStatus = jest.fn(() => this.micStatus);
     getAudioDevices = jest.fn(() => this.audioDevices);
     getCameraTrack = jest.fn((sessionID: string): CameraTrack => this.cameras.get(sessionID) ?? {state: CameraState.Off, track: null});
 
     setCamera(sessionID: string, camera: CameraTrack) {
         this.cameras.set(sessionID, camera);
         this.emit(CALL_EVENT.CAMERA_CHANGED, sessionID, `user-${sessionID}`, camera.state);
+    }
+
+    setMicStatus(status: DeviceStatus) {
+        this.micStatus = status;
+        this.emit(CALL_EVENT.MIC_STATUS_CHANGED, status);
     }
 
     setScreenShare(session: ScreenSharingSession | null) {

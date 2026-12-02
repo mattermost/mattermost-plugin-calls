@@ -3,13 +3,14 @@
 
 import {CallJobState, EmojiData} from '@mattermost/calls-common/lib/types';
 import {joinUser, leaveUser, loadCallState} from 'src/actions';
-import CallClient, {CALL_EVENT, CameraState} from 'src/clients/call';
+import CallClient, {CALL_EVENT, CameraState, CONNECTION_QUALITY} from 'src/clients/call';
 import type {ScreenSharingSession} from 'src/clients/call/types';
 import {applyCallHostChanged} from 'src/host_change';
 import {trackSIPCallStatus} from 'src/phone_call';
 import {applyScreenSharingChanged} from 'src/screen_sharing';
 import {getCallIDForChannel} from 'src/selectors';
 import {userCameraChanged} from 'src/state/camera_on_ids/actions';
+import {localSessionReconnected, localSessionReconnecting, sessionConnectionQualityChanged} from 'src/state/connection_quality/actions';
 import {userLoweredHand, userMuted, userRaisedHand, usersVoiceActivityChanged, userUnmuted} from 'src/state/session/actions';
 import {Store} from 'src/types/mattermost-webapp';
 import {PhoneCallState} from 'src/types/types';
@@ -20,7 +21,7 @@ export type CallStoreSyncOptions = {
     // Read when each event arrives. Defaults to the client being synced.
     getClient?: () => CallClient | undefined;
 
-    // Participants, hands, reactions, host and screen sharing.
+    // Participants, hands, reactions, host, screen sharing and connection quality.
     roomState?: boolean;
     captions?: boolean;
 
@@ -85,6 +86,20 @@ export function syncCallClientToStore(client: CallClient, store: Pick<Store, 'di
         });
         listen(CALL_EVENT.SCREEN_SHARING_CHANGED, (session: ScreenSharingSession | null) => {
             applyScreenSharingChanged(store, channelID(), session);
+        });
+
+        const localSessionID = () => getClient()?.getSessionID() ?? '';
+        listen(CALL_EVENT.QUALITY_CHANGED, (quality: CONNECTION_QUALITY) => {
+            store.dispatch(sessionConnectionQualityChanged(channelID(), localSessionID(), quality));
+        });
+        listen(CALL_EVENT.REMOTE_QUALITY_CHANGED, (session: string, _userID: string, quality: CONNECTION_QUALITY) => {
+            store.dispatch(sessionConnectionQualityChanged(channelID(), session, quality));
+        });
+        listen(CALL_EVENT.RECONNECTING, () => {
+            store.dispatch(localSessionReconnecting(channelID(), localSessionID()));
+        });
+        listen(CALL_EVENT.RECONNECTED, () => {
+            store.dispatch(localSessionReconnected(channelID(), localSessionID()));
         });
     }
 

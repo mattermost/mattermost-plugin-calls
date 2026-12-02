@@ -355,11 +355,11 @@ export default class Plugin {
                     component: AudioDevicesSettingsSection,
                 },
                 {
-                    title: 'Screen sharing settings',
+                    title: 'Screen sharing',
                     component: ScreenSharingSettingsSection,
                 },
                 {
-                    title: 'Raise hand settings',
+                    title: 'Raise hand',
                     component: RaiseHandSettingsSection,
                 },
             ],
@@ -983,11 +983,11 @@ export default class Plugin {
                     component: VideoDevicesSettingsSection,
                 }] : []),
                 {
-                    title: 'Screen sharing settings',
+                    title: 'Screen sharing',
                     component: ScreenSharingSettingsSection,
                 },
                 {
-                    title: 'Raise hand settings',
+                    title: 'Raise hand',
                     component: RaiseHandSettingsSection,
                 },
             ];

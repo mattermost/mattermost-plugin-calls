@@ -4,10 +4,11 @@
 import {AnyAction, applyMiddleware, combineReducers, createStore, Middleware} from 'redux';
 import {thunk} from 'redux-thunk';
 import {CALL_HOST, CALL_RECORDING_STATE, CALL_STATE, LIVE_CAPTION, USER_JOINED_TIMEOUT} from 'src/action_types';
-import {CALL_EVENT} from 'src/clients/call/constants';
+import {CALL_EVENT, CONNECTION_QUALITY} from 'src/clients/call/constants';
 import {CameraState} from 'src/clients/call/types';
 import reducer from 'src/reducers';
 import {USER_CAMERA_OFF, USER_CAMERA_ON} from 'src/state/camera_on_ids/action_types';
+import {LOCAL_SESSION_RECONNECTED, LOCAL_SESSION_RECONNECTING, SESSION_CONNECTION_QUALITY_CHANGED} from 'src/state/connection_quality/action_types';
 import {PHONE_LEG_STATUS_CHANGED} from 'src/state/phone_legs/action_types';
 import {SCREEN_SHARING_CLEARED, USER_SCREEN_ON} from 'src/state/screen_sharing_ids/action_types';
 import {
@@ -161,6 +162,10 @@ describe('syncCallClientToStore', () => {
         ['a raised hand', CALL_EVENT.RAISE_HAND, ['session-1', 'user-1', 42], {type: USER_HAND_RAISED, data: {channelID: 'channel-id', session_id: 'session-1', userID: 'user-1', raised_hand: 42}}],
         ['a user leaving', CALL_EVENT.USER_LEFT, ['session-1', 'user-1'], {type: USER_LEFT, data: expect.objectContaining({channelID: 'channel-id', session_id: 'session-1', userID: 'user-1'})}],
         ['a host change', CALL_EVENT.HOST_CHANGED, ['user-1'], {type: CALL_HOST, data: expect.objectContaining({channelID: 'channel-id', hostID: 'user-1'})}],
+        ['the local connection quality', CALL_EVENT.QUALITY_CHANGED, [CONNECTION_QUALITY.Poor], {type: SESSION_CONNECTION_QUALITY_CHANGED, data: {channelID: 'channel-id', session_id: 'session-id', quality: CONNECTION_QUALITY.Poor}}],
+        ['a remote connection quality', CALL_EVENT.REMOTE_QUALITY_CHANGED, ['session-1', 'user-1', CONNECTION_QUALITY.Lost], {type: SESSION_CONNECTION_QUALITY_CHANGED, data: {channelID: 'channel-id', session_id: 'session-1', quality: CONNECTION_QUALITY.Lost}}],
+        ['reconnecting', CALL_EVENT.RECONNECTING, [], {type: LOCAL_SESSION_RECONNECTING, data: {channelID: 'channel-id', session_id: 'session-id'}}],
+        ['reconnected', CALL_EVENT.RECONNECTED, [], {type: LOCAL_SESSION_RECONNECTED, data: {channelID: 'channel-id', session_id: 'session-id'}}],
     ])('syncs %s', (_, event, args, action) => {
         sync();
 
