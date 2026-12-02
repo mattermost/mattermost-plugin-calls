@@ -44,7 +44,7 @@
     "@babel/preset-typescript": "7.29.7",
     "@formatjs/cli": "6.23.2",
     "@mattermost/client": "file:../webapp/mattermost-webapp/webapp/platform/client",
-    "@mattermost/desktop-api": "5.10.0-1",
+    "@mattermost/desktop-api": "6.3.0-2",
     "@mattermost/eslint-plugin": "1.1.0-0",
     "@mattermost/types": "file:../webapp/mattermost-webapp/webapp/platform/types",
     "@types/jest": "30.0.0",
