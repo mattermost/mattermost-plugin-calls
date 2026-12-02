@@ -11,14 +11,9 @@ const config = {
                 safari: 12,
             },
             modules: false,
-            corejs: 3,
             debug: false,
-            useBuiltIns: 'usage',
-            shippedProposals: true,
         }],
-        ['@babel/preset-react', {
-            useBuiltIns: true,
-        }],
+        '@babel/preset-react',
         ['@babel/typescript', {
             allExtensions: true,
             isTSX: true,
@@ -26,9 +21,11 @@ const config = {
         }],
     ],
     plugins: [
-        '@babel/plugin-syntax-dynamic-import',
-        '@babel/proposal-object-rest-spread',
-        '@babel/plugin-proposal-optional-chaining',
+        ['polyfill-corejs3', {
+            method: 'usage-global',
+            version: '3.51',
+            shippedProposals: true,
+        }],
         'babel-plugin-typescript-to-proptypes',
         [
             'babel-plugin-styled-components',
