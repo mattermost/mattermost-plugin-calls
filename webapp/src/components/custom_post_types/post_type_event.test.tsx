@@ -157,7 +157,7 @@ describe('PostType', () => {
         renderCard(stubPost({start_at: Date.now(), call_status: CallPostStatus.Calling}), {connected: true});
 
         expect(screen.queryAllByAltText('user profile image')).toHaveLength(0);
-        expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+        expect(screen.queryByRole('separator', {hidden: true})).not.toBeInTheDocument();
     });
 
     test('an answered DM call stays on one row, with no avatars and no row divider', () => {
@@ -167,7 +167,7 @@ describe('PostType', () => {
         );
 
         expect(screen.queryAllByAltText('user profile image')).toHaveLength(0);
-        expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+        expect(screen.queryByRole('separator', {hidden: true})).not.toBeInTheDocument();
     });
 
     test('an answered channel call shows the participants and can stack onto two rows', () => {
@@ -177,7 +177,7 @@ describe('PostType', () => {
         );
 
         expect(screen.getAllByAltText('user profile image')).toHaveLength(2);
-        expect(screen.getByRole('separator')).toBeInTheDocument();
+        expect(screen.getByRole('separator', {hidden: true})).toBeInTheDocument();
     });
 
     test('a ringing call goes active once the callee joins, even though call_status still says calling', () => {
