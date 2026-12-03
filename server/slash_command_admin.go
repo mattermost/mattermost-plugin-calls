@@ -39,6 +39,12 @@ func (p *Plugin) activeParticipantCount(call *public.Call) (int, error) {
 	return len(users), nil
 }
 
+var tableCellEscaper = strings.NewReplacer("|", `\|`, "\n", " ")
+
+func escapeTableCell(s string) string {
+	return tableCellEscaper.Replace(s)
+}
+
 func (p *Plugin) describeCall(call *public.Call) string {
 	name, team := call.ChannelID, ""
 	if ch, appErr := p.API.GetChannel(call.ChannelID); appErr == nil {
@@ -62,7 +68,7 @@ func (p *Plugin) describeCall(call *public.Call) string {
 		count = strconv.Itoa(n)
 	}
 	return fmt.Sprintf("| %s | %s | %s | %s | %s |",
-		name, team, call.ChannelID,
+		escapeTableCell(name), escapeTableCell(team), call.ChannelID,
 		time.UnixMilli(call.StartAt).UTC().Format(time.RFC3339),
 		count)
 }
@@ -104,9 +110,9 @@ func (p *Plugin) handleEndAllCommand(args *model.CommandArgs) (*model.CommandRes
 		return nil, fmt.Errorf("failed to get active calls: %w", err)
 	}
 
-	var ended, failed []string
+	var ended, failed, roomFailed []string
 	for _, call := range calls {
-		err := p.hostEnd(args.UserId, call.ChannelID, call.ID)
+		roomDeleted, err := p.hostEndCall(args.UserId, call.ChannelID, call.ID)
 		// The call already ended (or was replaced) since the list was read.
 		if errors.Is(err, ErrNoCallOngoing) || errors.Is(err, ErrCallMismatch) {
 			continue
@@ -117,11 +123,17 @@ func (p *Plugin) handleEndAllCommand(args *model.CommandArgs) (*model.CommandRes
 			continue
 		}
 		ended = append(ended, call.ChannelID)
+		if !roomDeleted {
+			roomFailed = append(roomFailed, call.ChannelID)
+		}
 	}
 
 	text := fmt.Sprintf("Ended %d call(s).", len(ended))
 	if len(ended) > 0 {
 		text += " Channels: " + strings.Join(ended, ", ")
+	}
+	if len(roomFailed) > 0 {
+		text += fmt.Sprintf("\nCall state was cleaned up but the LiveKit room could not be deleted for %d call(s), participants may still be connected: %s", len(roomFailed), strings.Join(roomFailed, ", "))
 	}
 	if len(failed) > 0 {
 		text += fmt.Sprintf("\nFailed to end %d call(s): %s", len(failed), strings.Join(failed, ", "))

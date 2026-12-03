@@ -4,6 +4,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -161,6 +163,30 @@ func TestAdminCallCommands(t *testing.T) {
 		}
 	})
 
+	t.Run("end-all reports calls whose LiveKit room could not be deleted", func(t *testing.T) {
+		defer ResetTestStore(t, p.store)
+		lk := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "boom", http.StatusInternalServerError)
+		}))
+		defer lk.Close()
+		prev := p.configuration
+		cfg := *prev
+		cfg.LiveKitURL, cfg.LiveKitAPIKey, cfg.LiveKitAPISecret = lk.URL, "key", "secretsecretsecretsecretsecretsecret"
+		p.configuration = &cfg
+		defer func() { p.configuration = prev }()
+		call := newCall(t)
+
+		resp, err := p.handleEndAllCommand(&model.CommandArgs{UserId: adminID})
+		require.NoError(t, err)
+		assert.Contains(t, resp.Text, "Ended 1 call(s).")
+		assert.Contains(t, resp.Text, "LiveKit room could not be deleted")
+		assert.Contains(t, resp.Text, call.ChannelID)
+
+		active, err := p.store.GetAllActiveCalls(db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		assert.Empty(t, active, "state is cleaned up even when the room delete fails")
+	})
+
 	t.Run("commands dispatch through ExecuteCommand", func(t *testing.T) {
 		defer ResetTestStore(t, p.store)
 		newCall(t)
@@ -173,4 +199,10 @@ func TestAdminCallCommands(t *testing.T) {
 		require.Nil(t, appErr)
 		assert.Contains(t, resp.Text, "Ended 1 call(s).")
 	})
+}
+
+func TestEscapeTableCell(t *testing.T) {
+	assert.Equal(t, "Sales Support", escapeTableCell("Sales Support"))
+	assert.Equal(t, `Sales \| Support`, escapeTableCell("Sales | Support"))
+	assert.Equal(t, "a b", escapeTableCell("a\nb"))
 }
