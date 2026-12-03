@@ -137,4 +137,75 @@ describe('tile menu', () => {
         await userEvent.keyboard('{Escape}');
         expect(screen.getByTestId('tile-frame')).toHaveFocus();
     });
+
+    test.each([
+        ['pins', false, 'Pin', 'onPin', ['other-session', 'Marco Rinaldi']],
+        ['unpins', true, 'Unpin', 'onUnpin', ['Marco Rinaldi']],
+    ] as const)('%s from the menu and returns focus to the button', async (_, isPinned, item, handler, args) => {
+        const handlers = {onPin: jest.fn(), onUnpin: jest.fn()};
+        renderMenu({canPin: true, canMuteOthers: false, isPinned, ...handlers});
+        const button = screen.getByRole('button', {name: 'More options for Marco Rinaldi'});
+
+        await userEvent.click(button);
+        await userEvent.click(screen.getByRole('menuitem', {name: item}));
+
+        expect(handlers[handler]).toHaveBeenCalledWith(...args);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(button).toHaveFocus();
+    });
+
+    test('moves between items with the arrow keys, Home and End, wrapping at the ends', async () => {
+        renderMenu({canPin: true, canMuteOthers: true, isPinned: false});
+        await userEvent.click(screen.getByRole('button', {name: 'More options for Marco Rinaldi'}));
+        const pin = screen.getByRole('menuitem', {name: 'Pin'});
+        const mute = screen.getByRole('menuitem', {name: 'Mute participant'});
+        expect(pin).toHaveFocus();
+
+        await userEvent.keyboard('{ArrowDown}');
+        expect(mute).toHaveFocus();
+        await userEvent.keyboard('{ArrowDown}');
+        expect(pin).toHaveFocus();
+        await userEvent.keyboard('{ArrowUp}');
+        expect(mute).toHaveFocus();
+        await userEvent.keyboard('{Home}');
+        expect(pin).toHaveFocus();
+        await userEvent.keyboard('{End}');
+        expect(mute).toHaveFocus();
+    });
+
+    test('Tab closes the menu without pulling focus back', async () => {
+        renderMenu({canPin: true, canMuteOthers: false, isPinned: false});
+        const button = screen.getByRole('button', {name: 'More options for Marco Rinaldi'});
+        await userEvent.click(button);
+
+        await userEvent.keyboard('{Tab}');
+
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(button).not.toHaveFocus();
+    });
+
+    test('closes on a click outside, but not on one inside', async () => {
+        renderMenu({canPin: true, canMuteOthers: false, isPinned: false});
+        const button = screen.getByRole('button', {name: 'More options for Marco Rinaldi'});
+        await userEvent.click(button);
+
+        fireEvent.mouseDown(screen.getByRole('menuitem', {name: 'Pin'}));
+        expect(screen.getByRole('menu')).toBeInTheDocument();
+
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    test('toggles closed from its own button and leaves right-clicks on it to the browser', async () => {
+        renderMenu({canPin: true, canMuteOthers: false, isPinned: false});
+        const button = screen.getByRole('button', {name: 'More options for Marco Rinaldi'});
+
+        expect(fireEvent.contextMenu(button)).toBe(true);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+        await userEvent.click(button);
+        expect(screen.getByRole('menu')).toBeInTheDocument();
+        await userEvent.click(button);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
 });

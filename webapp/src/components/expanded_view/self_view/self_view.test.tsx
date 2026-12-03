@@ -32,13 +32,20 @@ jest.mock('src/components/video_tile', () => ({
     ),
 }));
 
-const renderSelfView = () => render(
-    <Provider store={mockStore({'plugins-com.mattermost.calls': {sessions: {}}, entities: {users: {profiles: {}}}})}>
+const store = mockStore({'plugins-com.mattermost.calls': {sessions: {}}, entities: {users: {profiles: {}}}});
+
+const selfViewElement = (props: Partial<React.ComponentProps<typeof SelfView>> = {}) => (
+    <Provider store={store}>
         <IntlProvider locale='en'>
-            <SelfView sessionID='self-session'/>
+            <SelfView
+                sessionID='self-session'
+                {...props}
+            />
         </IntlProvider>
-    </Provider>,
+    </Provider>
 );
+
+const renderSelfView = (props: Partial<React.ComponentProps<typeof SelfView>> = {}) => render(selfViewElement(props));
 
 const callData = () => window.currentCallData as CurrentCallData;
 const tile = () => screen.getByTestId('calls-self-view-tile');
@@ -162,6 +169,50 @@ describe('SelfView', () => {
         expect(callData().selfView?.hidden).toBe(false);
     });
 
+    test('opens the options menu on a right-click and returns focus to the view when it closes', async () => {
+        const user = userEvent.setup();
+        renderSelfView();
+
+        expect(fireEvent.contextMenu(tile())).toBe(false);
+        expect(screen.getByRole('menuitem', {name: 'Hide self view'})).toBeInTheDocument();
+
+        await user.keyboard('{Escape}');
+
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(tile()).toHaveFocus();
+    });
+
+    test('leaves a right-click on the options button to the browser', () => {
+        renderSelfView();
+
+        expect(fireEvent.contextMenu(screen.getByRole('button', {name: 'Self view options'}))).toBe(true);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    test('when docked, a right-click opens the tile menu instead of the floating view options', () => {
+        const menu = {canPin: true, canMuteOthers: false, isPinned: false, onPin: jest.fn(), onUnpin: jest.fn()};
+        renderSelfView({docked: true, menu});
+
+        fireEvent.contextMenu(screen.getByTestId('calls-stage-self-tile'));
+
+        expect(screen.getByRole('menuitem', {name: 'Pin'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Hide self view'})).not.toBeInTheDocument();
+    });
+
+    test('when docked with nothing to offer, a right-click is left to the browser', () => {
+        renderSelfView({docked: true});
+
+        expect(fireEvent.contextMenu(screen.getByTestId('calls-stage-self-tile'))).toBe(true);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    test('hides itself from screen readers while docked off the current filmstrip page', () => {
+        renderSelfView({docked: true, offPage: true});
+
+        expect(screen.getByTestId('calls-stage-self-tile')).toHaveClass('StageTile--offPage');
+        expect(screen.getByTestId('calls-stage-self-tile')).toHaveAttribute('aria-hidden', 'true');
+    });
+
     test('keeps the corner it was in when shown again', async () => {
         const user = userEvent.setup();
         callData().selfView = {corner: 'top-left', hidden: true};
@@ -248,6 +299,71 @@ describe('SelfView', () => {
 
             expect(screen.queryByRole('menu')).not.toBeInTheDocument();
             expect(optionsButton()).toHaveAttribute('aria-expanded', 'false');
+        });
+    });
+
+    describe('on a measured stage', () => {
+        // A 1000 x 600 stage gives a 220 x 124 floating view, 16px in from the corners.
+        const stageSize = {width: 1000, height: 600};
+        const BOTTOM_RIGHT = 'translateX(764px) translateY(460px)';
+
+        const press = (type: 'pointerDown' | 'pointerMove', clientX: number, clientY: number) => {
+            const event = new MouseEvent(type.toLowerCase(), {bubbles: true, clientX, clientY, button: 0});
+            Object.defineProperties(event, {pointerId: {value: 1}, isPrimary: {value: true}, timeStamp: {value: 1}});
+            act(() => {
+                tile().dispatchEvent(event);
+            });
+        };
+
+        test('lands straight in its corner, at the stage-sized width, when shown again', async () => {
+            const user = userEvent.setup();
+            renderSelfView({stageSize, layoutKey: 'pip'});
+            await user.click(screen.getByRole('button', {name: 'Self view options'}));
+            await user.click(screen.getByRole('menuitem', {name: 'Hide self view'}));
+
+            await user.click(screen.getByRole('button', {name: 'Show self view'}));
+
+            expect(tile().style.width).toBe('220px');
+            expect(tile().style.transform).toBe(BOTTOM_RIGHT);
+        });
+
+        test('ends a drag when the layout changes under it and moves to its docked place', async () => {
+            const {rerender} = renderSelfView({stageSize, layoutKey: 'pip'});
+            press('pointerDown', 900, 500);
+            press('pointerMove', 600, 300);
+            expect(tile()).toHaveClass('SelfView__tile--dragging');
+
+            const dockRect = {x: 896, y: 267, width: 296, height: 167};
+            rerender(selfViewElement({stageSize, layoutKey: 'side:other', docked: true, dockRect}));
+
+            const docked = screen.getByTestId('calls-stage-self-tile');
+            expect(docked).not.toHaveClass('SelfView__tile--dragging');
+            await waitFor(() => {
+                expect(docked.style.width).toBe('296px');
+                expect(docked.style.transform).toBe('translateX(896px) translateY(267px)');
+            });
+        });
+
+        test('stays under the pointer when the stage resizes mid-drag', () => {
+            const {rerender} = renderSelfView({stageSize, layoutKey: 'pip'});
+            press('pointerDown', 900, 500);
+            press('pointerMove', 600, 300);
+            const dragged = tile().style.transform;
+
+            rerender(selfViewElement({stageSize: {width: 900, height: 600}, layoutKey: 'pip'}));
+
+            expect(tile().style.transform).toBe(dragged);
+            expect(tile()).toHaveClass('SelfView__tile--dragging');
+        });
+
+        test('ignores keys other than Escape during a drag', () => {
+            renderSelfView({stageSize, layoutKey: 'pip'});
+            press('pointerDown', 900, 500);
+            press('pointerMove', 600, 300);
+
+            fireEvent.keyDown(window, {key: 'a'});
+
+            expect(tile()).toHaveClass('SelfView__tile--dragging');
         });
     });
 

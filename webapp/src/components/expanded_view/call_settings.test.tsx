@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
 import {Provider} from 'react-redux';
+import {areLiveCaptionsAvailableInCurrentCall} from 'src/selectors';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {mockStore} from 'src/testUtils';
 
@@ -13,7 +14,7 @@ import {CallSettings, CallSettingsButton, RecordMenuItem} from './call_settings'
 
 jest.mock('src/selectors', () => ({
     ...jest.requireActual('src/selectors'),
-    areLiveCaptionsAvailableInCurrentCall: () => false,
+    areLiveCaptionsAvailableInCurrentCall: jest.fn(() => false),
 }));
 
 const makeDevice = (deviceId: string, label: string, kind: MediaDeviceKind) => ({deviceId, label, kind, groupId: ''}) as MediaDeviceInfo;
@@ -145,5 +146,48 @@ describe('CallSettings record item', () => {
 
         expect(item.onToggle).toHaveBeenCalledTimes(1);
         expect(document.getElementById('calls-popout-settings-menu')).not.toBeInTheDocument();
+    });
+
+    describe('with the other menu items', () => {
+        const divider = () => document.querySelector('#calls-popout-settings-menu .menu-divider');
+
+        afterEach(() => {
+            jest.mocked(areLiveCaptionsAvailableInCurrentCall).mockReturnValue(false);
+        });
+
+        test('stands alone, with no divider, when there is nothing else in the menu', () => {
+            renderSettings(makeRecordItem());
+
+            expect(recordButton()).toBeInTheDocument();
+            expect(divider()).not.toBeInTheDocument();
+        });
+
+        test.each([
+            [false, 'Show live captions'],
+            [true, 'Hide live captions'],
+        ])('separates recording from the live captions item (captions showing: %s)', async (showLiveCaptions, label) => {
+            jest.mocked(areLiveCaptionsAvailableInCurrentCall).mockReturnValue(true);
+            const onLiveCaptionsToggle = jest.fn();
+            render(wrap(
+                <CallSettings
+                    onLiveCaptionsToggle={onLiveCaptionsToggle}
+                    showLiveCaptions={showLiveCaptions}
+                    recordItem={makeRecordItem()}
+                />,
+            ));
+
+            expect(divider()).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', {name: label}));
+            expect(onLiveCaptionsToggle).toHaveBeenCalledTimes(1);
+        });
+
+        test('separates recording from Additional settings when user settings can be opened', () => {
+            window.WebappUtils = {openUserSettings: jest.fn()} as unknown as typeof window.WebappUtils;
+
+            renderSettings(makeRecordItem());
+
+            expect(divider()).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Additional settings'})).toBeInTheDocument();
+        });
     });
 });

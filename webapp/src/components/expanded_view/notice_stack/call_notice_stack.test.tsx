@@ -98,6 +98,20 @@ describe('CallNoticeStack', () => {
         expect(log).toHaveAttribute('aria-live', 'polite');
     });
 
+    test('waits for the call to load with our own session before announcing anyone', () => {
+        renderStack({sessions: undefined as unknown as CallState['sessions']});
+        expect(messages()).toEqual([]);
+
+        setCall({sessions: {other: session('other')}});
+        expect(messages()).toEqual([]);
+
+        setCall({sessions: {self: session('self'), other: session('other')}});
+        expect(messages()).toEqual([]);
+
+        setCall({sessions: {self: session('self')}});
+        expect(messages()).toEqual(['alice left the call']);
+    });
+
     test('does not announce people already in the call', () => {
         renderStack({sessions: {self: session('self'), other: session('other')}});
 

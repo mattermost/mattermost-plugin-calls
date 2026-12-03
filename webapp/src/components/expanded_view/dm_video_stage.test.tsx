@@ -378,6 +378,60 @@ describe('DMVideoStage', () => {
         }
     });
 
+    test('re-measures the stage when it is resized, and stops watching when it goes away', async () => {
+        const size = {width: 1200, height: 700};
+        jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => size.width);
+        jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => size.height);
+        const originalResizeObserver = window.ResizeObserver;
+        const callbacks: Array<() => void> = [];
+        const resize = () => act(() => callbacks.forEach((callback) => callback()));
+        const disconnect = jest.fn();
+        window.ResizeObserver = class {
+            constructor(callback: () => void) {
+                callbacks.push(callback);
+            }
+            observe = jest.fn();
+            disconnect = disconnect;
+        } as unknown as typeof ResizeObserver;
+        try {
+            const {unmount} = renderStage('other-session', {view: 'speaker'});
+            const otherSlot = screen.getByTestId('calls-stage-other-slot');
+            await waitFor(() => expect(otherSlot.style.width).toBe('1200px'));
+
+            resize();
+            expect(otherSlot.style.width).toBe('1200px');
+
+            size.width = 900;
+            resize();
+            await waitFor(() => expect(otherSlot.style.width).toBe('900px'));
+
+            unmount();
+            expect(disconnect).toHaveBeenCalled();
+        } finally {
+            window.ResizeObserver = originalResizeObserver;
+            jest.restoreAllMocks();
+        }
+    });
+
+    test('drops the callee placeholder while you share your screen during ringing', () => {
+        mockedDMCallingState.mockReturnValue({isDM: true, isDMCalling: true, dmCalleeID: 'other-user'});
+        client.setScreenShare(ownShare());
+
+        renderStage();
+
+        expect(screen.queryByTestId('ringing-tile')).not.toBeInTheDocument();
+        expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-arrangement', 'share');
+    });
+
+    test('draws no callee tile until the person being called is known', () => {
+        mockedDMCallingState.mockReturnValue({isDM: true, isDMCalling: true});
+
+        renderStage();
+
+        expect(screen.queryByTestId('calls-dm-video-stage-ringing')).not.toBeInTheDocument();
+        expect(tiles().map((tile) => tile.sessionID)).toEqual(['self-session']);
+    });
+
     test('glides both tiles smoothly between views when animations are enabled', async () => {
         jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
         jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);

@@ -98,6 +98,37 @@ describe('avatar_morph', () => {
             expect(calls[0].options.delay).toBeLessThanOrEqual(MORPH_STEP_MS);
         });
 
+        test('stops marking the avatar once its slide has finished', async () => {
+            addElement('tile', {'data-calls-morph-tile': 'alice', 'data-calls-morph-size': '128'}, box(100, 100, 800, 400));
+            boxes.set('grid-avatar-image', box(400, 200, 96, 96));
+            render(<GridAvatar userID='alice'/>);
+            await waitFor(() => expect(calls).toHaveLength(1));
+
+            const animation = jest.mocked(HTMLElement.prototype.animate).mock.results[0].value as Animation;
+            act(() => {
+                animation.onfinish?.(new Event('finish') as AnimationPlaybackEvent);
+            });
+
+            expect(screen.getByTestId('grid-avatar')).toHaveAttribute('data-morph', 'none');
+        });
+
+        test('stops fading once the fade has had time to play', () => {
+            jest.useFakeTimers();
+            try {
+                addElement('tile', {'data-calls-morph-tile': 'bob', 'data-calls-morph-size': '128'}, box(0, 0, 800, 400));
+                render(<GridAvatar userID='alice'/>);
+                expect(screen.getByTestId('grid-avatar')).toHaveAttribute('data-morph', 'fade');
+
+                act(() => {
+                    jest.advanceTimersByTime(MORPH_STEP_MS + MORPH_FADE_MS);
+                });
+
+                expect(screen.getByTestId('grid-avatar')).toHaveAttribute('data-morph', 'none');
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
         test('fades in when the stage has no tile for this person', () => {
             addElement('tile', {'data-calls-morph-tile': 'bob', 'data-calls-morph-size': '128'}, box(0, 0, 800, 400));
 
@@ -138,7 +169,7 @@ describe('avatar_morph', () => {
             );
         }
 
-        function Stage({userIDs, ready = true}: {userIDs: string[]; ready?: boolean}) {
+        function Stage({userIDs, tileIDs = userIDs, ready = true}: {userIDs: string[]; tileIDs?: string[]; ready?: boolean}) {
             const stageRef = useRef<HTMLDivElement>(null);
             return (
                 <div
@@ -150,7 +181,7 @@ describe('avatar_morph', () => {
                         ready={ready}
                         stageRef={stageRef}
                     >
-                        {userIDs.map((id) => (
+                        {tileIDs.map((id) => (
                             <Tile
                                 key={id}
                                 userID={id}
@@ -200,6 +231,54 @@ describe('avatar_morph', () => {
             expect(onTile?.keyframes[3]).toMatchObject({opacity: 1, clipPath: 'inset(0px 0px 0px 0px round 8px)'});
 
             await waitFor(() => expect(screen.queryByTestId('calls-avatar-morph')).not.toBeInTheDocument(), {timeout: 2000});
+        });
+
+        test('shows the tiles straight away when no avatar has both a grid spot and a tile to fly to', async () => {
+            addElement('grid-bob', {'data-calls-morph-avatar': 'bob'}, box(500, 300, 96, 96));
+            boxes.set('stage', box(0, 0, 1000, 600));
+            boxes.set('tile-alice', box(0, 0, 1000, 600));
+
+            renderStage(
+                <Stage
+                    userIDs={['alice', 'bob']}
+                    tileIDs={['alice']}
+                />,
+            );
+            expect(screen.getByTestId('tile-alice')).toHaveStyle({opacity: '0'});
+
+            await waitFor(() => expect(screen.getByTestId('tile-alice')).not.toHaveStyle({opacity: '0'}));
+            expect(screen.queryByTestId('calls-avatar-morph')).not.toBeInTheDocument();
+            expect(calls).toHaveLength(0);
+        });
+
+        test('leaves the tiles as they are when the stage leaves under reduced motion', () => {
+            boxes.set('tile-alice', box(0, 0, 1000, 600));
+            const element = (show: boolean) => (
+                <AnimatePresence>
+                    {show &&
+                        <m.div
+                            key='stage'
+                            exit={{opacity: 0, transition: {duration: 1}}}
+                        >
+                            <Stage userIDs={['alice']}/>
+                        </m.div>
+                    }
+                </AnimatePresence>
+            );
+            const {rerender} = renderStage(element(true));
+            window.matchMedia = jest.fn((query: string) => ({matches: query === '(prefers-reduced-motion: reduce)'})) as unknown as typeof window.matchMedia;
+
+            act(() => {
+                rerender(
+                    <Provider store={store}>
+                        <LazyMotion features={domAnimation}>
+                            {element(false)}
+                        </LazyMotion>
+                    </Provider>,
+                );
+            });
+
+            expect(calls).toHaveLength(0);
         });
 
         test('shrinks the tiles back around the avatars when the stage leaves', () => {

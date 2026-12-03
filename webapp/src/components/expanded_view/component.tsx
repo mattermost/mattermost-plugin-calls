@@ -11,10 +11,9 @@ import {Post} from '@mattermost/types/posts';
 import {Team} from '@mattermost/types/teams';
 import {UserProfile} from '@mattermost/types/users';
 import {IDMappedObjects} from '@mattermost/types/utilities';
-import classNames from 'classnames';
 import {Theme} from 'mattermost-redux/selectors/entities/preferences';
 import {MediaControlBar, MediaController, MediaFullscreenButton} from 'media-chrome/dist/react';
-import {AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useIsPresent} from 'motion/react';
+import {AnimatePresence, domAnimation, LazyMotion, m, MotionConfig} from 'motion/react';
 import React from 'react';
 import {OverlayTrigger, Tooltip} from 'react-bootstrap';
 import {defineMessage, IntlShape, MessageDescriptor} from 'react-intl';
@@ -99,6 +98,7 @@ import {CallSettingsButton} from './call_settings';
 import ControlsButton, {CallThreadIcon, MentionsCounter, UnreadDot} from './controls_button';
 import DMVideoStage from './dm_video_stage';
 import GlobalBanner from './global_banner';
+import MediaPresence from './media_presence';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
 import {ReactionButton, ReactionButtonRef} from './reaction_button';
@@ -117,16 +117,6 @@ const mediaExit = (holdMs: number) => ({
         transition: prefersReducedMotion() ? {duration: 0} : {delay: holdMs / 1000, duration: MORPH_FADE_MS / 1000, ease: MEDIA_EXIT_EASE},
     },
 });
-
-// Both views draw the same see-through background, so the one leaving drops its own while they overlap.
-function MediaPresence({children}: {children: React.ReactNode}) {
-    const isPresent = useIsPresent();
-    return (
-        <div className={classNames('ExpandedView__mediaPresence', {'ExpandedView__mediaPresence--leaving': !isPresent})}>
-            {children}
-        </div>
-    );
-}
 
 interface Props extends RouteComponentProps {
     intl: IntlShape,

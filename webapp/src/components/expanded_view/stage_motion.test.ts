@@ -184,6 +184,10 @@ describe('stage_motion', () => {
             expect(rects.pager?.next).toEqual({x: 1102, y: 140, width: 32, height: 32});
         });
 
+        test('shrinks a top strip tile only as far as it needs to fit between the buttons', () => {
+            expect(filmstripLayout({width: 250, height: 700}, top, 2)).toEqual({tile: {width: 154, height: 87}, perPage: 1, pageCount: 2});
+        });
+
         test('handles any number of people', () => {
             expect(filmstripLayout({width: 800, height: 700}, top, 6)).toEqual({tile: {width: 200, height: 113}, perPage: 3, pageCount: 2});
         });

@@ -4271,6 +4271,21 @@ describe('CallClient', () => {
             });
         });
 
+        describe('getAudioLevel', () => {
+            test('reads the level of the session\'s participant', async () => {
+                mockRoom.remoteParticipants.set('r1', {...makeRemote('remote-1___r1-session'), audioLevel: 0.42});
+                await client.connect({channelID: 'test-channel'});
+
+                expect(client.getAudioLevel('r1-session')).toBe(0.42);
+            });
+
+            test('is silent for an unknown session', async () => {
+                await client.connect({channelID: 'test-channel'});
+
+                expect(client.getAudioLevel('nobody')).toBe(0);
+            });
+        });
+
         test('reSyncMuteAndHandState re-emits every camera state, even when unchanged', async () => {
             const track = makeVideoTrack();
             mockRoom.remoteParticipants.set('r1', makeRemote('remote-1___r1-session', makeCameraPub({isSubscribed: true, videoTrack: track})));

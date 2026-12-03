@@ -21,6 +21,7 @@ import {
     getWebappUtils,
     hasLiveCallClient,
     isMobile,
+    isScreenShareCancel,
     logClientEnvironment,
     lowerHandOnUnmute,
     maxAttemptsReachedErr,
@@ -967,6 +968,24 @@ describe('utils', () => {
             getDisplayMedia.mockRejectedValueOnce(err);
 
             expect(await getScreenStream('', false)).toEqual({stream: null, cancelled});
+        });
+
+        test('reports a failed capture in the Desktop app, which has no browser picker to cancel', async () => {
+            const getUserMedia = jest.fn().mockRejectedValue(new DOMException('Permission denied by user', 'NotAllowedError'));
+            Object.defineProperty(navigator, 'mediaDevices', {value: {getDisplayMedia, getUserMedia}, configurable: true, writable: true});
+            window.desktop = {version: '5.7.0'} as typeof window.desktop;
+            try {
+                expect(await getScreenStream('screen:1:0', false)).toEqual({stream: null, cancelled: false});
+                expect(getUserMedia).toHaveBeenCalled();
+            } finally {
+                Reflect.deleteProperty(window, 'desktop');
+                Object.defineProperty(navigator, 'mediaDevices', {value: {getDisplayMedia}, configurable: true, writable: true});
+            }
+        });
+
+        test('treats an error with no details as a failure, not a cancel', () => {
+            expect(isScreenShareCancel(undefined)).toBe(false);
+            expect(isScreenShareCancel(new Error('boom'))).toBe(false);
         });
     });
 });

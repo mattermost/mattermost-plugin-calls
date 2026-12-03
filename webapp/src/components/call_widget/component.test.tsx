@@ -1149,6 +1149,14 @@ describe('camera video and device controls', () => {
         expect(client.raiseHand).not.toHaveBeenCalled();
     });
 
+    test('raises the hand from its shortcut outside a DM call', () => {
+        renderWidget({channel: stubChannel, otherSessions: []});
+
+        fireEvent.keyDown(document, {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true});
+
+        expect(client.raiseHand).toHaveBeenCalledTimes(1);
+    });
+
     test.each([
         ['Start presenting', undefined, 'shareScreen', ['', true]],
         ['Stop presenting', selfSession, 'unshareScreen', []],

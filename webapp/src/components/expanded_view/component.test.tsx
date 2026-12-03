@@ -11,6 +11,7 @@ import {DEGRADED_CALL_QUALITY_ALERT_WAIT} from 'src/constants';
 import {userCameraChanged} from 'src/state/camera_on_ids/actions';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {CallAlertStatesDefault, CallAlertType} from 'src/types/types';
+import {getScreenStream} from 'src/utils';
 
 import CallHeader from './call_header';
 import {CallSettingsButton} from './call_settings';
@@ -20,6 +21,11 @@ import {ParticipantsGrid} from './participants_grid';
 import {ReactionButton} from './reaction_button';
 
 // media-chrome ships ESM that jest doesn't transform; the helper under test doesn't use it.
+jest.mock('src/utils', () => ({
+    ...jest.requireActual('src/utils'),
+    getScreenStream: jest.fn(),
+}));
+
 jest.mock('media-chrome/dist/react', () => ({
     MediaControlBar: 'div',
     MediaController: 'div',
@@ -119,6 +125,56 @@ describe('ExpandedView call client events', () => {
         } else {
             expect(view.setMissingScreenPermissions).not.toHaveBeenCalled();
         }
+    });
+
+    describe('sharing from the popped-out window', () => {
+        const stream = {getVideoTracks: () => [{id: 'screen-track'}]} as unknown as MediaStream;
+
+        const shareFromPopout = async (capture: {stream: MediaStream | null; cancelled: boolean}, published = true) => {
+            const callsClient = installFakeCallClient() as FakeCallClient & {shareScreenWithStream: jest.Mock};
+            callsClient.shareScreenWithStream = jest.fn().mockResolvedValue(published);
+            jest.mocked(getScreenStream).mockResolvedValueOnce(capture);
+            const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
+            view.setMissingScreenPermissions = jest.fn();
+            window.opener = {} as Window;
+            try {
+                await view.doShareScreen();
+            } finally {
+                window.opener = null;
+            }
+            return {view, callsClient};
+        };
+
+        afterEach(() => {
+            window.screenSharingTrackId = '';
+        });
+
+        test('closing the picker shows no warning', async () => {
+            const {view, callsClient} = await shareFromPopout({stream: null, cancelled: true});
+
+            expect(view.setMissingScreenPermissions).not.toHaveBeenCalled();
+            expect(callsClient.shareScreenWithStream).not.toHaveBeenCalled();
+        });
+
+        test('a failed capture shows the warning', async () => {
+            const {view} = await shareFromPopout({stream: null, cancelled: false});
+
+            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
+        });
+
+        test('publishes what it captured and clears the warning', async () => {
+            const {view, callsClient} = await shareFromPopout({stream, cancelled: false});
+
+            expect(callsClient.shareScreenWithStream).toHaveBeenCalledWith(stream);
+            expect(window.screenSharingTrackId).toBe('screen-track');
+            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(false, true);
+        });
+
+        test('shows the warning when the capture cannot be published', async () => {
+            const {view} = await shareFromPopout({stream, cancelled: false}, false);
+
+            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
+        });
     });
 });
 
@@ -423,6 +479,17 @@ describe('ExpandedView in a direct message video call', () => {
     };
 
     const fakeClient = () => window.callsClient as unknown as FakeCallClient;
+
+    test('switches the stage to the layout picked from the View menu', () => {
+        const view = applyStateUpdates(makeView({isCameraOn: true}));
+        const stageView = () => findElement(view.render(), (el) => el.type === DMVideoStage)?.props.view;
+        expect(stageView()).toBe('speaker');
+
+        callProp(findElement(view.render(), (el) => el.type === CallHeader), 'onViewChange', 'grid');
+
+        expect(stageView()).toBe('grid');
+        expect(findElement(view.render(), (el) => el.type === CallHeader)?.props.view).toBe('grid');
+    });
 
     test('keeps at most one device menu open', () => {
         const view = applyStateUpdates(makeView());
