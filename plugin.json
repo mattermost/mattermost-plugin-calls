@@ -1,5 +1,5 @@
 {
-  "id": "com.mattermost.calls",
+  "id": "com.mattermost.calls_v2",
   "name": "Calls",
   "description": "Integrates real-time voice communication in Mattermost",
   "homepage_url": "https://github.com/mattermost/mattermost-plugin-calls/",

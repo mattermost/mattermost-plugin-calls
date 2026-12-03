@@ -69,7 +69,7 @@ const stubTeam = {id: 'team-id', name: 'team', display_name: 'Team'} as Team;
 // The other user's profile is seeded because useDMCallingState fetches it over the network
 // when a DM call's callee is missing from the store, which jsdom has no fetch for.
 const stubState = (channel: Channel) => ({
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         calls: {},
         sessions: {},
         dmCalleeAnsweredAt: {},
@@ -536,8 +536,8 @@ describe('phone call', () => {
         const state = stubState(botDMChannel);
         return {
             ...state,
-            'plugins-com.mattermost.calls': {
-                ...state['plugins-com.mattermost.calls'],
+            'plugins-com.mattermost.calls_v2': {
+                ...state['plugins-com.mattermost.calls_v2'],
                 calls: {
                     [botDMChannel.id]: {
                         ID: 'call-id',

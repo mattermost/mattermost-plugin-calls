@@ -8,7 +8,7 @@ import {initialRootState} from 'src/reducers';
 import {channelIDForCurrentCall, pluginReduxStore} from './root_selectors';
 
 const stateWith = (channelID?: string) => ({
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         clientStateReducer: channelID === undefined ? undefined : {channelID},
     },
 } as unknown as GlobalState);
@@ -17,7 +17,7 @@ describe('pluginReduxStore', () => {
     test('returns the plugin state', () => {
         const state = stateWith('channelA');
 
-        expect(pluginReduxStore(state)).toBe(state['plugins-com.mattermost.calls' as keyof GlobalState]);
+        expect(pluginReduxStore(state)).toBe(state['plugins-com.mattermost.calls_v2' as keyof GlobalState]);
     });
 
     test('falls back to the initial state before the plugin registers its reducer', () => {

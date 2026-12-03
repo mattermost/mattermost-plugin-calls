@@ -49,7 +49,7 @@ const stateWith = ({callChannelID = 'channelA', currentChannelID = 'channelB'} =
             currentChannelId: currentChannelID,
         },
     },
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         sessions,
         clientStateReducer: {channelID: callChannelID},
     },
