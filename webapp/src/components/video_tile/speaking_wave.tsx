@@ -58,9 +58,12 @@ function WaveBar({value, config, reducedMotion}: WaveBarProps) {
 
 type Props = {
     sessionID: string;
+
+    // A live mic that isn't picking up speech keeps its bars flat.
+    speaking?: boolean;
 };
 
-export default function SpeakingWave({sessionID}: Props) {
+export default function SpeakingWave({sessionID, speaking = true}: Props) {
     const reducedMotion = prefersReducedMotion();
     const bar0 = useMotionValue(MIN_BAR_PCT);
     const bar1 = useMotionValue(MIN_BAR_PCT);
@@ -72,7 +75,8 @@ export default function SpeakingWave({sessionID}: Props) {
         const bars = [bar0, bar1, bar2, bar3, bar4];
         const client = getCallsClient();
         const startTime = performance.now();
-        let currentLevel = normalizeLevel(client?.getAudioLevel(sessionID) ?? 0);
+        const readLevel = () => (speaking ? normalizeLevel(client?.getAudioLevel(sessionID) ?? 0) : 0);
+        let currentLevel = readLevel();
 
         const updateBars = () => {
             const elapsedSec = (performance.now() - startTime) / 1000;
@@ -82,14 +86,14 @@ export default function SpeakingWave({sessionID}: Props) {
         };
 
         const onVoiceActivityChanged = () => {
-            currentLevel = normalizeLevel(client?.getAudioLevel(sessionID) ?? 0);
+            currentLevel = readLevel();
             updateBars();
         };
 
         updateBars();
         client?.on(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, onVoiceActivityChanged);
 
-        const timer = reducedMotion ? null : window.setInterval(updateBars, TICK_MS);
+        const timer = reducedMotion || !speaking ? null : window.setInterval(updateBars, TICK_MS);
 
         return () => {
             client?.off(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, onVoiceActivityChanged);
@@ -97,7 +101,7 @@ export default function SpeakingWave({sessionID}: Props) {
                 window.clearInterval(timer);
             }
         };
-    }, [sessionID, reducedMotion, bar0, bar1, bar2, bar3, bar4]);
+    }, [sessionID, speaking, reducedMotion, bar0, bar1, bar2, bar3, bar4]);
 
     const values = [bar0, bar1, bar2, bar3, bar4];
 

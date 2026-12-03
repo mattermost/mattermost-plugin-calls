@@ -100,7 +100,6 @@ describe('ConnectedVideoTile', () => {
             isSelf: false,
             isMirrored: false,
             isSharingScreen: true,
-            isPinned: false,
             hideMuteState: true,
             hideName: true,
             hideOverlays: true,

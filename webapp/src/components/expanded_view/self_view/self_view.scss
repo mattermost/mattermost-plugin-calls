@@ -19,7 +19,7 @@
     will-change: transform;
 
     &:focus-visible {
-      outline: 2px solid var(--focus-ring-color, var(--button-bg));
+      outline: 2px solid var(--focus-ring-color);
       outline-offset: 2px;
     }
 
@@ -30,7 +30,7 @@
         opacity: 1;
       }
 
-      .VideoTile__badge--topRight {
+      .VideoTile__corner {
         right: calc(var(--spacing-xxs) + 24px + var(--spacing-xxs));
       }
     }

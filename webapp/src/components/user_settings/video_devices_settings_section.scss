@@ -10,7 +10,7 @@
         justify-content: center;
         border-radius: 8px;
         aspect-ratio: 16 / 9;
-        background: color-mix(in srgb, var(--calls-bg, #1e325c) 40%, #000);
+        background: color-mix(in srgb, var(--calls-bg) 40%, #000);
         gap: 8px;
     }
 

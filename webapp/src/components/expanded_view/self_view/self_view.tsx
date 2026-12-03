@@ -18,7 +18,6 @@ import type {SelfViewCorner} from 'src/types/types';
 
 import {useMorphTile} from '../avatar_morph';
 import type {StageRect} from '../stage_motion';
-import {TileMenuConfig, useTileMenu} from '../tile_menu';
 import SelfViewMenu from './self_view_menu';
 import {readSelfViewState, Size, writeSelfViewState} from './self_view_position';
 import {useSelfViewPosition} from './use_self_view_position';
@@ -39,9 +38,7 @@ const TILE_LABELS: Record<SelfViewCorner, MessageDescriptor> = {
 
 type Props = {
     sessionID: string;
-    isPinned?: boolean;
     isSharingScreen?: boolean;
-    menu?: TileMenuConfig;
     docked?: boolean;
     size?: VideoTileSize;
     stageSize?: Size | null;
@@ -53,13 +50,9 @@ type Props = {
     className?: string;
 };
 
-const noop = () => undefined;
-
 export default function SelfView({
     sessionID,
-    isPinned = false,
     isSharingScreen = false,
-    menu,
     docked = false,
     size = 'small',
     stageSize = null,
@@ -79,18 +72,6 @@ export default function SelfView({
     const tileSize = docked ? size : 'small';
     const userID = useSelector(sessionsInCurrentCallMap)?.[sessionID]?.user_id;
     const morph = useMorphTile(userID, AVATAR_SIZE_PX[tileSize]);
-
-    const tileMenu = useTileMenu({
-        sessionID,
-        isSelf: true,
-        canPin: docked && Boolean(menu?.canPin),
-        canMuteOthers: menu?.canMuteOthers ?? false,
-        callID: menu?.callID,
-        isPinned: menu?.isPinned ?? false,
-        onPin: menu?.onPin ?? noop,
-        onUnpin: menu?.onUnpin ?? noop,
-        contextFocusRef: focusRef,
-    });
 
     const {corner, dragging, containerRef, setTileElement, tileStyle, moveTo, tileHandlers} = useSelfViewPosition({
         initialCorner: initialState.corner,
@@ -116,10 +97,6 @@ export default function SelfView({
     };
 
     const onContextMenu = (e: React.MouseEvent) => {
-        if (docked) {
-            tileMenu.onContextMenu(e);
-            return;
-        }
         if (e.target instanceof Element && e.target.closest('button, [role="menu"]')) {
             return;
         }
@@ -188,19 +165,15 @@ export default function SelfView({
                         role={docked ? undefined : 'group'}
                         tabIndex={docked ? -1 : 0}
                         aria-label={docked ? undefined : formatMessage(TILE_LABELS[corner])}
-                        {...(docked ? {} : tileHandlers)}
-                        onContextMenu={onContextMenu}
+                        {...(docked ? {} : {...tileHandlers, onContextMenu})}
                     >
                         <VideoTile
                             sessionID={sessionID}
                             size={tileSize}
                             isSelf={true}
-                            isPinned={isPinned}
                             isSharingScreen={isSharingScreen}
                         />
-                        {docked ? (
-                            tileMenu.menu
-                        ) : (
+                        {!docked && (
                             <div className='SelfView__menuAnchor'>
                                 <SelfViewMenu
                                     corner={corner}

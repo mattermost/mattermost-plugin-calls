@@ -11,19 +11,14 @@ export type ShareFilmstrip = 'top' | 'side';
 
 export type StageArrangement =
     | {kind: 'pip'}
-    | {kind: 'side'; featured: StagePerson; column: StagePerson}
+    | {kind: 'side'}
     | {kind: 'grid'}
     | {kind: 'share'; filmstrip: ShareFilmstrip; largeTiles: boolean};
 
 type StageInput = {
     view: CallView;
-    pinnedSessionID: string | null;
-    selfSessionID: string;
-    otherSessionID?: string;
     sharing: boolean;
 };
-
-const sideWithSelfLarge = (): StageArrangement => ({kind: 'side', featured: 'self', column: 'other'});
 
 function shareArrangement(view: CallView): StageArrangement {
     switch (view) {
@@ -40,21 +35,18 @@ function shareArrangement(view: CallView): StageArrangement {
     }
 }
 
-// Who is large, and where the other tile goes, for a two-person call.
+// How the two people in a 1:1 call are laid out. The other person is always the large one.
 // A share always wins, while still following the selected view for filmstrip placement.
-// Grid ignores the pin. Pinning the other person does not move the featured tile;
-// only pinning yourself does. otherSessionID is part of the input so callers always pass both people.
-export function getStageArrangement({view, pinnedSessionID, selfSessionID, sharing}: StageInput): StageArrangement {
+export function getStageArrangement({view, sharing}: StageInput): StageArrangement {
     if (sharing) {
         return shareArrangement(view);
     }
 
-    const selfPinned = pinnedSessionID === selfSessionID;
     switch (view) {
     case 'speaker':
-        return selfPinned ? sideWithSelfLarge() : {kind: 'pip'};
+        return {kind: 'pip'};
     case 'speaker-side':
-        return selfPinned ? sideWithSelfLarge() : {kind: 'side', featured: 'other', column: 'self'};
+        return {kind: 'side'};
     case 'grid':
         return {kind: 'grid'};
     default: {
@@ -62,17 +54,4 @@ export function getStageArrangement({view, pinnedSessionID, selfSessionID, shari
         return unknown;
     }
     }
-}
-
-// Grid and a screen share have no featured tile, so Pin is not offered there.
-export function isPinOffered(view: CallView, sharing: boolean): boolean {
-    return !sharing && view !== 'grid';
-}
-
-// Drop a pin that points at nobody still in the call.
-export function keptPin(pinnedSessionID: string | null, selfSessionID?: string, otherSessionID?: string): string | null {
-    if (pinnedSessionID === selfSessionID || (pinnedSessionID && pinnedSessionID === otherSessionID)) {
-        return pinnedSessionID;
-    }
-    return null;
 }

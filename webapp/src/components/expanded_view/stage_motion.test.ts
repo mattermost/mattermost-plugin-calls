@@ -28,10 +28,9 @@ describe('stage_motion', () => {
         expect(pipSelfSize({width: 2000, height: 1000})).toEqual({width: 280, height: 158});
     });
 
-    test('gives each layout, pin state, and share variant a distinct arrangement key', () => {
+    test('gives each layout and share variant a distinct arrangement key', () => {
         expect(arrangementKey({kind: 'pip'})).toBe('pip');
-        expect(arrangementKey({kind: 'side', featured: 'other', column: 'self'})).toBe('side:other');
-        expect(arrangementKey({kind: 'side', featured: 'self', column: 'other'})).toBe('side:self');
+        expect(arrangementKey({kind: 'side'})).toBe('side');
         expect(arrangementKey({kind: 'grid'})).toBe('grid');
         expect(arrangementKey({kind: 'share', filmstrip: 'top', largeTiles: false})).toBe('share:top:small');
         expect(arrangementKey({kind: 'share', filmstrip: 'side', largeTiles: false})).toBe('share:side:small');
@@ -48,19 +47,12 @@ describe('stage_motion', () => {
     });
 
     test('stretches the left viewport to the full stage height in side view', () => {
-        const rects = stageRects({width: 1200, height: 700}, {kind: 'side', featured: 'other', column: 'self'});
+        const rects = stageRects({width: 1200, height: 700}, {kind: 'side'});
 
         expect(rects.other).toEqual({x: 8, y: 8, width: 880, height: 684});
         expect(rects.self).toEqual({x: 896, y: 267, width: 296, height: 167});
         expect(rects.share).toBeNull();
-    });
-
-    test('swaps the featured and column rects when pinning yourself', () => {
-        const unpinned = stageRects({width: 1200, height: 700}, {kind: 'side', featured: 'other', column: 'self'});
-        const pinned = stageRects({width: 1200, height: 700}, {kind: 'side', featured: 'self', column: 'other'});
-
-        expect(pinned.self).toEqual(unpinned.other);
-        expect(pinned.other).toEqual(unpinned.self);
+        expect(rects.pager).toBeNull();
     });
 
     test('centers two equal 16:9 tiles in grid view', () => {

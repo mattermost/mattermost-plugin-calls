@@ -191,19 +191,10 @@ describe('SelfView', () => {
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     });
 
-    test('when docked, a right-click opens the tile menu instead of the floating view options', () => {
-        const menu = {canPin: true, canMuteOthers: false, isPinned: false, onPin: jest.fn(), onUnpin: jest.fn()};
-        renderSelfView({docked: true, menu});
-
-        fireEvent.contextMenu(screen.getByTestId('calls-stage-self-tile'));
-
-        expect(screen.getByRole('menuitem', {name: 'Pin'})).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: 'Hide self view'})).not.toBeInTheDocument();
-    });
-
-    test('when docked with nothing to offer, a right-click is left to the browser', () => {
+    test('when docked, has no options menu and leaves a right-click to the browser', () => {
         renderSelfView({docked: true});
 
+        expect(screen.queryByRole('button', {name: 'Self view options'})).not.toBeInTheDocument();
         expect(fireEvent.contextMenu(screen.getByTestId('calls-stage-self-tile'))).toBe(true);
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     });
@@ -336,7 +327,7 @@ describe('SelfView', () => {
             expect(tile()).toHaveClass('SelfView__tile--dragging');
 
             const dockRect = {x: 896, y: 267, width: 296, height: 167};
-            rerender(selfViewElement({stageSize, layoutKey: 'side:other', docked: true, dockRect}));
+            rerender(selfViewElement({stageSize, layoutKey: 'side', docked: true, dockRect}));
 
             const docked = screen.getByTestId('calls-stage-self-tile');
             expect(docked).not.toHaveClass('SelfView__tile--dragging');

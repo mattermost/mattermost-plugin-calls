@@ -199,29 +199,8 @@
   border-radius: var(--radius-m);
 
   &:focus-visible {
-    outline: 2px solid var(--focus-ring-color, var(--button-bg));
+    outline: 2px solid var(--focus-ring-color);
     outline-offset: 2px;
-  }
-
-  .TileMenu {
-    position: absolute;
-    z-index: 4;
-    top: var(--spacing-s);
-    right: var(--spacing-s);
-    opacity: 0;
-    transition: opacity var(--duration-quick) var(--ease-entrance);
-  }
-
-  &:hover .TileMenu,
-  &:focus-within .TileMenu,
-  .TileMenu--open {
-    opacity: 1;
-  }
-
-  &:hover:has(.TileMenu) .VideoTile__badge--topRight,
-  &:focus-within:has(.TileMenu) .VideoTile__badge--topRight,
-  &:has(.TileMenu--open) .VideoTile__badge--topRight {
-    right: calc(var(--spacing-s) + 24px + var(--spacing-xxs));
   }
 }
 
@@ -234,19 +213,9 @@
   border-radius: inherit;
 }
 
-@media (hover: none), (pointer: coarse) {
-  .StageTile .TileMenu {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .DMVideoStage .DMVideoStage__share,
   .DMVideoStage .DMVideoStage__callee .VideoTile__avatar {
     animation: none;
-  }
-
-  .StageTile .TileMenu {
-    transition: none;
   }
 }

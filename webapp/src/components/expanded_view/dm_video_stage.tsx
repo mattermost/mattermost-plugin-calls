@@ -27,7 +27,6 @@ import SelfView from './self_view/self_view';
 import type {Size} from './self_view/self_view_position';
 import {CallView, getStageArrangement, StageArrangement} from './stage_layout';
 import {arrangementKey, moveRectValues, StageRect, stageRects} from './stage_motion';
-import {TileMenuConfig, useTileMenu} from './tile_menu';
 
 type Props = {
     selfSessionID: string;
@@ -35,27 +34,9 @@ type Props = {
     view?: CallView;
 };
 
-const noop = () => undefined;
-
-// A 1:1 call offers no pin and no host controls, so its tiles have no menu.
-const DM_TILE_MENU: TileMenuConfig = {
-    canPin: false,
-    canMuteOthers: false,
-    isPinned: false,
-    onPin: noop,
-    onUnpin: noop,
-};
-
 export default function DMVideoStage({selfSessionID, otherSessionID, view = 'speaker'}: Props) {
     const share = useScreenShareTrack();
-
-    const arrangement = getStageArrangement({
-        view,
-        pinnedSessionID: null,
-        selfSessionID,
-        otherSessionID,
-        sharing: Boolean(share),
-    });
+    const arrangement = getStageArrangement({view, sharing: Boolean(share)});
 
     return (
         <ArrangedStage
@@ -63,50 +44,35 @@ export default function DMVideoStage({selfSessionID, otherSessionID, view = 'spe
             share={share}
             selfSessionID={selfSessionID}
             otherSessionID={otherSessionID}
-            menu={DM_TILE_MENU}
         />
     );
 }
 
 type PersonTileProps = {
     sessionID: string;
-    isSelf?: boolean;
     size: VideoTileSize;
-    menu: TileMenuConfig;
     isSharingScreen?: boolean;
     className?: string;
     tileClassName?: string;
 };
 
-function PersonTile({sessionID, isSelf = false, size, menu, isSharingScreen, className, tileClassName}: PersonTileProps) {
-    const frameRef = useRef<HTMLDivElement>(null);
+function PersonTile({sessionID, size, isSharingScreen, className, tileClassName}: PersonTileProps) {
     const userID = useSelector((state: GlobalState) => sessionsInCurrentCallMap(state)?.[sessionID]?.user_id);
     const morph = useMorphTile(userID, AVATAR_SIZE_PX[size]);
-    const tileMenu = useTileMenu({
-        sessionID,
-        isSelf,
-        ...menu,
-        contextFocusRef: frameRef,
-    });
 
     return (
         <div
-            ref={frameRef}
             className={classNames('StageTile', className)}
             style={morph.style}
             tabIndex={-1}
-            onContextMenu={tileMenu.onContextMenu}
             {...morph.attrs}
         >
             <VideoTile
                 sessionID={sessionID}
                 size={size}
-                isSelf={isSelf}
-                isPinned={menu.isPinned}
                 isSharingScreen={isSharingScreen}
                 className={tileClassName}
             />
-            {tileMenu.menu}
         </div>
     );
 }
@@ -221,7 +187,6 @@ type ArrangedStageProps = {
     share: ScreenSharingSession | null;
     selfSessionID: string;
     otherSessionID?: string;
-    menu: TileMenuConfig;
 };
 
 const placeClass = (place?: 'featured' | 'column') => {
@@ -236,7 +201,7 @@ const placeClass = (place?: 'featured' | 'column') => {
 
 // Both people stay mounted in fixed DOM order across pip, side, grid, and screen share so
 // neither <video> detaches or moves in the tree, while Motion glides their boxes between views.
-function ArrangedStage({arrangement, share, selfSessionID, otherSessionID, menu}: ArrangedStageProps) {
+function ArrangedStage({arrangement, share, selfSessionID, otherSessionID}: ArrangedStageProps) {
     const {formatMessage} = useIntl();
     const {isDMCalling, dmCalleeID} = useDMCallingState();
     const sessions = useSelector(sessionsInCurrentCallMap);
@@ -316,11 +281,9 @@ function ArrangedStage({arrangement, share, selfSessionID, otherSessionID, menu}
         otherSize = 'large';
         selfSize = 'large';
     } else if (arrangement.kind === 'side') {
-        const otherFeatured = arrangement.featured === 'other';
-        otherSize = otherFeatured ? 'stage' : 'large';
-        selfSize = otherFeatured ? 'large' : 'stage';
-        otherPlace = otherFeatured ? 'featured' : 'column';
-        selfPlace = otherFeatured ? 'column' : 'featured';
+        selfSize = 'large';
+        otherPlace = 'featured';
+        selfPlace = 'column';
     } else if (arrangement.kind === 'share') {
         const shareTileSize: VideoTileSize = arrangement.largeTiles ? 'large' : 'small';
         otherSize = shareTileSize;
@@ -336,7 +299,6 @@ function ArrangedStage({arrangement, share, selfSessionID, otherSessionID, menu}
             <PersonTile
                 sessionID={otherSessionID}
                 size={otherSize}
-                menu={menu}
                 isSharingScreen={otherIsSharing}
                 className={classNames({
                     'StageTile--fill': otherSize === 'stage',
@@ -412,9 +374,7 @@ function ArrangedStage({arrangement, share, selfSessionID, otherSessionID, menu}
                     </m.div>
                     <SelfView
                         sessionID={selfSessionID}
-                        isPinned={menu.isPinned}
                         isSharingScreen={selfIsSharing}
-                        menu={menu}
                         docked={arrangement.kind !== 'pip'}
                         size={selfSize}
                         stageSize={stageSize}

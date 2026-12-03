@@ -212,20 +212,6 @@ describe('VideoTile', () => {
         expect(screen.getByRole('img', {name: expected})).toBeInTheDocument();
     });
 
-    test('shows a pin after the name and includes it in the accessible name', () => {
-        renderTile({isPinned: true});
-
-        expect(screen.getByTestId('video-tile-pinned')).toBeInTheDocument();
-        expect(screen.getByRole('img', {name: 'Marco Rinaldi: camera off, muted, pinned'})).toBeInTheDocument();
-    });
-
-    test('hides the pin with the other overlays', () => {
-        renderTile({isPinned: true, hideOverlays: true, isSelf: true});
-
-        expect(screen.queryByTestId('video-tile-pinned')).not.toBeInTheDocument();
-        expect(screen.getByRole('img', {name: 'Marco Rinaldi (you): camera off'})).toBeInTheDocument();
-    });
-
     test('shows the name with the mute state', () => {
         renderTile();
 
@@ -296,18 +282,42 @@ describe('VideoTile', () => {
         expect(screen.getByTestId('video-tile-speaking')).toBeInTheDocument();
     });
 
-    test('does not show the speaking state when silent', () => {
+    test('hides the sound wave and the speaking border while muted', () => {
         renderTile();
 
         expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
         expect(screen.queryByTestId('video-tile-speaking')).not.toBeInTheDocument();
     });
 
-    test('shows a raised hand badge over a reaction', () => {
-        const {container} = renderTile({session: {...session, raised_hand: 1000, reaction}});
+    test('orders the label as mic, name, sound wave, then the screen share icon', () => {
+        const {container} = renderTile({isSharingScreen: true, session: {...session, unmuted: true}});
 
-        expect(container.querySelector('.VideoTile__badge--hand')).toBeInTheDocument();
-        expect(screen.queryByText('smile')).not.toBeInTheDocument();
+        const parts = Array.from(container.querySelector('.VideoTile__label')?.children ?? []).map((el) => el.getAttribute('data-testid') ?? el.className);
+        expect(parts).toEqual(['video-tile-unmuted', 'VideoTile__name', 'video-tile-speaking', 'video-tile-sharing-screen']);
+    });
+
+    test('keeps the sound wave while unmuted and quiet, without the speaking border', () => {
+        renderTile({session: {...session, unmuted: true, voice: false}});
+
+        expect(screen.getByTestId('video-tile-speaking')).toBeInTheDocument();
+        expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
+    });
+
+    test('shows a raised hand in the top-right corner, after the connection badge, beside a reaction', () => {
+        const {container} = renderTile({connectionState: 'poor', session: {...session, raised_hand: 1000, reaction}});
+
+        const corner = container.querySelector('.VideoTile__corner');
+        expect(Array.from(corner?.children ?? []).map((el) => el.getAttribute('data-testid'))).toEqual(['video-tile-poor-connection', 'video-tile-hand-raised']);
+        expect(screen.getByTestId('video-tile-hand-raised')).toHaveAttribute('title', 'Hand raised');
+        expect(screen.getByTestId('video-tile-hand-raised').querySelector('svg')).toBeInTheDocument();
+        expect(container.querySelector('.VideoTile__badge--topLeft')).toHaveTextContent('smile');
+    });
+
+    test('keeps the corner empty when nothing needs a badge', () => {
+        const {container} = renderTile({session: {...session, reaction}});
+
+        expect(container.querySelector('.VideoTile__corner')).not.toBeInTheDocument();
+        expect(screen.getByText('smile')).toBeInTheDocument();
     });
 
     test('shows a reaction badge', () => {

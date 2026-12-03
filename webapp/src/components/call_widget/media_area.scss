@@ -14,7 +14,7 @@
   margin: 0 8px;
   border-radius: 8px;
   aspect-ratio: 16 / 9;
-  background: color-mix(in srgb, var(--calls-bg, #1e325c) 40%, #000);
+  background: color-mix(in srgb, var(--calls-bg) 40%, #000);
 
   .CallWidgetMediaArea__remote,
   .CallWidgetMediaArea__share {
@@ -84,7 +84,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--dnd-indicator, #d24b4e);
+    background: var(--dnd-indicator);
   }
 
   .CallWidgetMediaArea__stop {
@@ -92,7 +92,7 @@
     padding: 4px 10px;
     border: none;
     border-radius: 4px;
-    background: var(--dnd-indicator, #d24b4e);
+    background: var(--dnd-indicator);
     color: #fff;
     font-size: 12px;
     font-weight: 600;
@@ -101,7 +101,7 @@
     app-region: no-drag;
 
     &:hover {
-      background: color-mix(in srgb, var(--dnd-indicator, #d24b4e) 88%, #000);
+      background: color-mix(in srgb, var(--dnd-indicator) 88%, #000);
     }
 
     &:focus-visible {

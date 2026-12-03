@@ -85,7 +85,7 @@ export function arrangementKey(arrangement: StageArrangement): string {
     case 'pip':
         return 'pip';
     case 'side':
-        return `side:${arrangement.featured}`;
+        return 'side';
     case 'grid':
         return 'grid';
     case 'share':
@@ -220,22 +220,22 @@ export function stageRects(stage: Size, arrangement: StageArrangement, hasOther 
         );
         const featuredW = Math.max(0, innerW - SIDE_GAP_PX - columnW);
         const columnH = Math.min(innerH, Math.round(columnW / TILE_ASPECT));
-        const featured: StageRect = {
-            x: SIDE_PADDING_PX,
-            y: SIDE_PADDING_PX,
-            width: featuredW,
-            height: innerH,
+        return {
+            other: {
+                x: SIDE_PADDING_PX,
+                y: SIDE_PADDING_PX,
+                width: featuredW,
+                height: innerH,
+            },
+            self: {
+                x: SIDE_PADDING_PX + featuredW + SIDE_GAP_PX,
+                y: Math.round((stage.height - columnH) / 2),
+                width: columnW,
+                height: columnH,
+            },
+            share: null,
+            pager: null,
         };
-        const column: StageRect = {
-            x: SIDE_PADDING_PX + featuredW + SIDE_GAP_PX,
-            y: Math.round((stage.height - columnH) / 2),
-            width: columnW,
-            height: columnH,
-        };
-        if (arrangement.featured === 'self') {
-            return {other: column, self: featured, share: null, pager: null};
-        }
-        return {other: featured, self: column, share: null, pager: null};
     }
     case 'grid': {
         const innerW = Math.max(0, stage.width - (GRID_PADDING_PX * 2));

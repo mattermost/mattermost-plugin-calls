@@ -4,7 +4,7 @@
 import './video_tile.scss';
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
-import PinIcon from '@mattermost/compass-icons/components/pin';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
 import {UserProfile} from '@mattermost/types/users';
 import classNames from 'classnames';
 import type {VideoTrack} from 'livekit-client';
@@ -15,7 +15,6 @@ import {defineMessage, MessageDescriptor, useIntl} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
 import Avatar from 'src/components/avatar/avatar';
 import {Emoji} from 'src/components/emoji/emoji';
-import HandEmoji from 'src/components/icons/hand';
 import MutedIcon from 'src/components/icons/muted_icon';
 import ScreenIcon from 'src/components/icons/screen_icon';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
@@ -39,7 +38,6 @@ export type Props = {
     isSelf?: boolean;
     isMirrored?: boolean;
     isSharingScreen?: boolean;
-    isPinned?: boolean;
     hideMuteState?: boolean;
     hideName?: boolean;
     hideOverlays?: boolean;
@@ -127,7 +125,6 @@ export default function VideoTile({
     isSelf = false,
     isMirrored = false,
     isSharingScreen = false,
-    isPinned = false,
     hideMuteState = false,
     hideName = false,
     hideOverlays = false,
@@ -196,7 +193,6 @@ export default function VideoTile({
         muteStatus(),
         !hideOverlays && isSharingScreen ? formatMessage({defaultMessage: 'sharing screen'}) : null,
         !hideOverlays && isHandRaised ? formatMessage({defaultMessage: 'hand raised'}) : null,
-        !hideOverlays && isPinned ? formatMessage({defaultMessage: 'pinned'}) : null,
     ].filter(Boolean);
     const ariaLabel = formatMessage({defaultMessage: '{name}: {statuses}'}, {name, statuses: statuses.join(', ')});
 
@@ -214,9 +210,11 @@ export default function VideoTile({
     const showMuteIcon = !hideOverlays && !hideMuteState;
     const showScreenIcon = !hideOverlays && isSharingScreen;
     const showName = !hideOverlays && !hideName;
-    const showPin = !hideOverlays && isPinned;
     const showSpeaking = !hideOverlays && isSpeaking;
-    const showLabel = showMuteIcon || showScreenIcon || showName || showPin || showSpeaking;
+
+    // The wave says the mic is live: flat while quiet, moving while they talk, and gone only when muted.
+    const showWave = !hideOverlays && !isMuted;
+    const showLabel = showMuteIcon || showScreenIcon || showName || showWave;
 
     return (
         <div
@@ -264,39 +262,50 @@ export default function VideoTile({
                 </div>
             )}
 
-            {!hideOverlays && (isHandRaised || reaction) && (
-                <div className={classNames('VideoTile__badge', 'VideoTile__badge--topLeft', {'VideoTile__badge--hand': isHandRaised})}>
-                    {isHandRaised && <HandEmoji/>}
-                    {!isHandRaised && (
-                        <Emoji
-                            emoji={reaction?.emoji}
-                            size={BADGE_EMOJI_SIZE_PX}
-                        />
-                    )}
+            {!hideOverlays && reaction && (
+                <div className='VideoTile__badge VideoTile__badge--topLeft'>
+                    <Emoji
+                        emoji={reaction.emoji}
+                        size={BADGE_EMOJI_SIZE_PX}
+                    />
                 </div>
             )}
 
-            {!hideOverlays && connectionState === 'poor' && (
-                <>
-                    <div
-                        ref={poorBadgeRef}
-                        className='VideoTile__badge VideoTile__badge--topRight VideoTile__badge--warning'
-                        data-testid='video-tile-poor-connection'
-                        onMouseEnter={() => setShowPoorTooltip(true)}
-                        onMouseLeave={() => setShowPoorTooltip(false)}
-                    >
-                        <i className='icon icon-alert-outline'/>
-                    </div>
-                    <Overlay
-                        target={poorBadgeRef.current as HTMLDivElement}
-                        show={showPoorTooltip}
-                        placement='top'
-                    >
-                        <Tooltip id={`video-tile-poor-connection-${session.session_id}`}>
-                            {formatMessage({defaultMessage: 'Poor connection'})}
-                        </Tooltip>
-                    </Overlay>
-                </>
+            {/* Top-right corner: status badges in a row, the connection first, then a raised hand. */}
+            {!hideOverlays && (connectionState === 'poor' || isHandRaised) && (
+                <div className='VideoTile__corner'>
+                    {connectionState === 'poor' && (
+                        <>
+                            <div
+                                ref={poorBadgeRef}
+                                className='VideoTile__badge VideoTile__badge--warning'
+                                data-testid='video-tile-poor-connection'
+                                onMouseEnter={() => setShowPoorTooltip(true)}
+                                onMouseLeave={() => setShowPoorTooltip(false)}
+                            >
+                                <i className='icon icon-alert-outline'/>
+                            </div>
+                            <Overlay
+                                target={poorBadgeRef.current as HTMLDivElement}
+                                show={showPoorTooltip}
+                                placement='top'
+                            >
+                                <Tooltip id={`video-tile-poor-connection-${session.session_id}`}>
+                                    {formatMessage({defaultMessage: 'Poor connection'})}
+                                </Tooltip>
+                            </Overlay>
+                        </>
+                    )}
+                    {isHandRaised && (
+                        <span
+                            className='VideoTile__badge VideoTile__badge--hand'
+                            title={formatMessage({defaultMessage: 'Hand raised'})}
+                            data-testid='video-tile-hand-raised'
+                        >
+                            <HandRightIcon/>
+                        </span>
+                    )}
+                </div>
             )}
 
             {showLabel && (
@@ -308,21 +317,17 @@ export default function VideoTile({
                         />
                     )}
                     {showName && <span className='VideoTile__name'>{name}</span>}
-                    {showPin &&
-                        <PinIcon
-                            className='VideoTile__pinIcon'
-                            data-testid='video-tile-pinned'
-                            aria-hidden={true}
+                    {showWave && (
+                        <SpeakingWave
+                            sessionID={session.session_id}
+                            speaking={isSpeaking}
                         />
-                    }
+                    )}
                     {showScreenIcon && (
                         <ScreenIcon
                             className='VideoTile__screenIcon'
                             data-testid='video-tile-sharing-screen'
                         />
-                    )}
-                    {showSpeaking && (
-                        <SpeakingWave sessionID={session.session_id}/>
                     )}
                 </div>
             )}

@@ -1,7 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {act, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {VideoTrack} from 'livekit-client';
 import {MotionGlobalConfig} from 'motion/react';
@@ -18,12 +18,11 @@ import DMVideoStage from './dm_video_stage';
 
 jest.mock('src/components/video_tile', () => ({
     __esModule: true,
-    default: ({sessionID, size, isSelf, isSharingScreen, isPinned, hideMuteState, hideName, hideOverlays}: {
+    default: ({sessionID, size, isSelf, isSharingScreen, hideMuteState, hideName, hideOverlays}: {
         sessionID: string;
         size: string;
         isSelf?: boolean;
         isSharingScreen?: boolean;
-        isPinned?: boolean;
         hideMuteState?: boolean;
         hideName?: boolean;
         hideOverlays?: boolean;
@@ -34,7 +33,6 @@ jest.mock('src/components/video_tile', () => ({
             data-size={size}
             data-is-self={String(Boolean(isSelf))}
             data-is-sharing-screen={String(Boolean(isSharingScreen))}
-            data-is-pinned={String(Boolean(isPinned))}
             data-hide-mute-state={String(Boolean(hideMuteState))}
             data-hide-name={String(Boolean(hideName))}
             data-hide-overlays={String(Boolean(hideOverlays))}
@@ -112,7 +110,6 @@ describe('DMVideoStage', () => {
         size: tile.dataset.size,
         isSelf: tile.dataset.isSelf,
         isSharingScreen: tile.dataset.isSharingScreen,
-        isPinned: tile.dataset.isPinned,
         hideMuteState: tile.dataset.hideMuteState,
         hideName: tile.dataset.hideName,
         hideOverlays: tile.dataset.hideOverlays,
@@ -142,8 +139,8 @@ describe('DMVideoStage', () => {
         expect(screen.getByRole('region', {name: 'Call stage'})).toBeInTheDocument();
         expect(screen.getByTestId('calls-self-view-tile')).toBeInTheDocument();
         expect(tiles()).toEqual([
-            {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
-            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
     });
 
@@ -158,7 +155,7 @@ describe('DMVideoStage', () => {
         expect(screen.getByTestId('calls-dm-video-stage-ringing')).toHaveClass('StageTile', 'StageTile--fill');
         expect(screen.getByTestId('calls-self-view-tile')).toBeInTheDocument();
         expect(tiles()).toEqual([
-            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
     });
 
@@ -173,8 +170,8 @@ describe('DMVideoStage', () => {
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-tiles', 'small');
         expect(screen.queryByTestId('calls-self-view-tile')).not.toBeInTheDocument();
         expect(tiles()).toEqual([
-            {sessionID: 'other-session', size: 'small', isSelf: 'false', isSharingScreen: 'true', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
-            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'other-session', size: 'small', isSelf: 'false', isSharingScreen: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
     });
 
@@ -187,8 +184,8 @@ describe('DMVideoStage', () => {
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-filmstrip', 'side');
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-tiles', 'small');
         expect(tiles()).toEqual([
-            {sessionID: 'other-session', size: 'small', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
-            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'true', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'other-session', size: 'small', isSelf: 'false', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
 
         rerender(makeStageElement('other-session', {view: 'grid'}));
@@ -209,8 +206,8 @@ describe('DMVideoStage', () => {
         expect(screen.queryByTestId('calls-dm-video-stage-share')).not.toBeInTheDocument();
         expect(screen.getByTestId('calls-self-view-tile')).toBeInTheDocument();
         expect(tiles()).toEqual([
-            {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
-            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
     });
 
@@ -222,8 +219,8 @@ describe('DMVideoStage', () => {
         expect(screen.getByTestId('calls-stage-self-tile')).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Self view options'})).not.toBeInTheDocument();
         expect(tiles()).toEqual([
-            {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
-            {sessionID: 'self-session', size: 'large', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'large', isSelf: 'true', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
     });
 
@@ -533,7 +530,7 @@ describe('DMVideoStage', () => {
         const {rerender} = renderStage('other-session');
 
         expect(screen.queryByRole('button', {name: /More options/})).not.toBeInTheDocument();
-        expect(tiles().map((tile) => tile.isPinned)).toEqual(['false', 'false']);
+        expect(fireEvent.contextMenu(screen.getByTestId('calls-stage-other-slot').firstElementChild as HTMLElement)).toBe(true);
 
         await userEvent.click(screen.getByRole('button', {name: 'Self view options'}));
 
@@ -542,6 +539,8 @@ describe('DMVideoStage', () => {
         for (const view of ['speaker-side', 'grid'] as const) {
             rerender(makeStageElement('other-session', {view}));
             expect(screen.queryByRole('button', {name: /More options/})).not.toBeInTheDocument();
+            expect(fireEvent.contextMenu(screen.getByTestId('calls-stage-self-tile'))).toBe(true);
+            expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         }
     });
 
@@ -555,7 +554,7 @@ describe('DMVideoStage', () => {
 
         expect(screen.getByTestId('ringing-tile')).toHaveAttribute('data-size', 'stage');
         expect(tiles()).toEqual([
-            {sessionID: 'self-session', size: 'large', isSelf: 'true', isSharingScreen: 'false', isPinned: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'large', isSelf: 'true', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
         expect(screen.queryByTestId('calls-self-view-tile')).not.toBeInTheDocument();
     });

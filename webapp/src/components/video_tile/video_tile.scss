@@ -30,7 +30,7 @@
   justify-content: center;
   border-radius: 8px;
   aspect-ratio: 16 / 9;
-  background: color-mix(in srgb, var(--calls-bg, #1e325c) 40%, #000);
+  background: color-mix(in srgb, var(--calls-bg) 40%, #000);
   color: #fff;
   isolation: isolate;
 
@@ -47,7 +47,7 @@
   }
 
   &.VideoTile--speaking::after {
-    box-shadow: inset 0 0 0 2px var(--online-indicator, #3db887);
+    box-shadow: inset 0 0 0 2px var(--online-indicator);
   }
 
   &.VideoTile--small {
@@ -70,8 +70,11 @@
       line-height: 20px;
     }
 
-    .VideoTile__badge {
+    .VideoTile__badge--topLeft {
       top: 12px;
+    }
+
+    .VideoTile__badge {
       width: 32px;
       height: 32px;
       border-radius: 16px;
@@ -87,13 +90,13 @@
       left: 12px;
     }
 
-    .VideoTile__badge--topRight {
+    .VideoTile__corner {
+      top: 12px;
       right: 12px;
     }
 
     .VideoTile__muteIcon,
-    .VideoTile__screenIcon,
-    .VideoTile__pinIcon {
+    .VideoTile__screenIcon {
       width: 16px;
       height: 16px;
     }
@@ -217,17 +220,27 @@
     left: 8px;
   }
 
-  .VideoTile__badge--topRight {
+  .VideoTile__corner {
+    position: absolute;
+    z-index: 2;
+    top: 8px;
     right: 8px;
+    display: flex;
+    gap: 4px;
+
+    .VideoTile__badge {
+      position: static;
+    }
   }
 
+  // Yellow with a dark glyph, so a raised hand stands out from the other badges.
   .VideoTile__badge--hand {
-    background: #fff;
-    color: var(--away-indicator, #ffbc1f);
+    background: var(--color-yellow-500);
+    color: var(--color-neutral-1050);
   }
 
   .VideoTile__badge--warning {
-    color: var(--away-indicator, #ffbc1f);
+    color: var(--away-indicator);
   }
 
   .VideoTile__label {
@@ -249,8 +262,11 @@
   }
 
   &.VideoTile--small {
-    .VideoTile__badge {
+    .VideoTile__badge--topLeft {
       top: 4px;
+    }
+
+    .VideoTile__badge {
       width: 20px;
       height: 20px;
     }
@@ -259,7 +275,8 @@
       left: 4px;
     }
 
-    .VideoTile__badge--topRight {
+    .VideoTile__corner {
+      top: 4px;
       right: 4px;
     }
 
@@ -301,14 +318,7 @@
     width: 12px;
     height: 12px;
     flex-shrink: 0;
-    fill: var(--dnd-indicator, #d24b4e);
-  }
-
-  .VideoTile__pinIcon {
-    width: 12px;
-    height: 12px;
-    flex-shrink: 0;
-    fill: currentColor;
+    fill: var(--dnd-indicator);
   }
 
   .VideoTile__wave {
@@ -322,7 +332,7 @@
       width: 2px;
       min-height: 2px;
       border-radius: 999px;
-      background: var(--online-indicator, #3db887);
+      background: var(--online-indicator);
     }
   }
 }

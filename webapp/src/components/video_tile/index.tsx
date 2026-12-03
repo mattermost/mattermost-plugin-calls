@@ -18,14 +18,13 @@ type Props = {
     size: VideoTileSize;
     isSelf?: boolean;
     isSharingScreen?: boolean;
-    isPinned?: boolean;
     hideMuteState?: boolean;
     hideName?: boolean;
     hideOverlays?: boolean;
     className?: string;
 };
 
-export default function ConnectedVideoTile({sessionID, size, isSelf = false, isSharingScreen: isSharingScreenProp, isPinned = false, hideMuteState = false, hideName = false, hideOverlays = false, className}: Props) {
+export default function ConnectedVideoTile({sessionID, size, isSelf = false, isSharingScreen: isSharingScreenProp, hideMuteState = false, hideName = false, hideOverlays = false, className}: Props) {
     const session = useSelector((state: GlobalState) => sessionsInCurrentCallMap(state)?.[sessionID]);
     const profile = useSelector((state: GlobalState) => (session ? getUser(state, session.user_id) : undefined));
     const connectionState = useSelector((state: GlobalState) => connectionStateForSession(state, sessionID));
@@ -48,7 +47,6 @@ export default function ConnectedVideoTile({sessionID, size, isSelf = false, isS
             isSelf={isSelf}
             isMirrored={isSelf && mirrorPreference}
             isSharingScreen={isSharingScreenProp ?? isSharingFromStore}
-            isPinned={isPinned}
             hideMuteState={hideMuteState}
             hideName={hideName}
             hideOverlays={hideOverlays}

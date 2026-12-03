@@ -46,6 +46,28 @@ describe('SpeakingWave', () => {
         await waitFor(() => expect(barHeights()[2]).toBeGreaterThan(quietHeight + 10), {timeout: 2000});
     });
 
+    test('keeps the bars flat and still while the live mic hears no speech', () => {
+        const setIntervalSpy = jest.spyOn(window, 'setInterval');
+        try {
+            client.audioLevels.set('session-1', 0.9);
+            render(
+                <SpeakingWave
+                    sessionID='session-1'
+                    speaking={false}
+                />,
+            );
+
+            act(() => {
+                client.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, ['session-1'], ['user-1']);
+            });
+
+            expect(barHeights()).toEqual([20, 20, 20, 20, 20]);
+            expect(setIntervalSpy).not.toHaveBeenCalled();
+        } finally {
+            setIntervalSpy.mockRestore();
+        }
+    });
+
     test('unsubscribes from voice activity events on unmount', () => {
         const {unmount} = render(<SpeakingWave sessionID='session-1'/>);
         expect(client.listenerCount(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED)).toBe(1);
