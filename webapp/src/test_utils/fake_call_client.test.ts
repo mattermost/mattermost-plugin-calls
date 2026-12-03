@@ -20,6 +20,10 @@ describe('FakeCallClient', () => {
         expect(client.getCameraTrack('session-1')).toEqual({state: CameraState.Off, track: null});
     });
 
+    test('reports no audio level for a session it has not seen', () => {
+        expect(client.getAudioLevel('session-1')).toBe(0);
+    });
+
     test('setCamera stores the camera and emits CAMERA_CHANGED', () => {
         const listener = jest.fn();
         client.on(CALL_EVENT.CAMERA_CHANGED, listener);

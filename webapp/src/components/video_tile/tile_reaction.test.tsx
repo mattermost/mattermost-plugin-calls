@@ -53,6 +53,24 @@ describe('TileReaction', () => {
         await waitFor(() => expect(popup.style.transform).not.toContain('scale(0.6)'));
     });
 
+    test('does not scale up under reduced motion, only fades', () => {
+        MotionGlobalConfig.skipAnimations = false;
+        const matchMedia = window.matchMedia;
+        window.matchMedia = jest.fn((query: string) => ({matches: query === '(prefers-reduced-motion: reduce)'})) as unknown as typeof window.matchMedia;
+        try {
+            render(
+                <TileReaction
+                    emoji={emoji}
+                    sizePx={64}
+                />,
+            );
+
+            expect(screen.getByTestId('video-tile-reaction').style.transform).not.toContain('scale(0.6)');
+        } finally {
+            window.matchMedia = matchMedia;
+        }
+    });
+
     test('fades out completely at the end', () => {
         MotionGlobalConfig.skipAnimations = true;
         render(

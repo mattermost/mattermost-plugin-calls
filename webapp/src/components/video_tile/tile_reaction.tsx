@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {EmojiData} from '@mattermost/calls-common/lib/types';
-import {domAnimation, LazyMotion, m, useReducedMotion} from 'motion/react';
+import {domAnimation, LazyMotion, m} from 'motion/react';
 import React from 'react';
 import {Emoji} from 'src/components/emoji/emoji';
 
@@ -27,7 +27,7 @@ type Props = {
 
 // Pops the emoji up in the middle of the tile, then fades it out slowly. Decorative: the reaction stream announces it.
 export default function TileReaction({emoji, sizePx}: Props) {
-    const reducedMotion = useReducedMotion();
+    const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
     return (
         <LazyMotion
