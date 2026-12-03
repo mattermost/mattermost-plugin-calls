@@ -21,7 +21,6 @@ import VideoTrackPlayer from 'src/components/video_track_player/video_track_play
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {getUserDisplayName} from 'src/utils';
 
-import SpeakingWave from './speaking_wave';
 import TileReaction, {TILE_REACTION_MS} from './tile_reaction';
 
 export type VideoTileSize = 'stage' | 'large' | 'small';
@@ -216,9 +215,7 @@ export default function VideoTile({
     const showName = !hideOverlays && !hideName;
     const showSpeaking = !hideOverlays && isSpeaking;
 
-    // The wave says the mic is live: flat while quiet, moving while they talk, and gone only when muted.
-    const showWave = !hideOverlays && !isMuted;
-    const showLabel = showMuteIcon || showScreenIcon || showName || showWave;
+    const showLabel = showMuteIcon || showScreenIcon || showName;
 
     return (
         <div
@@ -320,12 +317,6 @@ export default function VideoTile({
                         />
                     )}
                     {showName && <span className='VideoTile__name'>{name}</span>}
-                    {showWave && (
-                        <SpeakingWave
-                            sessionID={session.session_id}
-                            speaking={isSpeaking}
-                        />
-                    )}
                     {showScreenIcon && (
                         <ScreenIcon
                             className='VideoTile__screenIcon'

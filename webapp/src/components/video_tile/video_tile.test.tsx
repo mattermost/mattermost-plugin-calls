@@ -246,7 +246,6 @@ describe('VideoTile', () => {
         expect(screen.queryByText('Marco Rinaldi')).not.toBeInTheDocument();
         expect(screen.getByTestId('video-tile-unmuted')).toBeInTheDocument();
         expect(screen.getByTestId('video-tile')).toHaveClass('VideoTile--speaking');
-        expect(screen.getByTestId('video-tile-speaking')).toBeInTheDocument();
         expect(screen.getByText('smile')).toBeInTheDocument();
         expect(screen.getByTestId('video-tile-poor-connection')).toBeInTheDocument();
         expect(container.querySelector('.VideoTile__label')).toBeInTheDocument();
@@ -274,7 +273,6 @@ describe('VideoTile', () => {
         expect(screen.queryByTestId('video-tile-muted')).not.toBeInTheDocument();
         expect(screen.queryByTestId('video-tile-unmuted')).not.toBeInTheDocument();
         expect(screen.queryByTestId('video-tile-sharing-screen')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('video-tile-speaking')).not.toBeInTheDocument();
         expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
         expect(screen.queryByTestId('video-tile-reaction')).not.toBeInTheDocument();
         expect(container.querySelector('.VideoTile__badge')).not.toBeInTheDocument();
@@ -285,31 +283,28 @@ describe('VideoTile', () => {
     test.each([
         ['on', CameraState.Ready],
         ['off', CameraState.Off],
-    ])('shows the speaking border and sound wave with the camera %s', (_, cameraState) => {
+    ])('shows the speaking border with the camera %s', (_, cameraState) => {
         renderTile({cameraState, track: cameraState === CameraState.Ready ? makeTrack() : null, session: {...session, unmuted: true, voice: true}});
 
         expect(screen.getByTestId('video-tile')).toHaveClass('VideoTile--speaking');
-        expect(screen.getByTestId('video-tile-speaking')).toBeInTheDocument();
     });
 
-    test('hides the sound wave and the speaking border while muted', () => {
+    test('hides the speaking border while muted', () => {
         renderTile();
 
         expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
-        expect(screen.queryByTestId('video-tile-speaking')).not.toBeInTheDocument();
     });
 
-    test('orders the label as mic, name, sound wave, then the screen share icon', () => {
+    test('orders the label as mic, name, then the screen share icon', () => {
         const {container} = renderTile({isSharingScreen: true, session: {...session, unmuted: true}});
 
         const parts = Array.from(container.querySelector('.VideoTile__label')?.children ?? []).map((el) => el.getAttribute('data-testid') ?? el.className);
-        expect(parts).toEqual(['video-tile-unmuted', 'VideoTile__name', 'video-tile-speaking', 'video-tile-sharing-screen']);
+        expect(parts).toEqual(['video-tile-unmuted', 'VideoTile__name', 'video-tile-sharing-screen']);
     });
 
-    test('keeps the sound wave while unmuted and quiet, without the speaking border', () => {
+    test('shows no speaking border while unmuted and quiet', () => {
         renderTile({session: {...session, unmuted: true, voice: false}});
 
-        expect(screen.getByTestId('video-tile-speaking')).toBeInTheDocument();
         expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
     });
 

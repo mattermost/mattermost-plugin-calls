@@ -93,16 +93,6 @@
       height: 16px;
     }
 
-    .VideoTile__wave {
-      height: 14px;
-      gap: 2.5px;
-
-      span {
-        width: 2.5px;
-        min-height: 2.5px;
-      }
-    }
-
     .VideoTile__statusText {
       font-size: 14px;
       line-height: 20px;
@@ -280,10 +270,6 @@
       line-height: 14px;
     }
 
-    .VideoTile__wave {
-      height: 10px;
-      gap: 1.5px;
-    }
   }
 
   .VideoTile__name {
@@ -311,20 +297,6 @@
     fill: var(--dnd-indicator);
   }
 
-  .VideoTile__wave {
-    display: flex;
-    height: 12px;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 2px;
-
-    span {
-      width: 2px;
-      min-height: 2px;
-      border-radius: 999px;
-      background: var(--online-indicator);
-    }
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
