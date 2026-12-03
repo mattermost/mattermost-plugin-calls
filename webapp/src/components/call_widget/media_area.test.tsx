@@ -62,7 +62,7 @@ describe('MediaArea', () => {
     let client: FakeCallClient;
 
     const area = (props: Partial<Props> = {}) => (
-        <Provider store={mockStore({'plugins-com.mattermost.calls': {sessions: {}}})}>
+        <Provider store={mockStore({'plugins-com.mattermost.calls_v2': {sessions: {}}})}>
             <IntlProvider locale='en'>
                 <MediaArea
                     shareAllowed={true}

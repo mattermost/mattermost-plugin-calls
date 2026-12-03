@@ -18,7 +18,7 @@ const REMOTE_SESSION_ID = 'remote-session';
 const makeTrack = () => ({}) as VideoTrack;
 
 const store = mockStore({
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         sessions: {
             'channel-id': {
                 [LOCAL_SESSION_ID]: {session_id: LOCAL_SESSION_ID, user_id: 'local-user'},

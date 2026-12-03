@@ -95,7 +95,7 @@ describe('userCameraChanged', () => {
 
 describe('camera selectors', () => {
     const stateWith = (cameraOnIDs: Record<string, Record<string, true>>, channelID: string) => ({
-        'plugins-com.mattermost.calls': {
+        'plugins-com.mattermost.calls_v2': {
             cameraOnIDs,
             clientStateReducer: {channelID},
         },

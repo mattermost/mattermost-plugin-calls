@@ -55,7 +55,7 @@ const makeState = (enableDMVideo: boolean) => ({
             channels: {[CHANNEL_ID]: {id: CHANNEL_ID, type: 'D', name: `${USER_ID}__other-id`}},
         },
     },
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         ...pluginDefaults,
         callsConfig: {...pluginDefaults.callsConfig, EnableDMVideo: enableDMVideo},
     },
@@ -205,13 +205,13 @@ describe('Plugin', () => {
                 .filter((url) => url.includes('/channels?'));
 
             store.notify();
-            await waitFor(() => expect(channelsRequests()).toEqual(['/plugins/com.mattermost.calls/channels?']));
+            await waitFor(() => expect(channelsRequests()).toEqual(['/plugins/com.mattermost.calls_v2/channels?']));
 
             reconnect(registry);
 
             await waitFor(() => expect(channelsRequests()).toEqual([
-                '/plugins/com.mattermost.calls/channels?',
-                '/plugins/com.mattermost.calls/channels?fresh=true',
+                '/plugins/com.mattermost.calls_v2/channels?',
+                '/plugins/com.mattermost.calls_v2/channels?fresh=true',
             ]));
         });
 

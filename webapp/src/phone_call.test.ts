@@ -192,7 +192,7 @@ describe('phone_call', () => {
             await placePhoneCall('+15550100');
 
             expect(mockedFetch).toHaveBeenCalledWith(
-                expect.stringMatching(/\/plugins\/com\.mattermost\.calls\/phone-call$/),
+                expect.stringMatching(/\/plugins\/com\.mattermost\.calls_v2\/phone-call$/),
                 {method: 'post', body: JSON.stringify({number: '+15550100'})},
             );
         });

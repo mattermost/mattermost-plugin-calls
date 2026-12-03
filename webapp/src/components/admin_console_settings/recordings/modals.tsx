@@ -15,6 +15,7 @@ import {
 import HandsSvg from 'src/components/admin_console_settings/hands_svg';
 import GenericModal from 'src/components/generic_modal';
 import {VerticalSpacer} from 'src/components/shared';
+import {pluginId} from 'src/manifest';
 
 export const IDOnPremTrialSuccess = 'onprem_trial_success';
 export const IDOnPremTrialError = 'onprem_trial_error';
@@ -32,7 +33,7 @@ export const OnPremTrialSuccess = (modalProps: Props) => {
             id={IDOnPremTrialSuccess}
             {...modalProps}
             confirmButtonText={formatMessage({defaultMessage: 'Set up call recordings'})}
-            handleConfirm={() => navigateToURL('/admin_console/plugins/plugin_com.mattermost.calls')}
+            handleConfirm={() => navigateToURL(`/admin_console/plugins/plugin_${pluginId}`)}
             onHide={() => null}
         >
             <HandsSvg

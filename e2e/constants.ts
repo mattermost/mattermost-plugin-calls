@@ -16,4 +16,4 @@ export const userPrefix = 'calls-user';
 // FIPS servers require at least 14 characters.
 export const userPassword = 'U$er-sample-pass1';
 export const channelPrefix = 'calls';
-export const pluginID = 'com.mattermost.calls';
+export const pluginID = 'com.mattermost.calls_v2';

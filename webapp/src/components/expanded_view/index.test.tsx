@@ -42,11 +42,11 @@ const makeStore = () => {
     };
     const store = createStore(
         combineReducers({
-            'plugins-com.mattermost.calls': reducer,
+            'plugins-com.mattermost.calls_v2': reducer,
             entities: (state = {}) => state,
         }),
         {
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 sessions: {[CHANNEL_ID]: {[sharer.session_id]: sharer}},
                 screenSharingIDs: {[CHANNEL_ID]: sharer.session_id},
             },
@@ -101,7 +101,7 @@ describe('ConnectedExpandedView', () => {
 
         expect(actions).toContainEqual(expect.objectContaining({type: USER_MUTED, data: expect.objectContaining({channelID: CHANNEL_ID, session_id: 'session-1'})}));
         expect(actions).toContainEqual({type: SCREEN_SHARING_CLEARED, data: {channelID: CHANNEL_ID}});
-        expect(store.getState()['plugins-com.mattermost.calls'].screenSharingIDs).toEqual({});
+        expect(store.getState()['plugins-com.mattermost.calls_v2'].screenSharingIDs).toEqual({});
 
         unsubscribe();
         expect(client.eventNames().filter((event) => client.listenerCount(event) > 0)).toEqual([]);
@@ -121,11 +121,11 @@ type StateOptions = {
 
 const makeDMStore = ({sessions = [selfSession, otherSession], cameraOn = [], connectionQuality = {}, enableDMVideo = false, isPhoneCall = false}: StateOptions = {}) => createStore(
     combineReducers({
-        'plugins-com.mattermost.calls': reducer,
+        'plugins-com.mattermost.calls_v2': reducer,
         entities: (state = {}) => state,
     }),
     {
-        'plugins-com.mattermost.calls': {
+        'plugins-com.mattermost.calls_v2': {
             sessions: {[CHANNEL_ID]: Object.fromEntries(sessions.map((s) => [s.session_id, s]))},
             cameraOnIDs: {[CHANNEL_ID]: Object.fromEntries(cameraOn.map((id) => [id, true]))},
             connectionQuality: {[CHANNEL_ID]: connectionQuality},

@@ -11,7 +11,7 @@ jest.mock('livekit-client', () => ({
     ConnectionCheck: class {},
 }));
 jest.mock('src/clients/rest', () => ({__esModule: true, default: {fetch: jest.fn()}}));
-jest.mock('./utils', () => ({getPluginPath: () => '/plugins/com.mattermost.calls'}));
+jest.mock('./utils', () => ({getPluginPath: () => '/plugins/com.mattermost.calls_v2'}));
 jest.mock('./log', () => ({logDebug: jest.fn(), logErr: jest.fn()}));
 
 const mockFetch = RestClient.fetch as unknown as jest.Mock;
@@ -193,7 +193,7 @@ describe('handleDiagCommand', () => {
 
         expect(res).toEqual({});
         const [url, opts] = mockFetch.mock.calls[1];
-        expect(url).toBe('/plugins/com.mattermost.calls/diag/report');
+        expect(url).toBe('/plugins/com.mattermost.calls_v2/diag/report');
         expect(JSON.parse(opts.body)).toEqual({
             channel_id: 'chan',
             root_id: 'root',

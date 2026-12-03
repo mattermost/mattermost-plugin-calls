@@ -25,7 +25,7 @@ const CHANNEL_ID = 'channel-id';
 const makeTrack = () => ({}) as VideoTrack;
 
 const buildState = (connectionQuality: Record<string, string> = {}, screenSharingIDs: Record<string, string> = {}) => ({
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         sessions: {
             [CHANNEL_ID]: {
                 s1: {session_id: 's1', user_id: 'u1', unmuted: true, raised_hand: 0},

@@ -22,7 +22,7 @@ const reaction = (sessionID: string, timestamp: number): Reaction => ({
 
 const buildState = (reactions: Record<string, Reaction | undefined>) => ({
     entities: {users: {currentUserId: 'user-self', profiles: {}}},
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         clientStateReducer: {channelID: CHANNEL_ID},
         sessions: {[CHANNEL_ID]: Object.fromEntries(Object.entries(reactions).map(([id, r]) => [id, {session_id: id, user_id: `user-${id}`, unmuted: false, raised_hand: 0, reaction: r}]))},
     },

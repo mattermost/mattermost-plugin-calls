@@ -36,11 +36,11 @@ const makeStore = ({withSharer = true} = {}) => {
     };
     const store = createStore(
         combineReducers({
-            'plugins-com.mattermost.calls': reducer,
+            'plugins-com.mattermost.calls_v2': reducer,
             entities: (state = {users: {currentUserId: 'me', profiles: {'user-1': {id: 'user-1'}}}, channels: {channels: {}}}) => state,
         }),
         {
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 sessions: {'channel-id': {[sharer.session_id]: sharer}},
                 screenSharingIDs: withSharer ? {'channel-id': sharer.session_id} : {},
             },
@@ -143,7 +143,7 @@ describe('syncCallClientToStore', () => {
         client.setScreenShare(null);
 
         expect(store.actions).toEqual([{type: SCREEN_SHARING_CLEARED, data: {channelID: 'channel-id'}}]);
-        expect(store.store.getState()['plugins-com.mattermost.calls'].screenSharingIDs).toEqual({});
+        expect(store.store.getState()['plugins-com.mattermost.calls_v2'].screenSharingIDs).toEqual({});
     });
 
     test.each([

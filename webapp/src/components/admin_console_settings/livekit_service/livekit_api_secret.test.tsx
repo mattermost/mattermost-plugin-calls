@@ -30,7 +30,7 @@ describe('LiveKitAPISecret', () => {
 
     const renderComponent = (props = {}, envOverrides = {}) => {
         const store = mockStore({
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 callsConfigEnvOverrides: envOverrides,
             },
         });

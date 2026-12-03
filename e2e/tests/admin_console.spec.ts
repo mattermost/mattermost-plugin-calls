@@ -37,7 +37,7 @@ test.describe('admin console', {tag: '@livekit'}, () => {
         await apiSetEnableLiveCaptions(true);
 
         // Go to the plugin settings page.
-        await page.goto(`${baseURL}/admin_console/plugins/plugin_com.mattermost.calls`);
+        await page.goto(`${baseURL}/admin_console/plugins/plugin_com.mattermost.calls_v2`);
 
         // Verify page header is present.
         await expect(page.locator('.admin-console__header')).toContainText('Calls');
@@ -52,7 +52,7 @@ test.describe('admin console', {tag: '@livekit'}, () => {
 
     test.fixme('config settings', async ({page}) => {
         // Go to the plugin settings page.
-        await page.goto(`${baseURL}/admin_console/plugins/plugin_com.mattermost.calls`);
+        await page.goto(`${baseURL}/admin_console/plugins/plugin_com.mattermost.calls_v2`);
 
         // Check radio input
         await page.getByTestId('PluginSettings.PluginStates.com+mattermost+calls.Enablefalse').click();

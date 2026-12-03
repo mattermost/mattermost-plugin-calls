@@ -4,7 +4,7 @@
 import {dmVideoEnabled} from 'src/selectors';
 
 const stateWith = (callsConfig: Record<string, unknown>) => ({
-    'plugins-com.mattermost.calls': {callsConfig},
+    'plugins-com.mattermost.calls_v2': {callsConfig},
 } as unknown as Parameters<typeof dmVideoEnabled>[0]);
 
 describe('dmVideoEnabled', () => {

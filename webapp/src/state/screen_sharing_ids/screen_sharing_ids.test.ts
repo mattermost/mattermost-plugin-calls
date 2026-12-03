@@ -10,7 +10,7 @@ const s1 = {session_id: 's1', user_id: 'u1'} as UserSessionState;
 const s2 = {session_id: 's2', user_id: 'u2'} as UserSessionState;
 
 const stateWith = (screenSharingIDs: Record<string, string>, channelID: string) => ({
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         screenSharingIDs,
         sessions: {channelA: {s1, s2}},
         clientStateReducer: {channelID},

@@ -26,7 +26,7 @@ const renderModal = (err: Error) => render(
 const joinError = (message: string, status: number) => new ClientError('http://localhost', {
     message,
     status_code: status,
-    url: '/plugins/com.mattermost.calls/livekit-token',
+    url: '/plugins/com.mattermost.calls_v2/livekit-token',
 });
 
 describe('ErrorModal', () => {

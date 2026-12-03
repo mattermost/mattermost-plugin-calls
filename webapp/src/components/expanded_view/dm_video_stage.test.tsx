@@ -85,7 +85,7 @@ describe('DMVideoStage', () => {
                     'other-user': {id: 'other-user', username: 'alice'},
                     'self-user': {id: 'self-user', username: 'kenneth', first_name: 'Kenneth', last_name: 'Moreno'},
                 }}},
-                'plugins-com.mattermost.calls': {
+                'plugins-com.mattermost.calls_v2': {
                     sessions: {'channel-id': {
                         'other-session': {session_id: 'other-session', user_id: 'other-user', unmuted: true, raised_hand: 0, reaction: reactions.other},
                         'self-session': {session_id: 'self-session', user_id: 'self-user', unmuted: true, raised_hand: 0, reaction: reactions.self},
