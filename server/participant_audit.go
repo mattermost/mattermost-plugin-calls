@@ -76,14 +76,22 @@ func (p *Plugin) logCallAttendance(call *public.Call) {
 	}
 
 	var phoneNumbers []string
+	complete := true
 	participants, err := p.store.GetParticipantsForCalls([]string{call.ID}, db.GetCallOpts{FromWriter: true})
 	if err != nil {
+		// Without this lookup the line is missing the participants only the store
+		// has (phone numbers, and anyone recorded solely there), so mark it
+		// incomplete rather than let a consumer read a short list as the full set.
+		complete = false
 		p.LogError("calls audit: failed to get participants for ended call",
 			"callID", call.ID, "err", err.Error())
 	}
 	for identity, cp := range participants[call.ID] {
 		if cp.IdentityType == public.IdentityTypePhone {
-			phoneNumbers = append(phoneNumbers, identity)
+			// These logs reach support packets and log tooling, a far wider
+			// audience than the audit report, so the line carries only the last
+			// four digits. The full numbers stay in the CSV report.
+			phoneNumbers = append(phoneNumbers, maskPhoneNumber(identity))
 			continue
 		}
 		userIDs[identity] = struct{}{}
@@ -93,11 +101,33 @@ func (p *Plugin) logCallAttendance(call *public.Call) {
 	sort.Strings(sortedUserIDs)
 	sort.Strings(phoneNumbers)
 
+	ch := p.resolveChannelName(call.ChannelID)
 	p.LogInfo("calls audit: call ended",
 		"event", "call_ended",
+		"complete", complete,
 		"callID", call.ID,
 		"channelID", call.ChannelID,
-		"channelDisplayName", p.resolveChannelName(call.ChannelID).display,
+		"channelName", ch.name,
+		"channelDisplayName", ch.display,
+		"participantCount", len(sortedUserIDs)+len(phoneNumbers),
 		"participantUserIDs", strings.Join(sortedUserIDs, ","),
 		"participantPhoneNumbers", strings.Join(phoneNumbers, ","))
+}
+
+// maskPhoneNumber reduces a phone number to its last four digits (e.g.
+// "+15551234567" -> "***4567") for logging, keeping enough to cross-reference
+// against the full numbers in the audit report without writing PII to logs. A
+// number with four or fewer digits is masked entirely, since a tail would
+// expose most of it.
+func maskPhoneNumber(number string) string {
+	digits := make([]rune, 0, len(number))
+	for _, r := range number {
+		if r >= '0' && r <= '9' {
+			digits = append(digits, r)
+		}
+	}
+	if len(digits) <= 4 {
+		return "***"
+	}
+	return "***" + string(digits[len(digits)-4:])
 }

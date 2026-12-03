@@ -141,15 +141,18 @@ func TestLogCallAttendance(t *testing.T) {
 	store, tearDown := NewTestStore(t)
 	defer tearDown()
 
-	expectLine := func(mockAPI *pluginMocks.MockAPI, call *public.Call, display string, userIDs, phoneNumbers []string) {
+	expectLine := func(mockAPI *pluginMocks.MockAPI, call *public.Call, name, display string, userIDs, phoneNumbers []string) {
 		sort.Strings(userIDs)
 		sort.Strings(phoneNumbers)
 		mockAPI.On("LogInfo", "calls audit: call ended",
 			"origin", mock.AnythingOfType("string"),
 			"event", "call_ended",
+			"complete", true,
 			"callID", call.ID,
 			"channelID", call.ChannelID,
+			"channelName", name,
 			"channelDisplayName", display,
+			"participantCount", len(userIDs)+len(phoneNumbers),
 			"participantUserIDs", strings.Join(userIDs, ","),
 			"participantPhoneNumbers", strings.Join(phoneNumbers, ",")).Once()
 	}
@@ -173,7 +176,8 @@ func TestLogCallAttendance(t *testing.T) {
 		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
 			Id: call.ChannelID, Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
 		}, nil)
-		expectLine(mockAPI, call, "Town Square", []string{recorded, legacy}, []string{phone})
+		// The log line carries only the masked number; the full one lives in the CSV.
+		expectLine(mockAPI, call, "town-square", "Town Square", []string{recorded, legacy}, []string{"***4567"})
 
 		p.logCallAttendance(call)
 	})
@@ -197,7 +201,7 @@ func TestLogCallAttendance(t *testing.T) {
 			{Id: p.botID, Username: "calls"},
 			{Id: alice, Username: "alice"},
 		}, nil)
-		expectLine(mockAPI, call, "alice, bob", []string{alice, bob}, nil)
+		expectLine(mockAPI, call, "a__b", "alice, bob", []string{alice, bob}, nil)
 
 		p.logCallAttendance(call)
 	})
@@ -212,8 +216,61 @@ func TestLogCallAttendance(t *testing.T) {
 		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, u1, 1000))
 
 		mockAPI.On("GetChannel", call.ChannelID).Return(nil, &model.AppError{Message: "boom"})
-		expectLine(mockAPI, call, "", []string{u1}, nil)
+		expectLine(mockAPI, call, "", "", []string{u1}, nil)
 
 		p.logCallAttendance(call)
 	})
+
+	t.Run("marks the line incomplete when the participant lookup fails", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+
+		// A closed store makes GetParticipantsForCalls fail, standing in for a
+		// line written while the store is down. The in-memory call.Participants
+		// still make it into the line, but the store-only data (phone numbers)
+		// is lost, so the line must advertise itself as incomplete.
+		failing, tearDownFailing := NewTestStore(t)
+		require.NoError(t, failing.Close())
+		defer tearDownFailing()
+
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}, store: failing}
+
+		u1 := model.NewId()
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId(), EndAt: 9000, Participants: []string{u1}}
+
+		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
+			Id: call.ChannelID, Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
+		}, nil)
+		mockAPI.On("LogError", "calls audit: failed to get participants for ended call",
+			"origin", mock.AnythingOfType("string"),
+			"callID", call.ID,
+			"err", mock.AnythingOfType("string")).Once()
+		mockAPI.On("LogInfo", "calls audit: call ended",
+			"origin", mock.AnythingOfType("string"),
+			"event", "call_ended",
+			"complete", false,
+			"callID", call.ID,
+			"channelID", call.ChannelID,
+			"channelName", "town-square",
+			"channelDisplayName", "Town Square",
+			"participantCount", 1,
+			"participantUserIDs", u1,
+			"participantPhoneNumbers", "").Once()
+
+		p.logCallAttendance(call)
+	})
+}
+
+func TestMaskPhoneNumber(t *testing.T) {
+	cases := map[string]string{
+		"+15551234567":   "***4567", // full E.164 number keeps only the last four digits
+		"5551234567":     "***4567", // no country code, same tail
+		"+1 (555) 12-99": "***1299", // separators are ignored, digits counted
+		"1234":           "***",     // four or fewer digits would expose the whole thing
+		"12":             "***",
+		"":               "***",
+	}
+	for input, want := range cases {
+		require.Equal(t, want, maskPhoneNumber(input), "input %q", input)
+	}
 }

@@ -47,11 +47,15 @@ func TestAddUserSession(t *testing.T) {
 	p.store = store
 
 	mockMetrics.On("ObserveAppHandlersTime", mock.AnythingOfType("string"), mock.AnythingOfType("float64"))
-	mockAPI.On("LogInfo", mock.AnythingOfType("string"),
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything).Maybe()
+	// Absorb LogInfo of any arity; the audit "call ended" line grows as fields
+	// are added, so match on the call rather than a fixed argument count.
+	for n := 1; n <= 24; n++ {
+		args := make([]any, n)
+		for i := range args {
+			args[i] = mock.Anything
+		}
+		mockAPI.On("LogInfo", args...).Maybe()
+	}
 
 	t.Run("not enabled", func(t *testing.T) {
 		defer mockAPI.AssertExpectations(t)
@@ -196,13 +200,17 @@ func TestRemoveUserSessionDMAutoEnd(t *testing.T) {
 
 	mockMetrics.On("ObserveAppHandlersTime", mock.AnythingOfType("string"), mock.AnythingOfType("float64")).Maybe()
 	mockMetrics.On("IncWebSocketEvent", mock.Anything, mock.Anything).Maybe()
-	anys := make([]interface{}, 18)
-	for i := range anys {
-		anys[i] = mock.Anything
+	// Absorb log calls of any arity; the audit "call ended" line grows as fields
+	// are added, so match on the call rather than a fixed argument count.
+	for _, method := range []string{"LogInfo", "LogDebug", "LogError"} {
+		for n := 1; n <= 24; n++ {
+			args := make([]interface{}, n)
+			for i := range args {
+				args[i] = mock.Anything
+			}
+			mockAPI.On(method, args...).Maybe()
+		}
 	}
-	mockAPI.On("LogInfo", append([]interface{}{mock.AnythingOfType("string")}, anys...)...).Maybe()
-	mockAPI.On("LogDebug", append([]interface{}{mock.AnythingOfType("string")}, anys...)...).Maybe()
-	mockAPI.On("LogError", append([]interface{}{mock.AnythingOfType("string")}, anys...)...).Maybe()
 	mockAPI.On("PublishWebSocketEvent", mock.AnythingOfType("string"), mock.Anything,
 		mock.AnythingOfType("*model.WebsocketBroadcast")).Maybe()
 
@@ -318,13 +326,17 @@ func TestRemoveUserSessionPhoneCall(t *testing.T) {
 	// Generous matcher counts: the LogInfo/LogDebug/LogError wrappers prepend an
 	// "origin" pair, and testify tolerates extra expected matchers but not extra
 	// actual args, so over-provide mock.Anything to match any key-value count.
-	anys := make([]interface{}, 18)
-	for i := range anys {
-		anys[i] = mock.Anything
+	// Absorb log calls of any arity; the audit "call ended" line grows as fields
+	// are added, so match on the call rather than a fixed argument count.
+	for _, method := range []string{"LogInfo", "LogDebug", "LogError"} {
+		for n := 1; n <= 24; n++ {
+			args := make([]interface{}, n)
+			for i := range args {
+				args[i] = mock.Anything
+			}
+			mockAPI.On(method, args...).Maybe()
+		}
 	}
-	mockAPI.On("LogInfo", append([]interface{}{mock.AnythingOfType("string")}, anys...)...).Maybe()
-	mockAPI.On("LogDebug", append([]interface{}{mock.AnythingOfType("string")}, anys...)...).Maybe()
-	mockAPI.On("LogError", append([]interface{}{mock.AnythingOfType("string")}, anys...)...).Maybe()
 	mockAPI.On("PublishWebSocketEvent", mock.AnythingOfType("string"), mock.Anything,
 		mock.AnythingOfType("*model.WebsocketBroadcast")).Maybe()
 	mockAPI.On("GetConfig").Return(&model.Config{}, nil)

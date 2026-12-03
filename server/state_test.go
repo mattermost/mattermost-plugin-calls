@@ -693,9 +693,12 @@ func TestCleanUpState(t *testing.T) {
 			mockAPI.On("LogInfo", "calls audit: call ended",
 				"origin", mock.AnythingOfType("string"),
 				"event", "call_ended",
+				"complete", true,
 				"callID", callID,
 				"channelID", channelID,
+				"channelName", "",
 				"channelDisplayName", "Town Square",
+				"participantCount", 0,
 				"participantUserIDs", "",
 				"participantPhoneNumbers", "").Once()
 
