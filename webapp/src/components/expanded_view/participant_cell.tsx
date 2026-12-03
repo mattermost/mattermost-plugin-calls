@@ -4,6 +4,7 @@
 import './participant_cell.scss';
 
 import {Reaction} from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
 import classNames from 'classnames';
 import React from 'react';
 import {useIntl} from 'react-intl';
@@ -13,7 +14,6 @@ import DotMenu, {DotMenuButton} from 'src/components/dot_menu/dot_menu';
 import {Emoji} from 'src/components/emoji/emoji';
 import {StyledDropdownMenu} from 'src/components/expanded_view/styled_components';
 import {HostControlsMenu} from 'src/components/host_controls_menu';
-import HandEmoji from 'src/components/icons/hand';
 import MutedIcon from 'src/components/icons/muted_icon';
 import {ThreeDotsButton} from 'src/components/icons/three_dots';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
@@ -125,7 +125,7 @@ export default function ParticipantCell({
 
     const innerParticipant = (
         <>
-            <div style={{position: 'relative'}}>
+            <div className='participantCell__avatarWrap'>
                 <MorphableAvatar
                     morph={morphAvatar ? avatarMorph : null}
                 >
@@ -133,10 +133,16 @@ export default function ParticipantCell({
                         size={tileSizePropsMap[size].avatarSize}
                         fontSize={tileSizePropsMap[size].fontSize}
                         border={false}
-                        borderGlowWidth={isSpeaking ? 3 : 0}
                         url={pictureURL}
                     />
                 </MorphableAvatar>
+                {isSpeaking &&
+                    <span
+                        className='participantCell__talkingRing'
+                        data-testid='talking-ring'
+                        aria-hidden={true}
+                    />
+                }
 
                 <MuteIconWrapper
                     className='participantCell__badge'
@@ -155,10 +161,10 @@ export default function ParticipantCell({
                         $isHandRaised={isHandRaised}
                         $padding={tileSizePropsMap[size].iconPadding}
                         $size={tileSizePropsMap[size].iconSize}
+                        title={formatMessage({defaultMessage: 'Hand raised'})}
+                        data-testid={'raised-hand'}
                     >
-                        <HandEmoji
-                            data-testid={'raised-hand'}
-                        />
+                        <HandRightIcon/>
                     </ReactionWrapper>
                 }
                 {!isHandRaised && reaction &&
@@ -301,13 +307,14 @@ const ReactionWrapper = styled.div<{$isHandRaised: boolean, $padding: number, $s
   left: 0;
   border-radius: 20px;
   padding: ${({$padding}) => $padding}px;
-  background: ${({$isHandRaised}) => ($isHandRaised ? 'white' : 'color-mix(in srgb, var(--calls-bg), var(--button-color) 12%)')};
+  background: ${({$isHandRaised}) => ($isHandRaised ? 'var(--color-neutral-1050)' : 'color-mix(in srgb, var(--calls-bg), var(--button-color) 12%)')};
+  color: var(--color-yellow-500);
   font-size: ${({$size}) => $size}px;
 
   svg {
     width: ${({$size}) => $size}px;
     height: ${({$size}) => $size}px;
-    fill: ${({$isHandRaised}) => ($isHandRaised ? 'var(--away-indicator)' : 'white')};
+    fill: ${({$isHandRaised}) => ($isHandRaised ? 'currentColor' : 'white')};
   }
 `;
 
