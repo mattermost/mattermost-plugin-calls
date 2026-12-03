@@ -1,7 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {act, render, screen} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import {MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {CALL_EVENT} from 'src/clients/call/constants';
@@ -27,21 +27,23 @@ describe('SpeakingWave', () => {
     const barHeights = () => Array.from(screen.getByTestId('video-tile-speaking').children)
         .map((el) => parseFloat((el as HTMLElement).style.height));
 
-    test('renders 5 bars and scales them with LiveKit audioLevel updates', () => {
+    // The bars follow the level through springs, which only move while animations run.
+    test('renders 5 bars and scales them with LiveKit audioLevel updates', async () => {
+        MotionGlobalConfig.skipAnimations = false;
         client.audioLevels.set('session-1', 0.1);
         render(<SpeakingWave sessionID='session-1'/>);
 
-        const quietHeights = barHeights();
-        expect(quietHeights).toHaveLength(5);
+        expect(barHeights()).toHaveLength(5);
         expect(client.getAudioLevel).toHaveBeenCalledWith('session-1');
+        await waitFor(() => expect(barHeights()[2]).toBeGreaterThan(20));
+        const quietHeight = barHeights()[2];
 
         client.audioLevels.set('session-1', 0.9);
         act(() => {
             client.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, ['session-1'], ['user-1']);
         });
 
-        const loudHeights = barHeights();
-        expect(loudHeights[2]).toBeGreaterThan(quietHeights[2]);
+        await waitFor(() => expect(barHeights()[2]).toBeGreaterThan(quietHeight + 10), {timeout: 2000});
     });
 
     test('unsubscribes from voice activity events on unmount', () => {
