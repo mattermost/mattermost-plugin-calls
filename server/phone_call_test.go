@@ -1370,3 +1370,20 @@ func TestHandleAddPhoneCallAfterDial(t *testing.T) {
 		require.Equal(t, []string{leg.Identity}, tc.lk.removedIdentities())
 	})
 }
+
+func TestDeclineCall(t *testing.T) {
+	t.Run("declining an unanswered call ends it and records attendance", func(t *testing.T) {
+		tc := newPhoneCallTest(t)
+		_, postID := tc.createCall(t, true)
+		tc.expectCallPostStatus(postID, callStatusDeclined)
+
+		decliner := model.NewId()
+		tc.api.On("HasPermissionToChannel", decliner, tc.channelID, model.PermissionCreatePost).Return(true)
+
+		code, err := tc.p.declineCall(tc.channelID, decliner)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, code)
+		require.Empty(t, tc.activeCallID(t))
+		tc.api.AssertExpectations(t)
+	})
+}

@@ -231,9 +231,7 @@ func (p *Plugin) dialPhoneCall(channelID, callID, userID string) {
 		}
 		unlocked = true
 		p.unlockCall(channelID)
-		if emitAttendance != nil {
-			emitAttendance()
-		}
+		emitAttendance()
 
 		p.endDMCallRoom("dialPhoneCall", channelID)
 		p.publishCallEnd(channelID, callID, callEndReasonFailed)

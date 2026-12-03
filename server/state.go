@@ -403,9 +403,7 @@ func (p *Plugin) cleanUpState() error {
 		}
 
 		p.unlockCall(call.ChannelID)
-		if emitAttendance != nil {
-			emitAttendance()
-		}
+		emitAttendance()
 	}
 
 	return nil
@@ -423,7 +421,7 @@ func (p *Plugin) cleanUpState() error {
 // call to clean up.
 func (p *Plugin) cleanCallState(call *public.Call, reason string, endReason callEndReason) (func(), error) {
 	if call == nil {
-		return nil, nil
+		return func() {}, nil
 	}
 
 	// A call that ended before it was announced (e.g. a phone call whose dial

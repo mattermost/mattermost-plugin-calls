@@ -354,9 +354,7 @@ func (p *Plugin) handleSIPNoAnswerTimer(channelID string, entry *sipNoAnswerTime
 
 	unlocked = true
 	p.unlockCall(channelID)
-	if emitAttendance != nil {
-		emitAttendance()
-	}
+	emitAttendance()
 
 	p.endDMCallRoom("handleSIPNoAnswerTimer", channelID)
 
@@ -395,9 +393,7 @@ func (p *Plugin) handleDMNoAnswer(channelID, callID string) {
 
 	unlocked = true
 	p.unlockCall(channelID)
-	if emitAttendance != nil {
-		emitAttendance()
-	}
+	emitAttendance()
 
 	p.endDMCallRoom("handleDMNoAnswer", channelID)
 

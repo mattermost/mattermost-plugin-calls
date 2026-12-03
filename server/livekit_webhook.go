@@ -228,12 +228,10 @@ func (p *Plugin) removeParticipantSession(channelID, userID, sessionID, sid stri
 	}
 	// emitAttendance, if set by endEmptyCall below, writes the audit line after
 	// the lock is released, keeping its channel lookup off the lock.
-	var emitAttendance func()
+	emitAttendance := func() {}
 	defer func() {
 		p.unlockCall(channelID)
-		if emitAttendance != nil {
-			emitAttendance()
-		}
+		emitAttendance()
 	}()
 
 	if state == nil {
@@ -403,12 +401,10 @@ func (p *Plugin) handleLiveKitRoomFinished(event *livekit.WebhookEvent) {
 	}
 	// emitAttendance, if set by endEmptyCall below, writes the audit line after
 	// the lock is released, keeping its channel lookup off the lock.
-	var emitAttendance func()
+	emitAttendance := func() {}
 	defer func() {
 		p.unlockCall(channelID)
-		if emitAttendance != nil {
-			emitAttendance()
-		}
+		emitAttendance()
 	}()
 
 	if state == nil || state.Call.EndAt > 0 {

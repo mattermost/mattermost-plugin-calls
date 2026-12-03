@@ -329,12 +329,10 @@ func (p *Plugin) hostEnd(requesterID, channelID, callID string) error {
 	}
 	// emitAttendance, if set by cleanCallState below, writes the audit line after
 	// the lock is released, keeping its channel lookup off the lock.
-	var emitAttendance func()
+	emitAttendance := func() {}
 	defer func() {
 		p.unlockCall(channelID)
-		if emitAttendance != nil {
-			emitAttendance()
-		}
+		emitAttendance()
 	}()
 
 	if state == nil {

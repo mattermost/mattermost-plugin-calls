@@ -298,16 +298,16 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 	}(time.Now())
 
 	if state == nil {
-		return nil, fmt.Errorf("call state is nil")
+		return func() {}, fmt.Errorf("call state is nil")
 	}
 
 	leavingSession, ok := state.sessions[originalConnID]
 	if !ok {
-		return nil, fmt.Errorf("session not found in call state")
+		return func() {}, fmt.Errorf("session not found in call state")
 	}
 
 	if err := p.store.DeleteCallSession(originalConnID); err != nil {
-		return nil, fmt.Errorf("failed to delete call session: %w", err)
+		return func() {}, fmt.Errorf("failed to delete call session: %w", err)
 	}
 	delete(state.sessions, originalConnID)
 
@@ -374,7 +374,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 
 		state.Recording.EndAt = time.Now().UnixMilli()
 		if err := p.updateCallJob(channelID, state.Recording); err != nil {
-			return nil, fmt.Errorf("failed to update call job: %w", err)
+			return func() {}, fmt.Errorf("failed to update call job: %w", err)
 		}
 
 		// Since MM-52346 we don't need to explicitly stop the recording here as
@@ -401,7 +401,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 
 		state.Transcription.EndAt = time.Now().UnixMilli()
 		if err := p.updateCallJob(channelID, state.Transcription); err != nil {
-			return nil, fmt.Errorf("failed to update call job: %w", err)
+			return func() {}, fmt.Errorf("failed to update call job: %w", err)
 		}
 
 		if state.Recording != nil && state.Recording.EndAt == 0 {
@@ -435,7 +435,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 	if state.LiveCaptions != nil && state.LiveCaptions.EndAt == 0 && connID == state.LiveCaptions.Props.BotConnID {
 		state.LiveCaptions.EndAt = time.Now().UnixMilli()
 		if err := p.updateCallJob(channelID, state.LiveCaptions); err != nil {
-			return nil, fmt.Errorf("failed to update call job: %w", err)
+			return func() {}, fmt.Errorf("failed to update call job: %w", err)
 		}
 	}
 
@@ -526,8 +526,9 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 		}
 	}
 
-	// Call has ended
-	var emitAttendance func()
+	// Call has ended. Default to a no-op so callers can always invoke the result
+	// without a nil check; it is replaced below only when the call actually ends.
+	emitAttendance := func() {}
 	if len(state.sessions) == 0 {
 		if state.Call.Props.ScreenStartAt > 0 {
 			state.Call.Stats.ScreenDuration += secondsSinceTimestamp(state.Call.Props.ScreenStartAt)
@@ -567,7 +568,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 	}
 
 	if err := p.store.UpdateCall(&state.Call); err != nil {
-		return nil, fmt.Errorf("failed to update call: %w", err)
+		return func() {}, fmt.Errorf("failed to update call: %w", err)
 	}
 
 	return emitAttendance, nil
@@ -702,10 +703,9 @@ func (p *Plugin) removeSession(us *session) error {
 		err = batcher.Push(func(ctx batching.Context) {
 			// Defer the audit line to PostRunCb, which runs after the call lock is
 			// released; the channel lookup must not happen under the lock.
-			if emit := removeSessionFromCall(ctx["callState"].(*callState)); emit != nil {
-				emits, _ := ctx["emitAttendance"].([]func())
-				ctx["emitAttendance"] = append(emits, emit)
-			}
+			emit := removeSessionFromCall(ctx["callState"].(*callState))
+			emits, _ := ctx["emitAttendance"].([]func())
+			ctx["emitAttendance"] = append(emits, emit)
 		})
 		if err != nil {
 			return fmt.Errorf("failed to push to batcher: %w", err)
@@ -729,9 +729,7 @@ func (p *Plugin) removeSession(us *session) error {
 	}
 	emit := removeSessionFromCall(state)
 	p.unlockCall(us.channelID)
-	if emit != nil {
-		emit()
-	}
+	emit()
 
 	return nil
 }
