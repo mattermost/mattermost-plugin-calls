@@ -47,10 +47,12 @@ import {numSessionsInCallInChannel} from 'src/state/session/selectors';
 import {Store} from 'src/types/mattermost-webapp';
 import {CallsConfig, CallsStats, CallsVersionInfo, ChannelType, PhoneCallState} from 'src/types/types';
 import {
+    getCallsClient,
     getCallsClientSessionID,
     getCallsWindow,
     getPluginPath,
     getUserIDsForSessions,
+    hasLiveCallClient,
     isDMChannel,
     isGMChannel,
     notificationsStopRinging,
@@ -773,6 +775,12 @@ export const fetchCallState = (channelID: string): ActionFuncAsync => {
                 {method: 'get'},
             );
             dispatch(loadCallState(channelID, state));
+
+            // The server's unmuted/raised_hand are stale (those fields live in LiveKit
+            // now), so overlay the live values for the call this renderer is in.
+            if (hasLiveCallClient(channelID)) {
+                getCallsClient()?.reSyncMuteAndHandState();
+            }
         } catch (err) {
             logErr('fetchCallState failed', err);
         }

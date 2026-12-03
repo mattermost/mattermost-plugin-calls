@@ -510,6 +510,10 @@ export default class CallClient extends EventEmitter {
             logWarn('CallClient: mute called with no mic track published');
             return;
         }
+        if (pub.isMuted) {
+            this.reEmitLocalMicState(true);
+            return;
+        }
         try {
             await pub.mute();
         } catch (err) {
@@ -523,11 +527,26 @@ export default class CallClient extends EventEmitter {
             logWarn('CallClient: unmute called with no mic track published');
             return;
         }
+        if (!pub.isMuted) {
+            this.reEmitLocalMicState(false);
+            return;
+        }
         try {
             await pub.unmute();
         } catch (err) {
             logErr('CallClient: unmuting microphone failed', err);
         }
+    }
+
+    // LiveKit drops a mute or unmute that matches the track's current state without
+    // emitting anything, so a UI showing the wrong state would never be corrected.
+    private reEmitLocalMicState(muted: boolean) {
+        if (!this.room) {
+            return;
+        }
+        const {userID, sessionID} = this.parseUserIdAndSessionIdFromIdentity(this.room.localParticipant);
+        logWarn(`CallClient: mic already ${muted ? 'muted' : 'unmuted'}, re-emitting state`);
+        this.emit(muted ? CALL_EVENT.MUTE : CALL_EVENT.UNMUTE, sessionID, userID);
     }
 
     public async raiseHand(): Promise<void> {
