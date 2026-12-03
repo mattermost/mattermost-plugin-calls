@@ -391,7 +391,7 @@ function ArrangedStage({arrangement, share, selfSessionID, otherSessionID}: Arra
                     />
                     }
                     <ReactionBurst
-                        sessionIDs={otherSessionID ? [otherSessionID, selfSessionID] : [selfSessionID]}
+                        sessionIDs={[selfSessionID]}
                         stageHeight={stageSize?.height}
                     />
                     {pager && arrangement.kind === 'share' &&

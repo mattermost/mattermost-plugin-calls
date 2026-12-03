@@ -1,6 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import type {Reaction} from '@mattermost/calls-common/lib/types';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {VideoTrack} from 'livekit-client';
@@ -77,7 +78,7 @@ const ownShare = (): ScreenSharingSession => ({sessionID: 'session-id', userID: 
 describe('DMVideoStage', () => {
     let client: FakeCallClient;
 
-    const makeStageElement = (otherSessionID?: string, props: Partial<React.ComponentProps<typeof DMVideoStage>> = {}) => (
+    const makeStageElement = (otherSessionID?: string, props: Partial<React.ComponentProps<typeof DMVideoStage>> = {}, reactions: {other?: Reaction, self?: Reaction} = {}) => (
         <Provider
             store={mockStore({
                 entities: {users: {profiles: {
@@ -86,8 +87,8 @@ describe('DMVideoStage', () => {
                 }}},
                 'plugins-com.mattermost.calls': {
                     sessions: {'channel-id': {
-                        'other-session': {session_id: 'other-session', user_id: 'other-user', unmuted: true, raised_hand: 0},
-                        'self-session': {session_id: 'self-session', user_id: 'self-user', unmuted: true, raised_hand: 0},
+                        'other-session': {session_id: 'other-session', user_id: 'other-user', unmuted: true, raised_hand: 0, reaction: reactions.other},
+                        'self-session': {session_id: 'self-session', user_id: 'self-user', unmuted: true, raised_hand: 0, reaction: reactions.self},
                     }},
                 },
             })}
@@ -142,6 +143,23 @@ describe('DMVideoStage', () => {
             {sessionID: 'other-session', size: 'stage', isSelf: 'false', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
             {sessionID: 'self-session', size: 'small', isSelf: 'true', isSharingScreen: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
         ]);
+    });
+
+    test('floats the reaction burst for our own reactions only, never for the other person', () => {
+        const reaction = (sessionID: string, timestamp: number): Reaction => ({
+            user_id: `${sessionID}-user`,
+            session_id: sessionID,
+            timestamp,
+            displayName: sessionID,
+            emoji: {name: 'smile', unified: '1F604'},
+        });
+        const {rerender} = renderStage('other-session');
+
+        rerender(makeStageElement('other-session', {}, {other: reaction('other-session', 1)}));
+        expect(screen.queryByTestId('calls-reaction-burst')).not.toBeInTheDocument();
+
+        rerender(makeStageElement('other-session', {}, {other: reaction('other-session', 1), self: reaction('self-session', 2)}));
+        expect(screen.getByTestId('calls-reaction-burst')).toBeInTheDocument();
     });
 
     test('shows the person being called as a camera-off tile filling the stage, with our self view, while ringing', () => {

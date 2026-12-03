@@ -14,7 +14,6 @@ import {Overlay, Tooltip} from 'react-bootstrap';
 import {defineMessage, MessageDescriptor, useIntl} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
 import Avatar from 'src/components/avatar/avatar';
-import {Emoji} from 'src/components/emoji/emoji';
 import MutedIcon from 'src/components/icons/muted_icon';
 import ScreenIcon from 'src/components/icons/screen_icon';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
@@ -23,6 +22,7 @@ import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {getUserDisplayName} from 'src/utils';
 
 import SpeakingWave from './speaking_wave';
+import TileReaction, {TILE_REACTION_MS} from './tile_reaction';
 
 export type VideoTileSize = 'stage' | 'large' | 'small';
 
@@ -56,11 +56,15 @@ const AVATAR_FONT_SIZE_PX: Record<VideoTileSize, number> = {
     small: 12,
 };
 
-const BADGE_EMOJI_SIZE_PX = 14;
+const REACTION_EMOJI_SIZE_PX: Record<VideoTileSize, number> = {
+    stage: 64,
+    large: 40,
+    small: 24,
+};
 
-// A reaction pops on the tile briefly; the reaction stream keeps it for longer.
-export const TILE_REACTION_MS = 2500;
+export {TILE_REACTION_MS};
 
+// A reaction pops on the tile for a few seconds; the reaction stream keeps it for longer.
 function useTileReaction(reaction: UserSessionState['reaction']) {
     const [shown, setShown] = useState(reaction);
 
@@ -262,13 +266,12 @@ export default function VideoTile({
                 </div>
             )}
 
-            {!hideOverlays && reaction && (
-                <div className='VideoTile__badge VideoTile__badge--topLeft'>
-                    <Emoji
-                        emoji={reaction.emoji}
-                        size={BADGE_EMOJI_SIZE_PX}
-                    />
-                </div>
+            {!hideOverlays && !isSelf && reaction && (
+                <TileReaction
+                    key={reaction.timestamp}
+                    emoji={reaction.emoji}
+                    sizePx={REACTION_EMOJI_SIZE_PX[size]}
+                />
             )}
 
             {/* Top-right corner: status badges in a row, the connection first, then a raised hand. */}

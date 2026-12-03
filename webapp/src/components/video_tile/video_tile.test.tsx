@@ -6,6 +6,7 @@ import {UserProfile} from '@mattermost/types/users';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {VideoTrack} from 'livekit-client';
+import {MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {createIntl, RawIntlProvider} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
@@ -68,6 +69,14 @@ const startPlaying = (container: HTMLElement) => {
 describe('VideoTile', () => {
     let pause: jest.SpyInstance;
     let play: jest.SpyInstance;
+
+    beforeAll(() => {
+        MotionGlobalConfig.skipAnimations = true;
+    });
+
+    afterAll(() => {
+        MotionGlobalConfig.skipAnimations = false;
+    });
 
     beforeEach(() => {
         pause = jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
@@ -267,6 +276,7 @@ describe('VideoTile', () => {
         expect(screen.queryByTestId('video-tile-sharing-screen')).not.toBeInTheDocument();
         expect(screen.queryByTestId('video-tile-speaking')).not.toBeInTheDocument();
         expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
+        expect(screen.queryByTestId('video-tile-reaction')).not.toBeInTheDocument();
         expect(container.querySelector('.VideoTile__badge')).not.toBeInTheDocument();
         expect(screen.queryByTestId('video-tile-poor-connection')).not.toBeInTheDocument();
         expect(screen.getByRole('img', {name: 'Marco Rinaldi (you): camera off, poor connection'})).toBeInTheDocument();
@@ -310,7 +320,7 @@ describe('VideoTile', () => {
         expect(Array.from(corner?.children ?? []).map((el) => el.getAttribute('data-testid'))).toEqual(['video-tile-poor-connection', 'video-tile-hand-raised']);
         expect(screen.getByTestId('video-tile-hand-raised')).toHaveAttribute('title', 'Hand raised');
         expect(screen.getByTestId('video-tile-hand-raised').querySelector('svg')).toBeInTheDocument();
-        expect(container.querySelector('.VideoTile__badge--topLeft')).toHaveTextContent('smile');
+        expect(screen.getByTestId('video-tile-reaction')).toHaveTextContent('smile');
     });
 
     test('keeps the corner empty when nothing needs a badge', () => {
@@ -320,10 +330,37 @@ describe('VideoTile', () => {
         expect(screen.getByText('smile')).toBeInTheDocument();
     });
 
-    test('shows a reaction badge', () => {
+    test('pops a reaction in the middle of the tile, hidden from screen readers', () => {
         renderTile({session: {...session, reaction}});
 
-        expect(screen.getByText('smile')).toBeInTheDocument();
+        const popup = screen.getByTestId('video-tile-reaction');
+        expect(popup).toHaveTextContent('smile');
+        expect(popup).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test.each([
+        ['on the self tile', {isSelf: true}],
+        ['when overlays are hidden', {hideOverlays: true}],
+    ])('does not pop a reaction %s', (_, props) => {
+        renderTile({...props, session: {...session, reaction}});
+
+        expect(screen.queryByTestId('video-tile-reaction')).not.toBeInTheDocument();
+    });
+
+    test('replays the pop for a new reaction that arrives while one is showing', () => {
+        const {rerender, allProps} = renderTile({session: {...session, reaction}});
+        const first = screen.getByTestId('video-tile-reaction');
+
+        rerender(
+            <RawIntlProvider value={intl}>
+                <VideoTile
+                    {...allProps}
+                    session={{...session, reaction: {...reaction, timestamp: 2}}}
+                />
+            </RawIntlProvider>,
+        );
+
+        expect(screen.getByTestId('video-tile-reaction')).not.toBe(first);
     });
 
     describe('turning the camera off and on again', () => {
@@ -366,7 +403,8 @@ describe('VideoTile', () => {
         });
     });
 
-    test('pops the reaction on the tile for 2.5 seconds, and again for a new reaction', () => {
+    test('pops the reaction on the tile for 5 seconds, and again for a new reaction', () => {
+        expect(TILE_REACTION_MS).toBe(5000);
         jest.useFakeTimers();
         try {
             const {rerender, allProps} = renderTile({session: {...session, reaction}});
