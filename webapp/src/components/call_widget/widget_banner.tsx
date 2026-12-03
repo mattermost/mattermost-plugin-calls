@@ -19,8 +19,8 @@ type Props = {
     onLeftButtonClick?: () => void,
     onRightButtonClick?: () => void,
     onCloseButtonClick?: () => void,
-    leftButton?: typeof DefaultLeftButton;
-    rightButton?: typeof DefaultRightButton;
+    leftButton?: React.ElementType;
+    rightButton?: React.ElementType;
 }
 
 const colorMap: { [key: string]: string } = {

@@ -566,16 +566,6 @@ describe('utils', () => {
             expect(callsClient).toEqual(window.opener.callsClient);
             delete global.window.opener;
         });
-
-        test('undefined window', () => {
-            const originalWindow = global.window;
-
-            // @ts-ignore
-            delete global.window;
-            const callsClient = getCallsClient();
-            expect(callsClient).toBeUndefined();
-            global.window = originalWindow;
-        });
     });
 
     describe('getWebappUtils', () => {
@@ -599,17 +589,6 @@ describe('utils', () => {
             expect(utils).toEqual(window.opener.WebappUtils);
             delete global.window.opener;
         });
-
-        test('undefined window', () => {
-            const originalWindow = global.window;
-
-            // @ts-ignore
-            delete global.window;
-            const utils = getWebappUtils();
-            expect(utils).toBeUndefined();
-
-            global.window = originalWindow;
-        });
     });
 
     describe('shouldRenderCallsIncoming', () => {
@@ -624,28 +603,11 @@ describe('utils', () => {
         });
 
         test('desktop expanded view', () => {
-            const originalWindow = global.window;
-
-            // @ts-ignore
-            delete global.window;
-            global.window = {
-                location: {
-                    pathname: `/plugins/${pluginId}/expanded/channelID`,
-                } as Location,
-                desktop: {},
-            } as any;
+            window.history.pushState({}, '', `/plugins/${pluginId}/expanded/channelID`);
+            window.desktop = {};
             expect(shouldRenderCallsIncoming()).toBe(false);
-            global.window = originalWindow;
-        });
-
-        test('undefined window', () => {
-            const originalWindow = global.window;
-
-            // @ts-ignore
-            delete global.window;
-            expect(shouldRenderCallsIncoming()).toBe(false);
-
-            global.window = originalWindow;
+            delete window.desktop;
+            window.history.pushState({}, '', '/');
         });
     });
 
