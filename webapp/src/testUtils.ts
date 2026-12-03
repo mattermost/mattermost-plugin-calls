@@ -3,10 +3,11 @@
 
 import {applyMiddleware, combineReducers, createStore} from 'redux';
 import {thunk} from 'redux-thunk';
+import {pluginId} from 'src/manifest';
 
 export const mockStore = (initialState = {}) => {
     const reducer = combineReducers({
-        'plugins-com.mattermost.calls': (state = {}) => state,
+        [`plugins-${pluginId}`]: (state = {}) => state,
         entities: (state = {}) => state,
     });
 

@@ -8,7 +8,7 @@ import {flushAndGetLogs, flushLogsToAccumulated, getClientLogs, logDebug, logErr
 
 // Mock the manifest
 jest.mock('./manifest', () => ({
-    pluginId: 'com.mattermost.calls',
+    pluginId: 'com.mattermost.calls_v2',
 }));
 
 // Mock getPersistentStorage

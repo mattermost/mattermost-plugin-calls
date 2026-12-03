@@ -14,7 +14,7 @@ test.describe('livekit framework smoke', {tag: '@livekit-smoke'}, () => {
         test.use({storageState: adminState.storageStatePath});
 
         test('LiveKit URL field renders', async ({page}) => {
-            await page.goto(`${baseURL}/admin_console/plugins/plugin_com.mattermost.calls`);
+            await page.goto(`${baseURL}/admin_console/plugins/plugin_com.mattermost.calls_v2`);
 
             // The Calls header rendering proves the plugin booted without a fatal
             // config error when MM_CALLS_LIVE_KIT_* env vars are applied.

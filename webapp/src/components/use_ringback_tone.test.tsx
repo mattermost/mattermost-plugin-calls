@@ -27,7 +27,7 @@ type StateOptions = {
 };
 
 const buildState = ({channelType = 'D', ringingEnabled = true, phone = false, sipState, otherSessions = false}: StateOptions) => ({
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         calls: {
             'channel-id': {
                 ID: 'call-id',

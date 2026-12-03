@@ -22,7 +22,7 @@ describe('followThread', () => {
         dispatch: jest.fn(),
         getState: () => ({
             entities: {users: {currentUserId: 'userID'}},
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 calls: {channelID: {threadID}},
             },
         }),
