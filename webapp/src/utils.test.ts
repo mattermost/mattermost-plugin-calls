@@ -984,15 +984,15 @@ describe('lowerHandOnUnmute', () => {
         window.localStorage.removeItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE);
     });
 
-    test('defaults to off when unset', () => {
-        expect(lowerHandOnUnmute()).toBe(false);
+    test('defaults to on when unset', () => {
+        expect(lowerHandOnUnmute()).toBe(true);
     });
 
-    test('is on only when explicitly set to on', () => {
-        window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'on');
-        expect(lowerHandOnUnmute()).toBe(true);
-
+    test('is off only when explicitly set to off', () => {
         window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'off');
         expect(lowerHandOnUnmute()).toBe(false);
+
+        window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'on');
+        expect(lowerHandOnUnmute()).toBe(true);
     });
 });

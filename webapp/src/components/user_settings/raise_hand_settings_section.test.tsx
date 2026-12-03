@@ -33,48 +33,48 @@ describe('RaiseHandSettingsSection', () => {
         expect(screen.queryByLabelText('On')).not.toBeInTheDocument();
     });
 
-    test('defaults to off when nothing is stored', async () => {
+    test('defaults to on when nothing is stored', async () => {
         renderComponent();
         await openSection();
 
         expect(screen.getByText('Lower hand when I unmute for more than 3 seconds')).toBeInTheDocument();
-        expect(screen.getByLabelText('On')).not.toBeChecked();
-        expect(screen.getByLabelText('Off')).toBeChecked();
+        expect(screen.getByLabelText('On')).toBeChecked();
+        expect(screen.getByLabelText('Off')).not.toBeChecked();
     });
 
     test('shows the stored value as selected', async () => {
-        window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'on');
+        window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'off');
         renderComponent();
         await openSection();
 
-        expect(screen.getByLabelText('On')).toBeChecked();
-        expect(screen.getByLabelText('Off')).not.toBeChecked();
+        expect(screen.getByLabelText('Off')).toBeChecked();
+        expect(screen.getByLabelText('On')).not.toBeChecked();
     });
 
     test('persists the selection to localStorage only on save', async () => {
         renderComponent();
         await openSection();
 
-        await userEvent.click(screen.getByLabelText('On'));
-        expect(screen.getByLabelText('On')).toBeChecked();
+        await userEvent.click(screen.getByLabelText('Off'));
+        expect(screen.getByLabelText('Off')).toBeChecked();
         expect(window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE)).toBeNull();
 
         await userEvent.click(screen.getByText('Save'));
-        expect(window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE)).toBe('on');
+        expect(window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE)).toBe('off');
     });
 
     test('discards the selection on cancel', async () => {
-        window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'off');
+        window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'on');
         renderComponent();
         await openSection();
 
-        await userEvent.click(screen.getByLabelText('On'));
+        await userEvent.click(screen.getByLabelText('Off'));
         await userEvent.click(screen.getByText('Cancel'));
-        expect(window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE)).toBe('off');
+        expect(window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE)).toBe('on');
 
         await openSection();
-        expect(screen.getByLabelText('Off')).toBeChecked();
-        expect(screen.getByLabelText('On')).not.toBeChecked();
+        expect(screen.getByLabelText('On')).toBeChecked();
+        expect(screen.getByLabelText('Off')).not.toBeChecked();
     });
 
     test('collapses on save and on cancel', async () => {

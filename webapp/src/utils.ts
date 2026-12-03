@@ -627,7 +627,8 @@ export function mirrorSelfView() {
 }
 
 export function lowerHandOnUnmute() {
-    return window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE) === 'on';
+    // Defaults to on when unset.
+    return window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE) !== 'off';
 }
 
 // Ported from mattermost-redux/src/utils/browser_info.ts
