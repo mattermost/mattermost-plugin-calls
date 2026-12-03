@@ -785,7 +785,8 @@ func (tc *phoneCallTest) endCall(t *testing.T) {
 	}
 	defer tc.p.unlockCall(tc.channelID)
 	if assert.NotNil(t, state) {
-		assert.NoError(t, tc.p.cleanCallState(&state.Call, "test", callEndReasonNormal))
+		_, err = tc.p.cleanCallState(&state.Call, "test", callEndReasonNormal)
+		assert.NoError(t, err)
 	}
 }
 

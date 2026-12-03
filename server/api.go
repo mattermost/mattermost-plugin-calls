@@ -361,9 +361,16 @@ func (p *Plugin) declineCall(channelID, userID string) (int, error) {
 		return http.StatusInternalServerError, fmt.Errorf("failed to lock call: %w", err)
 	}
 	unlocked := false
+	// emitAttendance, if set by cleanCallState below, writes the audit line. It
+	// runs here after the lock is released (the lock is always released by the
+	// time this deferred func returns), keeping its channel lookup off the lock.
+	var emitAttendance func()
 	defer func() {
 		if !unlocked {
 			p.unlockCall(channelID)
+		}
+		if emitAttendance != nil {
+			emitAttendance()
 		}
 	}()
 
@@ -389,7 +396,8 @@ func (p *Plugin) declineCall(channelID, userID string) (int, error) {
 
 	p.cancelDMNoAnswerTimer(channelID)
 
-	if err := p.cleanCallState(&state.Call, "dm_declined", callEndReasonDeclined); err != nil {
+	emitAttendance, err = p.cleanCallState(&state.Call, "dm_declined", callEndReasonDeclined)
+	if err != nil {
 		return http.StatusInternalServerError, fmt.Errorf("failed to clean call state: %w", err)
 	}
 
@@ -1660,7 +1668,15 @@ func (p *Plugin) handleLiveKitSIPParticipantLeft(event *livekit.WebhookEvent) {
 		p.LogError("handleLiveKitSIPParticipantLeft: failed to lock call", "channelID", channelID, "err", err.Error())
 		return
 	}
-	defer p.unlockCall(channelID)
+	// emitAttendance, if set below, writes the audit line after the lock is
+	// released, keeping its channel lookup off the lock.
+	var emitAttendance func()
+	defer func() {
+		p.unlockCall(channelID)
+		if emitAttendance != nil {
+			emitAttendance()
+		}
+	}()
 
 	if state == nil {
 		p.LogDebug("handleLiveKitSIPParticipantLeft: no active call", "channelID", channelID)
@@ -1704,7 +1720,8 @@ func (p *Plugin) handleLiveKitSIPParticipantLeft(event *livekit.WebhookEvent) {
 		endReason := phoneLegEndReason(participant.GetDisconnectReason(), answered)
 		p.publishCallEnd(channelID, state.Call.ID, endReason)
 
-		if err := p.cleanCallState(&state.Call, "sip_hangup", endReason); err != nil {
+		emitAttendance, err = p.cleanCallState(&state.Call, "sip_hangup", endReason)
+		if err != nil {
 			p.LogError("handleLiveKitSIPParticipantLeft: failed to clean call state",
 				"channelID", channelID, "err", err.Error())
 		}

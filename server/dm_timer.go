@@ -347,12 +347,16 @@ func (p *Plugin) handleSIPNoAnswerTimer(channelID string, entry *sipNoAnswerTime
 		"reason", reason,
 		"nodeID", p.nodeID)
 
-	if err := p.cleanCallState(&state.Call, reason, endReason); err != nil {
+	emitAttendance, err := p.cleanCallState(&state.Call, reason, endReason)
+	if err != nil {
 		p.LogError("handleSIPNoAnswerTimer: failed to clean call state", "channelID", channelID, "err", err.Error())
 	}
 
 	unlocked = true
 	p.unlockCall(channelID)
+	if emitAttendance != nil {
+		emitAttendance()
+	}
 
 	p.endDMCallRoom("handleSIPNoAnswerTimer", channelID)
 
@@ -384,12 +388,16 @@ func (p *Plugin) handleDMNoAnswer(channelID, callID string) {
 
 	logCallID := state.Call.ID
 
-	if err := p.cleanCallState(&state.Call, "dm_no_answer", callEndReasonNoAnswer); err != nil {
+	emitAttendance, err := p.cleanCallState(&state.Call, "dm_no_answer", callEndReasonNoAnswer)
+	if err != nil {
 		p.LogError("handleDMNoAnswer: failed to clean call state", "channelID", channelID, "err", err.Error())
 	}
 
 	unlocked = true
 	p.unlockCall(channelID)
+	if emitAttendance != nil {
+		emitAttendance()
+	}
 
 	p.endDMCallRoom("handleDMNoAnswer", channelID)
 

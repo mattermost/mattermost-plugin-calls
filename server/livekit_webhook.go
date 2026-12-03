@@ -226,7 +226,15 @@ func (p *Plugin) removeParticipantSession(channelID, userID, sessionID, sid stri
 		p.LogError("removeParticipantSession: failed to lock call", "channelID", channelID, "err", err.Error())
 		return
 	}
-	defer p.unlockCall(channelID)
+	// emitAttendance, if set by endEmptyCall below, writes the audit line after
+	// the lock is released, keeping its channel lookup off the lock.
+	var emitAttendance func()
+	defer func() {
+		p.unlockCall(channelID)
+		if emitAttendance != nil {
+			emitAttendance()
+		}
+	}()
 
 	if state == nil {
 		p.LogDebug("removeParticipantSession: no active call",
@@ -368,7 +376,7 @@ func (p *Plugin) removeParticipantSession(channelID, userID, sessionID, sid stri
 	// ends here.
 	if !humanParticipantsRemain(state.sessions, p.getBotID()) {
 		p.stopOngoingJobs(state, channelID)
-		p.endEmptyCall(state, channelID, "last_human_left")
+		emitAttendance = p.endEmptyCall(state, channelID, "last_human_left")
 		return
 	}
 
@@ -393,7 +401,15 @@ func (p *Plugin) handleLiveKitRoomFinished(event *livekit.WebhookEvent) {
 		p.LogError("handleLiveKitRoomFinished: failed to lock call", "channelID", channelID, "err", err.Error())
 		return
 	}
-	defer p.unlockCall(channelID)
+	// emitAttendance, if set by endEmptyCall below, writes the audit line after
+	// the lock is released, keeping its channel lookup off the lock.
+	var emitAttendance func()
+	defer func() {
+		p.unlockCall(channelID)
+		if emitAttendance != nil {
+			emitAttendance()
+		}
+	}()
 
 	if state == nil || state.Call.EndAt > 0 {
 		p.LogDebug("handleLiveKitRoomFinished: no active call", "channelID", channelID)
@@ -434,13 +450,16 @@ func (p *Plugin) handleLiveKitRoomFinished(event *livekit.WebhookEvent) {
 	}
 	state.sessions = map[string]*public.CallSession{}
 
-	p.endEmptyCall(state, channelID, "room_finished")
+	emitAttendance = p.endEmptyCall(state, channelID, "room_finished")
 }
 
 // endEmptyCall ends a call whose last session has gone, mirroring the WebSocket
 // leave path so the call post, stats and channel-wide event stay consistent.
 // Caller must hold the call lock.
-func (p *Plugin) endEmptyCall(state *callState, channelID, reason string) {
+// endEmptyCall returns an emitAttendance closure that writes the "call ended"
+// audit line. That closure makes a network call to resolve the channel name, so
+// the caller must run it after releasing the call lock.
+func (p *Plugin) endEmptyCall(state *callState, channelID, reason string) func() {
 	if state.Call.Props.ScreenStartAt > 0 {
 		state.Call.Stats.ScreenDuration += secondsSinceTimestamp(state.Call.Props.ScreenStartAt)
 	}
@@ -466,7 +485,8 @@ func (p *Plugin) endEmptyCall(state *callState, channelID, reason string) {
 		"nodeID", p.nodeID,
 		"reason", reason,
 		"sessionCount", 0)
-	p.logCallAttendance(&state.Call)
+	// Gather the attendance line under the lock; the caller writes it after unlock.
+	emitAttendance := p.collectCallAttendance(&state.Call)
 
 	p.publishCallEnd(channelID, state.Call.ID, endReason)
 
@@ -477,6 +497,8 @@ func (p *Plugin) endEmptyCall(state *callState, channelID, reason string) {
 	if _, err := p.updateCallPostEnded(state.Call.PostID, participants, endReason); err != nil {
 		p.LogError("endEmptyCall: failed to update call post", "channelID", channelID, "err", err.Error())
 	}
+
+	return emitAttendance
 }
 
 // Screen sharing, driven by LiveKit track events rather than a WebSocket

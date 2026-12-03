@@ -63,13 +63,16 @@ func (p *Plugin) recordScreenShareBackstop(call *public.Call) {
 	}
 }
 
-// logCallAttendance writes one line per ended call listing everyone who joined,
-// so log consumers don't have to rebuild attendance from the per-join lines.
-// Participants are the union of calls_v2_participants and call.Participants, as
-// in the audit report, so a call that started before auditing still lists its
-// attendees. Plugin log values are stringified over RPC, so lists are joined
-// into comma-separated strings rather than passed as slices.
-func (p *Plugin) logCallAttendance(call *public.Call) {
+// collectCallAttendance gathers everything the "call ended" audit line needs
+// while the call lock is held, and returns a closure that writes the line. The
+// closure resolves the channel name, which is a network call, and logs; callers
+// must run it after releasing the call lock so no network call is made under it.
+//
+// The attendance list is the union of calls_v2_participants and call.Participants,
+// as in the audit report, so a call that started before auditing still lists its
+// attendees. Plugin log values are stringified over RPC, so lists are joined into
+// comma-separated strings rather than passed as slices.
+func (p *Plugin) collectCallAttendance(call *public.Call) func() {
 	userIDs := map[string]struct{}{}
 	for _, id := range call.Participants {
 		userIDs[id] = struct{}{}
@@ -101,17 +104,23 @@ func (p *Plugin) logCallAttendance(call *public.Call) {
 	sort.Strings(sortedUserIDs)
 	sort.Strings(phoneNumbers)
 
-	ch := p.resolveChannelName(call.ChannelID)
-	p.LogInfo("calls audit: call ended",
-		"event", "call_ended",
-		"complete", complete,
-		"callID", call.ID,
-		"channelID", call.ChannelID,
-		"channelName", ch.name,
-		"channelDisplayName", ch.display,
-		"participantCount", len(sortedUserIDs)+len(phoneNumbers),
-		"participantUserIDs", strings.Join(sortedUserIDs, ","),
-		"participantPhoneNumbers", strings.Join(phoneNumbers, ","))
+	// Snapshot the IDs so the returned closure reads nothing from the call once
+	// the lock is released.
+	callID := call.ID
+	channelID := call.ChannelID
+	return func() {
+		ch := p.resolveChannelName(channelID)
+		p.LogInfo("calls audit: call ended",
+			"event", "call_ended",
+			"complete", complete,
+			"callID", callID,
+			"channelID", channelID,
+			"channelName", ch.name,
+			"channelDisplayName", ch.display,
+			"participantCount", len(sortedUserIDs)+len(phoneNumbers),
+			"participantUserIDs", strings.Join(sortedUserIDs, ","),
+			"participantPhoneNumbers", strings.Join(phoneNumbers, ","))
+	}
 }
 
 // maskPhoneNumber reduces a phone number to its last four digits (e.g.

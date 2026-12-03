@@ -179,7 +179,7 @@ func TestLogCallAttendance(t *testing.T) {
 		// The log line carries only the masked number; the full one lives in the CSV.
 		expectLine(mockAPI, call, "town-square", "Town Square", []string{recorded, legacy}, []string{"***4567"})
 
-		p.logCallAttendance(call)
+		p.collectCallAttendance(call)()
 	})
 
 	t.Run("synthesizes a direct message display name from its members", func(t *testing.T) {
@@ -203,7 +203,7 @@ func TestLogCallAttendance(t *testing.T) {
 		}, nil)
 		expectLine(mockAPI, call, "a__b", "alice, bob", []string{alice, bob}, nil)
 
-		p.logCallAttendance(call)
+		p.collectCallAttendance(call)()
 	})
 
 	t.Run("still logs with a blank display name when the channel can't be fetched", func(t *testing.T) {
@@ -218,7 +218,7 @@ func TestLogCallAttendance(t *testing.T) {
 		mockAPI.On("GetChannel", call.ChannelID).Return(nil, &model.AppError{Message: "boom"})
 		expectLine(mockAPI, call, "", "", []string{u1}, nil)
 
-		p.logCallAttendance(call)
+		p.collectCallAttendance(call)()
 	})
 
 	t.Run("marks the line incomplete when the participant lookup fails", func(t *testing.T) {
@@ -257,7 +257,7 @@ func TestLogCallAttendance(t *testing.T) {
 			"participantUserIDs", u1,
 			"participantPhoneNumbers", "").Once()
 
-		p.logCallAttendance(call)
+		p.collectCallAttendance(call)()
 	})
 }
 

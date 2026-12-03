@@ -396,12 +396,16 @@ func (p *Plugin) cleanUpState() error {
 			continue
 		}
 
-		if err := p.cleanCallState(call, "cleanup_on_restart", callEndReasonNormal); err != nil {
+		emitAttendance, err := p.cleanCallState(call, "cleanup_on_restart", callEndReasonNormal)
+		if err != nil {
 			p.unlockCall(call.ChannelID)
 			return fmt.Errorf("failed to clean up state: %w", err)
 		}
 
 		p.unlockCall(call.ChannelID)
+		if emitAttendance != nil {
+			emitAttendance()
+		}
 	}
 
 	return nil
@@ -412,9 +416,14 @@ func (p *Plugin) cleanUpState() error {
 // the call to end (e.g. host_end, cleanup_on_restart) for forensic logging.
 // endReason is what the call post should say happened; reason is the coarser label the call-ended
 // log line carries.
-func (p *Plugin) cleanCallState(call *public.Call, reason string, endReason callEndReason) error {
+//
+// It returns an emitAttendance closure that writes the "call ended" audit line.
+// That closure makes a network call to resolve the channel name, so the caller
+// must run it after releasing the call lock. It is nil only when there is no
+// call to clean up.
+func (p *Plugin) cleanCallState(call *public.Call, reason string, endReason callEndReason) (func(), error) {
 	if call == nil {
-		return nil
+		return nil, nil
 	}
 
 	// A call that ended before it was announced (e.g. a phone call whose dial
@@ -447,7 +456,8 @@ func (p *Plugin) cleanCallState(call *public.Call, reason string, endReason call
 		"nodeID", p.nodeID,
 		"reason", reason,
 		"sessionsDeleted", deleted)
-	p.logCallAttendance(call)
+	// Gather the attendance line under the lock; the caller writes it after unlock.
+	emitAttendance := p.collectCallAttendance(call)
 
 	jobs, err := p.store.GetActiveCallJobs(call.ID, db.GetCallJobOpts{
 		FromWriter: true,
@@ -471,7 +481,7 @@ func (p *Plugin) cleanCallState(call *public.Call, reason string, endReason call
 		}
 	}
 
-	return p.store.UpdateCall(call)
+	return emitAttendance, p.store.UpdateCall(call)
 }
 
 func setCallEnded(call *public.Call) {
