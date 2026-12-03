@@ -1387,3 +1387,26 @@ func TestDeclineCall(t *testing.T) {
 		tc.api.AssertExpectations(t)
 	})
 }
+
+func TestHandleDMNoAnswer(t *testing.T) {
+	t.Run("an unanswered call is ended as no answer", func(t *testing.T) {
+		tc := newPhoneCallTest(t)
+		callID, postID := tc.createCall(t, true)
+		tc.expectCallPostStatus(postID, callStatusNoAnswer)
+
+		tc.p.handleDMNoAnswer(tc.channelID, callID)
+
+		require.Empty(t, tc.activeCallID(t))
+		tc.api.AssertExpectations(t)
+	})
+
+	t.Run("a mismatched call id is left alone", func(t *testing.T) {
+		tc := newPhoneCallTest(t)
+		callID, _ := tc.createCall(t, true)
+
+		tc.p.handleDMNoAnswer(tc.channelID, model.NewId())
+
+		require.Equal(t, callID, tc.activeCallID(t))
+		tc.api.AssertNotCalled(t, "UpdatePost", mock.Anything)
+	})
+}
