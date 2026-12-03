@@ -79,6 +79,11 @@ func (p *Plugin) OnActivate() (retErr error) {
 		return fmt.Errorf("disabled by environment flag")
 	}
 
+	if p.isCallsV1Enabled() {
+		p.LogError(errCallsV1Enabled.Error())
+		return errCallsV1Enabled
+	}
+
 	p.LogInfo("FIPS mode status", "fips_mode", fips140.Enabled())
 
 	bundlePath, err := p.API.GetBundlePath()
@@ -101,6 +106,11 @@ func (p *Plugin) OnActivate() (retErr error) {
 			}
 		}
 	}()
+
+	if err := p.importFromV1(); err != nil {
+		p.LogError(err.Error())
+		return err
+	}
 
 	p.licenseChecker = enterprise.NewLicenseChecker(p.API)
 

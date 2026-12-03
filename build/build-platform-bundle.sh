@@ -48,7 +48,8 @@ echo "Running make dist"
 make dist
 
 DIST_DIR="$REPO_ROOT/dist"
-PLUGIN_DIR="$DIST_DIR/com.mattermost.calls"
+PLUGIN_ID=$(jq -r '.id' "$REPO_ROOT/plugin.json")
+PLUGIN_DIR="$DIST_DIR/$PLUGIN_ID"
 SERVER_DIST="$PLUGIN_DIR/server/dist"
 MANIFEST="$PLUGIN_DIR/plugin.json"
 BINARY="plugin-${PLATFORM}"
@@ -74,19 +75,19 @@ jq --arg platform "$PLATFORM" --arg path "server/dist/${BINARY}" \
 mv "$tmp" "$MANIFEST"
 
 VERSION=$(jq -r '.version' "$MANIFEST")
-BUNDLE_NAME="com.mattermost.calls-${VERSION/+/-}-${PLATFORM}-slim.tar.gz"
+BUNDLE_NAME="${PLUGIN_ID}-${VERSION/+/-}-${PLATFORM}-slim.tar.gz"
 BUNDLE="$DIST_DIR/$BUNDLE_NAME"
 
 echo "Repackaging as ${BUNDLE_NAME}..."
 cd "$DIST_DIR"
 if [[ "$(uname)" == "Darwin" ]]; then
-    tar --disable-copyfile -czf "$BUNDLE_NAME" com.mattermost.calls/
+    tar --disable-copyfile -czf "$BUNDLE_NAME" "$PLUGIN_ID/"
 else
-    tar -czf "$BUNDLE_NAME" com.mattermost.calls/
+    tar -czf "$BUNDLE_NAME" "$PLUGIN_ID/"
 fi
 
 BUNDLE_SIZE=$(ls -lh "$BUNDLE" | awk '{print $5}')
-ORIGINAL_BUNDLE="$DIST_DIR/com.mattermost.calls-${VERSION}.tar.gz"
+ORIGINAL_BUNDLE="$DIST_DIR/${PLUGIN_ID}-${VERSION}.tar.gz"
 
 if [[ "$(uname)" == "Darwin" ]]; then
     BUNDLE_CREATED=$(stat -f "%Sm" -t "%Y-%m-%d %H:%M:%S" "$BUNDLE")

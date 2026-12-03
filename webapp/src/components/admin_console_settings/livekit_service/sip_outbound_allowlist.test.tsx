@@ -36,7 +36,7 @@ describe('SIPOutboundAllowlist', () => {
 
     const renderComponent = (props = {}, pluginState = {}) => {
         const store = mockStore({
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 callsConfig: {
                     EnableSIPOutboundAllowlist: true,
                 },
@@ -103,7 +103,7 @@ describe('SIPOutboundAllowlist', () => {
         const renderSettings = (initialEnabled: boolean, envOverrides: Record<string, string> = {}) => {
             const store = createStore(
                 combineReducers({
-                    'plugins-com.mattermost.calls': rootReducer,
+                    'plugins-com.mattermost.calls_v2': rootReducer,
                     entities: (state = {}) => state,
                 }),
                 applyMiddleware(thunk),

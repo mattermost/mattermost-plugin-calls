@@ -27,6 +27,7 @@ import {CallsInTestModeModal, IDTestModeUser} from 'src/components/modals';
 import {JOINED_USER_NOTIFICATION_TIMEOUT, LIVE_CAPTION_TIMEOUT, RING_LENGTH} from 'src/constants';
 import {applyCallHostChanged} from 'src/host_change';
 import {logDebug, logErr} from 'src/log';
+import {pluginId} from 'src/manifest';
 import {getPhoneCallProps, withoutSIPSessions} from 'src/phone_utils';
 import {
     callDismissedNotification,
@@ -793,7 +794,7 @@ export const selectRHSPost = (postID: string): ActionFuncAsync => {
 export const openCallsUserSettings = (): ActionFuncAsync => {
     return async (dispatch: DispatchFunc) => {
         if (window.WebappUtils && window.WebappUtils.openUserSettings) {
-            dispatch(window.WebappUtils.openUserSettings({activeTab: 'com.mattermost.calls', isContentProductSettings: true}));
+            dispatch(window.WebappUtils.openUserSettings({activeTab: pluginId, isContentProductSettings: true}));
         }
         return {};
     };

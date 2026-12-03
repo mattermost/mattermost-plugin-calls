@@ -54,7 +54,7 @@ const makeState = (enableDMVideo: boolean) => ({
             channels: {[CHANNEL_ID]: {id: CHANNEL_ID, type: 'D', name: `${USER_ID}__other-id`}},
         },
     },
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         ...pluginDefaults,
         callsConfig: {...pluginDefaults.callsConfig, EnableDMVideo: enableDMVideo},
     },

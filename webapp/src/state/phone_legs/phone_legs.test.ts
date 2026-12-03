@@ -68,7 +68,7 @@ describe('phoneLegs selectors', () => {
     const phone = {number: '+15550100', displayNumber: '(555) 0100', label: '', targetUserID: ''};
 
     const stateWith = ({phoneLeg, isPhoneCall = true}: {phoneLeg?: PhoneLeg; isPhoneCall?: boolean}) => ({
-        'plugins-com.mattermost.calls': {
+        'plugins-com.mattermost.calls_v2': {
             calls: {channelA: {phone: isPhoneCall ? phone : undefined}},
             phoneLegs: phoneLeg ? {channelA: phoneLeg} : {},
             clientStateReducer: {channelID: 'channelA'},
