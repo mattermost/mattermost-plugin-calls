@@ -408,6 +408,15 @@ describe('DeviceControl', () => {
             expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
         });
 
+        test('lists only microphones until the speakers are known', async () => {
+            renderControl(micProps({outputDevices: undefined}));
+
+            await openMenu('Microphone options');
+
+            expect(screen.queryByRole('group', {name: 'Audio output'})).not.toBeInTheDocument();
+            expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Built-in Mic']);
+        });
+
         test('ignores speakers without a handler for them', async () => {
             renderControl(micProps({onSelectOutputDevice: undefined}));
 

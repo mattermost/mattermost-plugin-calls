@@ -1172,6 +1172,43 @@ describe('camera video and device controls', () => {
         await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
     });
 
+    test('More options offers the host to record the call, between presenting and chat', async () => {
+        const user = userEvent.setup();
+        const startCallRecording = jest.fn();
+        renderWidget({channel: stubChannel, otherSessions: [], recordingsEnabled: true, startCallRecording});
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+        const menu = screen.getByTestId('calls-widget-menu');
+        expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Raise hand', 'Start presenting', 'Record call', 'Show chat thread']);
+
+        await user.click(document.getElementById('calls-widget-menu-record-button')!);
+
+        expect(startCallRecording).toHaveBeenCalledWith('channel-id');
+        await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
+    });
+
+    test('More options has no recording for someone who is not the host', async () => {
+        const user = userEvent.setup();
+        renderWidget({channel: stubChannel, otherSessions: [], recordingsEnabled: true, callHostID: 'other-user'});
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+
+        expect(within(screen.getByTestId('calls-widget-menu')).queryByRole('menuitem', {name: 'Record call'})).not.toBeInTheDocument();
+    });
+
+    test('the mic button unmutes a muted mic and mutes an unmuted one', async () => {
+        const user = userEvent.setup();
+        const {rerender} = renderWidget({currentSession: {...selfSession, unmuted: false}});
+
+        await user.click(screen.getByRole('button', {name: 'Microphone'}));
+        expect(client.unmute).toHaveBeenCalledTimes(1);
+        expect(client.mute).not.toHaveBeenCalled();
+
+        rerender(widget({currentSession: selfSession}));
+        await user.click(screen.getByRole('button', {name: 'Microphone'}));
+        expect(client.mute).toHaveBeenCalledTimes(1);
+    });
+
     describe('in the Desktop widget window', () => {
         type FakeObserver = {callback: () => void; observe: jest.Mock; disconnect: jest.Mock; unobserve: jest.Mock};
         const MENU_SIZE = {width: 280, height: 200};

@@ -100,6 +100,18 @@ describe('ViewMenu', () => {
         expect(button).not.toHaveFocus();
     });
 
+    test('leaves the menu open and focus in place on keys it does not handle', async () => {
+        const onChange = renderMenu('grid');
+        await userEvent.click(screen.getByRole('button', {name: 'View, change call layout'}));
+        const grid = screen.getByRole('radio', {name: 'Grid'});
+
+        await userEvent.keyboard('a');
+
+        expect(screen.getByRole('radiogroup')).toBeInTheDocument();
+        expect(grid).toHaveFocus();
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
     test('closes on a click outside, but not on one inside, and toggles from its button', async () => {
         renderMenu();
         const button = screen.getByRole('button', {name: 'View, change call layout'});

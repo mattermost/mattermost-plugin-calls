@@ -64,4 +64,18 @@ describe('SelfViewMenu on its own', () => {
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
         expect(button).toHaveFocus();
     });
+
+    test('keeps the corner submenu open and focus in place on keys it does not handle', async () => {
+        const {button, onMove} = renderMenu();
+        await userEvent.click(button);
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Move self view'}));
+        const bottomRight = screen.getByRole('menuitemradio', {name: 'Bottom right'});
+        expect(bottomRight).toHaveFocus();
+
+        await userEvent.keyboard('a');
+
+        expect(bottomRight).toHaveFocus();
+        expect(screen.getByRole('menu', {name: 'Self view options'})).toBeInTheDocument();
+        expect(onMove).not.toHaveBeenCalled();
+    });
 });

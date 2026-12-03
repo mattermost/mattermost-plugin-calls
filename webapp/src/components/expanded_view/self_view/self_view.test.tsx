@@ -10,7 +10,9 @@ import {Provider} from 'react-redux';
 import {mockStore} from 'src/testUtils';
 import {CurrentCallData, CurrentCallDataDefault} from 'src/types/types';
 
+import {pipSelfSize} from '../stage_motion';
 import SelfView from './self_view';
+import {cornerPosition} from './self_view_position';
 
 jest.mock('src/components/video_tile', () => ({
     __esModule: true,
@@ -356,6 +358,28 @@ describe('SelfView', () => {
             expect(tile()).toHaveClass('SelfView__tile--dragging');
         });
 
+        test('glides on to its corner of the resized stage when the stage resizes mid-move', async () => {
+            const {rerender} = renderSelfView({stageSize, layoutKey: 'pip'});
+            MotionGlobalConfig.skipAnimations = false;
+            try {
+                fireEvent.keyDown(tile(), {key: 'ArrowUp'});
+                expect(tile()).toHaveAttribute('data-corner', 'top-right');
+
+                const resized = {width: 800, height: 500};
+                const size = pipSelfSize(resized);
+                const target = cornerPosition('top-right', resized, size);
+                rerender(selfViewElement({stageSize: resized, layoutKey: 'pip'}));
+
+                expect(tile().style.transform).not.toBe(`translateX(${target.x}px) translateY(${target.y}px)`);
+                await waitFor(() => {
+                    expect(tile().style.transform).toBe(`translateX(${target.x}px) translateY(${target.y}px)`);
+                    expect(tile().style.width).toBe(`${size.width}px`);
+                }, {timeout: 2000});
+            } finally {
+                MotionGlobalConfig.skipAnimations = true;
+            }
+        });
+
         test('ignores keys other than Escape during a drag', () => {
             renderSelfView({stageSize, layoutKey: 'pip'});
             press('pointerDown', 900, 500);
@@ -568,6 +592,23 @@ describe('SelfView', () => {
             pointer('pointerMove', 100, 50, 70);
             await nextFrame();
             expect(offset()).toEqual(BOTTOM_RIGHT);
+        });
+
+        test('a cancelled second pointer leaves the drag going', async () => {
+            renderSelfView();
+
+            pointer('pointerDown', 900, 500, 1);
+            pointer('pointerMove', 600, 300, 50);
+            const otherPointerCancel = new MouseEvent('pointercancel', {bubbles: true});
+            Object.defineProperties(otherPointerCancel, {pointerId: {value: 2}, isPrimary: {value: false}});
+            act(() => {
+                tile().dispatchEvent(otherPointerCancel);
+            });
+
+            expect(tile()).toHaveClass('SelfView__tile--dragging');
+            pointer('pointerMove', 100, 50, 100);
+            pointer('pointerUp', 100, 50, 110);
+            expect(tile()).toHaveAttribute('data-corner', 'top-left');
         });
 
         test('captures the pointer during a drag and releases it after', () => {

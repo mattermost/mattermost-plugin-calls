@@ -98,6 +98,18 @@ describe('avatar_morph', () => {
             expect(calls[0].options.delay).toBeLessThanOrEqual(MORPH_STEP_MS);
         });
 
+        test.each([
+            ['does not scale an avatar that has no width yet', {'data-calls-morph-size': '128'}, box(400, 200, 0, 0), 'translate(100px, 100px) scale(1)'],
+            ['grows from nothing when the tile gives no avatar size', {}, box(400, 200, 96, 96), 'translate(52px, 52px) scale(0)'],
+        ])('%s', async (_, sizeAttr, avatarBox, transform) => {
+            addElement('tile', {'data-calls-morph-tile': 'alice', ...sizeAttr}, box(100, 100, 800, 400));
+            boxes.set('grid-avatar-image', avatarBox);
+            render(<GridAvatar userID='alice'/>);
+
+            await waitFor(() => expect(calls).toHaveLength(1));
+            expect(calls[0].keyframes).toEqual([{transform}, {transform: 'none'}]);
+        });
+
         test('stops marking the avatar once its slide has finished', async () => {
             addElement('tile', {'data-calls-morph-tile': 'alice', 'data-calls-morph-size': '128'}, box(100, 100, 800, 400));
             boxes.set('grid-avatar-image', box(400, 200, 96, 96));

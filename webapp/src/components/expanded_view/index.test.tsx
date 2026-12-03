@@ -211,6 +211,14 @@ describe('ConnectedExpandedView video props', () => {
         expect(props.ownConnectionState).toBe('good');
     });
 
+    test('reports the other camera as off while the other person has not joined', () => {
+        const props = renderView({sessions: [selfSession], cameraOn: ['session-id']});
+
+        expect(props.otherSessions).toEqual([]);
+        expect(props.isCameraOn).toBe(true);
+        expect(props.isOtherCameraOn).toBe(false);
+    });
+
     test('reports a phone call', () => {
         expect(renderView({isPhoneCall: true}).isPhoneCall).toBe(true);
     });

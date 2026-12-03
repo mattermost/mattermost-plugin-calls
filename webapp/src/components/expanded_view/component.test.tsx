@@ -7,7 +7,8 @@ import {createIntl} from 'react-intl';
 import {CallStoreSyncOptions, syncCallClientToStore} from 'src/call_store_sync';
 import {CALL_EVENT, CONNECTION_QUALITY} from 'src/clients/call/constants';
 import {CameraError, CameraState, type DeviceStatus} from 'src/clients/call/types';
-import {DEGRADED_CALL_QUALITY_ALERT_WAIT} from 'src/constants';
+import ScreenSharePlayer from 'src/components/screen_share_player';
+import {CallAlertConfigs, DEGRADED_CALL_QUALITY_ALERT_WAIT} from 'src/constants';
 import {userCameraChanged} from 'src/state/camera_on_ids/actions';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {CallAlertStatesDefault, CallAlertType} from 'src/types/types';
@@ -125,6 +126,15 @@ describe('ExpandedView call client events', () => {
         } else {
             expect(view.setMissingScreenPermissions).not.toHaveBeenCalled();
         }
+    });
+
+    test('sharing from the window without a call client shows the warning', async () => {
+        const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
+        view.setMissingScreenPermissions = jest.fn();
+
+        await view.doShareScreen();
+
+        expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
     });
 
     describe('sharing from the popped-out window', () => {
@@ -381,6 +391,44 @@ describe('ExpandedView in a direct message video call', () => {
         const presence = findElement(makeView().render(), (el) => el.type === AnimatePresence);
 
         expect(presence?.props).toMatchObject({mode: 'popLayout', initial: false});
+    });
+
+    test('fades the media out after the avatars leave, or straight away under reduced motion', () => {
+        const mediaExitTransition = () => findElement(makeView().render(), (el) => el.props.className === 'ExpandedView__media')?.props.exit as {transition: Record<string, unknown>};
+        expect(mediaExitTransition().transition).toMatchObject({delay: 0, duration: expect.any(Number)});
+
+        const matchMedia = window.matchMedia;
+        window.matchMedia = jest.fn((query: string) => ({matches: query === '(prefers-reduced-motion: reduce)'})) as unknown as typeof window.matchMedia;
+        try {
+            expect(mediaExitTransition().transition).toEqual({duration: 0});
+        } finally {
+            window.matchMedia = matchMedia;
+        }
+    });
+
+    test.each([
+        ['the other person', {connectedDMUser: {id: 'other-id', username: 'alice'}}, 'Call · alice'],
+        ['the channel when the other person is unknown', {channelDisplayName: 'alice, bob'}, 'Call · alice, bob'],
+    ])('titles the header after %s', (_, props, title) => {
+        expect(findElement(makeView(props).render(), (el) => el.type === CallHeader)?.props.title).toBe(title);
+    });
+
+    test('shows the screen share player with its caption when video calls are off', () => {
+        const tree = makeView({dmVideoEnabled: false, screenSharingSession: {session_id: 'session-id', user_id: 'user-id'}}).render();
+
+        expect(findElement(tree, (el) => el.type === ScreenSharePlayer)).not.toBeNull();
+        expect(findElement(tree, (el) => React.Children.toArray(el.props.children as React.ReactNode).includes('You\'re sharing your screen'))).not.toBeNull();
+        expect(findElement(tree, (el) => el.type === DMVideoStage)).toBeNull();
+    });
+
+    test('shows a banner without a close button for an alert that cannot be dismissed', () => {
+        const view = makeView({dmVideoEnabled: false});
+        view.state = {...view.state, alerts: {...CallAlertStatesDefault, remoteAudioPlaybackBlocked: {active: true, show: true}}};
+
+        const banner = view.renderAlertBanner();
+
+        expect(banner.props.bannerText).toBe(CallAlertConfigs.remoteAudioPlaybackBlocked.bannerText);
+        expect(banner.props.onClose).toBeUndefined();
     });
 
     test('leaves the participant count out of the header in a direct message', () => {

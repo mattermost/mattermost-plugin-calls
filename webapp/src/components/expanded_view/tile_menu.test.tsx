@@ -184,6 +184,16 @@ describe('tile menu', () => {
         expect(button).not.toHaveFocus();
     });
 
+    test('leaves the menu open and focus in place on keys it does not handle', async () => {
+        renderMenu({canPin: true, canMuteOthers: true, isPinned: false});
+        await userEvent.click(screen.getByRole('button', {name: 'More options for Marco Rinaldi'}));
+
+        await userEvent.keyboard('a');
+
+        expect(screen.getByRole('menu')).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: 'Pin'})).toHaveFocus();
+    });
+
     test('closes on a click outside, but not on one inside', async () => {
         renderMenu({canPin: true, canMuteOthers: false, isPinned: false});
         const button = screen.getByRole('button', {name: 'More options for Marco Rinaldi'});

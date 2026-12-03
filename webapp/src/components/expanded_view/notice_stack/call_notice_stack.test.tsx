@@ -136,6 +136,15 @@ describe('CallNoticeStack', () => {
         expect(messages()).toEqual(['alice raised their hand']);
     });
 
+    test('stays quiet when someone already in the call unmutes or lowers their hand', () => {
+        renderStack({sessions: {self: session('self'), other: session('other', 1000)}});
+
+        setCall({sessions: {self: session('self'), other: {...session('other', 1000), unmuted: true}}});
+        setCall({sessions: {self: session('self'), other: {...session('other'), unmuted: true}}});
+
+        expect(messages()).toEqual([]);
+    });
+
     test('announces recording starting and stopping', () => {
         renderStack({sessions: {self: session('self')}, recording: {init_at: 1, start_at: 0, end_at: 0}});
 

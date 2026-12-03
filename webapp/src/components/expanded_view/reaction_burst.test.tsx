@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {Reaction} from '@mattermost/calls-common/lib/types';
-import {act, render, screen} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import {domAnimation, LazyMotion, MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {Provider} from 'react-redux';
@@ -32,13 +32,16 @@ describe('ReactionBurst', () => {
     let store: ReturnType<typeof createStore>;
     const matchMedia = window.matchMedia;
 
-    const renderBurst = (reactions: Record<string, Reaction | undefined>) => {
+    const renderBurst = (reactions: Record<string, Reaction | undefined>, stageHeight?: number) => {
         const initial = buildState(reactions);
         store = createStore((state = initial, action: {type: string; state?: typeof initial}) => action.state ?? state);
         render(
             <Provider store={store}>
                 <LazyMotion features={domAnimation}>
-                    <ReactionBurst sessionIDs={['other', 'self']}/>
+                    <ReactionBurst
+                        sessionIDs={['other', 'self']}
+                        stageHeight={stageHeight}
+                    />
                 </LazyMotion>
             </Provider>,
         );
@@ -63,6 +66,10 @@ describe('ReactionBurst', () => {
     });
 
     afterEach(() => {
+        // A Motion frame still queued on the fake clock would stall Motion for the rest of the file.
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
         jest.useRealTimers();
         window.matchMedia = matchMedia;
     });
@@ -94,6 +101,21 @@ describe('ReactionBurst', () => {
         react({other: reaction('other', 1), self: reaction('self', 2)});
 
         expect(emojis()).toHaveLength(BURST_PARTICLES * 2);
+    });
+
+    test.each([
+        ['a fixed distance before the stage is measured', undefined, 'translateY(-300px)'],
+        ['most of the way up a measured stage', 1000, 'translateY(-600px)'],
+    ])('floats the emoji %s', async (_, stageHeight, transform) => {
+        // Motion applies the end state on a real animation frame, which fake timers don't drive.
+        jest.useRealTimers();
+        renderBurst({other: undefined, self: undefined}, stageHeight);
+
+        react({other: reaction('other', 1), self: undefined});
+
+        const particles = Array.from(screen.getByTestId('calls-reaction-burst').children) as HTMLElement[];
+        expect(particles).toHaveLength(BURST_PARTICLES);
+        await waitFor(() => particles.forEach((particle) => expect(particle.style.transform).toContain(transform)));
     });
 
     test('shows nothing when reduced motion is preferred', () => {

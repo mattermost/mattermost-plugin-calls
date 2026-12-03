@@ -413,6 +413,64 @@ describe('DMVideoStage', () => {
         }
     });
 
+    test('keeps the shared screen filling the stage when the stage is resized', async () => {
+        const size = {width: 1200, height: 700};
+        jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => size.width);
+        jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => size.height);
+        const originalResizeObserver = window.ResizeObserver;
+        const callbacks: Array<() => void> = [];
+        window.ResizeObserver = class {
+            constructor(callback: () => void) {
+                callbacks.push(callback);
+            }
+            observe = jest.fn();
+            disconnect = jest.fn();
+        } as unknown as typeof ResizeObserver;
+        client.setScreenShare(remoteShare());
+        try {
+            renderStage('other-session', {view: 'speaker'});
+            const shareSlot = screen.getByTestId('calls-dm-video-stage-share');
+            await waitFor(() => expect(shareSlot.style.width).toBe('1184px'));
+
+            size.width = 1000;
+            act(() => callbacks.forEach((callback) => callback()));
+
+            await waitFor(() => expect(shareSlot.style.width).toBe('984px'));
+            expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-arrangement', 'share');
+        } finally {
+            window.ResizeObserver = originalResizeObserver;
+            jest.restoreAllMocks();
+        }
+    });
+
+    test('hides both tiles while the avatars fly in from the grid, then shows them', async () => {
+        jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+        jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+        HTMLElement.prototype.animate = jest.fn(() => ({cancel: jest.fn()}) as unknown as Animation);
+        const gridAvatars = ['other-user', 'self-user'].map((userID) => {
+            const avatar = document.createElement('div');
+            avatar.setAttribute('data-calls-morph-avatar', userID);
+            document.body.appendChild(avatar);
+            return avatar;
+        });
+        try {
+            renderStage('other-session', {view: 'speaker'});
+            const otherTile = screen.getByTestId('calls-stage-other-slot').firstElementChild as HTMLElement;
+            const selfTile = screen.getByTestId('calls-self-view-tile');
+
+            expect(otherTile.style.opacity).toBe('0');
+            expect(selfTile.style.opacity).toBe('0');
+
+            await waitFor(() => expect(screen.getAllByTestId('calls-avatar-morph').map((el) => el.dataset.userId)).toEqual(['other-user', 'self-user']));
+            expect(otherTile.style.opacity).not.toBe('0');
+            expect(selfTile.style.opacity).not.toBe('0');
+        } finally {
+            gridAvatars.forEach((avatar) => avatar.remove());
+            Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+            jest.restoreAllMocks();
+        }
+    });
+
     test('drops the callee placeholder while you share your screen during ringing', () => {
         mockedDMCallingState.mockReturnValue({isDM: true, isDMCalling: true, dmCalleeID: 'other-user'});
         client.setScreenShare(ownShare());

@@ -77,6 +77,18 @@ describe('ExpandedIncomingCallContainer', () => {
         expect(screen.getByRole('group', {name: 'Call from alice'})).toHaveTextContent('Call from alice');
     });
 
+    test('shows the caller\'s picture', () => {
+        renderNotices([call()]);
+
+        expect(screen.getByRole('group', {name: 'Call from alice'}).querySelector('img')).toHaveAttribute('src', '/api/v4/users/caller/image');
+    });
+
+    test('shows no picture while the caller\'s profile is not loaded', () => {
+        renderNotices([call({callerID: 'stranger'})]);
+
+        expect(screen.getByRole('group', {name: 'Call from alice'}).querySelector('img')).toBeNull();
+    });
+
     test('names the others in a group message call', () => {
         renderNotices([call({type: ChannelType.GM})]);
 
