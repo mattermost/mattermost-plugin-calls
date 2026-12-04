@@ -541,10 +541,7 @@ export default class CallClient extends EventEmitter {
     // LiveKit drops a mute or unmute that matches the track's current state without
     // emitting anything, so a UI showing the wrong state would never be corrected.
     private reEmitLocalMicState(muted: boolean) {
-        if (!this.room) {
-            return;
-        }
-        const {userID, sessionID} = this.parseUserIdAndSessionIdFromIdentity(this.room.localParticipant);
+        const {userID, sessionID} = this.parseUserIdAndSessionIdFromIdentity(this.room!.localParticipant);
         logWarn(`CallClient: mic already ${muted ? 'muted' : 'unmuted'}, re-emitting state`);
         this.emit(muted ? CALL_EVENT.MUTE : CALL_EVENT.UNMUTE, sessionID, userID);
     }
