@@ -3,14 +3,16 @@
 
 import {Reaction, UserSessionState} from '@mattermost/calls-common/lib/types';
 import {UserProfile} from '@mattermost/types/users';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {VideoTrack} from 'livekit-client';
+import {MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {createIntl, RawIntlProvider} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 
+import {TILE_REACTION_MS} from './tile_reaction';
 import VideoTile, {Props, VideoTileState} from './video_tile';
 
 const intl = createIntl({locale: 'en', messages: {}});
@@ -68,6 +70,14 @@ const startPlaying = (container: HTMLElement) => {
 describe('VideoTile', () => {
     let pause: jest.SpyInstance;
     let play: jest.SpyInstance;
+
+    beforeAll(() => {
+        MotionGlobalConfig.skipAnimations = true;
+    });
+
+    afterAll(() => {
+        MotionGlobalConfig.skipAnimations = false;
+    });
 
     beforeEach(() => {
         pause = jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
@@ -227,34 +237,196 @@ describe('VideoTile', () => {
         expect(screen.queryByTestId('video-tile-unmuted')).not.toBeInTheDocument();
     });
 
+    test('hides only the name while keeping indicators when hideName is true', () => {
+        const {container} = renderTile({
+            hideName: true,
+            connectionState: 'poor',
+            session: {...session, unmuted: true, voice: true, reaction},
+        });
+
+        expect(screen.queryByText('Marco Rinaldi')).not.toBeInTheDocument();
+        expect(screen.getByTestId('video-tile-unmuted')).toBeInTheDocument();
+        expect(screen.getByTestId('video-tile')).toHaveClass('VideoTile--speaking');
+        expect(screen.getByText('smile')).toBeInTheDocument();
+        expect(screen.getByTestId('video-tile-poor-connection')).toBeInTheDocument();
+        expect(container.querySelector('.VideoTile__label')).toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi: camera off, poor connection, unmuted'})).toBeInTheDocument();
+    });
+
+    test('shows a screen sharing indicator and includes it in the accessible label', () => {
+        renderTile({isSharingScreen: true});
+
+        expect(screen.getByTestId('video-tile-sharing-screen')).toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi: camera off, muted, sharing screen'})).toBeInTheDocument();
+    });
+
+    test('hides all overlay indicators when hideOverlays is true', () => {
+        const {container} = renderTile({
+            isSelf: true,
+            isSharingScreen: true,
+            hideOverlays: true,
+            connectionState: 'poor',
+            session: {...session, unmuted: true, voice: true, raised_hand: 1000, reaction},
+        });
+
+        expect(container.querySelector('.VideoTile__label')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Marco Rinaldi/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-muted')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-unmuted')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-sharing-screen')).not.toBeInTheDocument();
+        expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
+        expect(screen.queryByTestId('video-tile-reaction')).not.toBeInTheDocument();
+        expect(container.querySelector('.VideoTile__badge')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('video-tile-poor-connection')).not.toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi (you): camera off, poor connection'})).toBeInTheDocument();
+    });
+
     test.each([
         ['on', CameraState.Ready],
         ['off', CameraState.Off],
-    ])('shows the speaking border and sound wave with the camera %s', (_, cameraState) => {
+    ])('shows the speaking border with the camera %s', (_, cameraState) => {
         renderTile({cameraState, track: cameraState === CameraState.Ready ? makeTrack() : null, session: {...session, unmuted: true, voice: true}});
 
         expect(screen.getByTestId('video-tile')).toHaveClass('VideoTile--speaking');
-        expect(screen.getByTestId('video-tile-speaking')).toBeInTheDocument();
     });
 
-    test('does not show the speaking state when silent', () => {
+    test('hides the speaking border while muted', () => {
         renderTile();
 
         expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
-        expect(screen.queryByTestId('video-tile-speaking')).not.toBeInTheDocument();
     });
 
-    test('shows a raised hand badge over a reaction', () => {
-        const {container} = renderTile({session: {...session, raised_hand: 1000, reaction}});
+    test('orders the label as mic, name, then the screen share icon', () => {
+        const {container} = renderTile({isSharingScreen: true, session: {...session, unmuted: true}});
 
-        expect(container.querySelector('.VideoTile__badge--hand')).toBeInTheDocument();
-        expect(screen.queryByText('smile')).not.toBeInTheDocument();
+        const parts = Array.from(container.querySelector('.VideoTile__label')?.children ?? []).map((el) => el.getAttribute('data-testid') ?? el.className);
+        expect(parts).toEqual(['video-tile-unmuted', 'VideoTile__name', 'video-tile-sharing-screen']);
     });
 
-    test('shows a reaction badge', () => {
+    test('shows no speaking border while unmuted and quiet', () => {
+        renderTile({session: {...session, unmuted: true, voice: false}});
+
+        expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
+    });
+
+    test('shows a raised hand in the top-right corner, after the connection badge, beside a reaction', () => {
+        const {container} = renderTile({connectionState: 'poor', session: {...session, raised_hand: 1000, reaction}});
+
+        const corner = container.querySelector('.VideoTile__corner');
+        expect(Array.from(corner?.children ?? []).map((el) => el.getAttribute('data-testid'))).toEqual(['video-tile-poor-connection', 'video-tile-hand-raised']);
+        expect(screen.getByTestId('video-tile-hand-raised')).toHaveAttribute('title', 'Hand raised');
+        expect(screen.getByTestId('video-tile-hand-raised').querySelector('svg')).toBeInTheDocument();
+        expect(screen.getByTestId('video-tile-reaction')).toHaveTextContent('smile');
+    });
+
+    test('keeps the corner empty when nothing needs a badge', () => {
+        const {container} = renderTile({session: {...session, reaction}});
+
+        expect(container.querySelector('.VideoTile__corner')).not.toBeInTheDocument();
+        expect(screen.getByText('smile')).toBeInTheDocument();
+    });
+
+    test('pops a reaction in the middle of the tile, hidden from screen readers', () => {
         renderTile({session: {...session, reaction}});
 
-        expect(screen.getByText('smile')).toBeInTheDocument();
+        const popup = screen.getByTestId('video-tile-reaction');
+        expect(popup).toHaveTextContent('smile');
+        expect(popup).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test.each([
+        ['on the self tile', {isSelf: true}],
+        ['when overlays are hidden', {hideOverlays: true}],
+    ])('does not pop a reaction %s', (_, props) => {
+        renderTile({...props, session: {...session, reaction}});
+
+        expect(screen.queryByTestId('video-tile-reaction')).not.toBeInTheDocument();
+    });
+
+    test('replays the pop for a new reaction that arrives while one is showing', () => {
+        const {rerender, allProps} = renderTile({session: {...session, reaction}});
+        const first = screen.getByTestId('video-tile-reaction');
+
+        rerender(
+            <RawIntlProvider value={intl}>
+                <VideoTile
+                    {...allProps}
+                    session={{...session, reaction: {...reaction, timestamp: 2}}}
+                />
+            </RawIntlProvider>,
+        );
+
+        expect(screen.getByTestId('video-tile-reaction')).not.toBe(first);
+    });
+
+    describe('turning the camera off and on again', () => {
+        const withCamera = (allProps: Props, cameraState: CameraState, track: VideoTrack | null) => (
+            <RawIntlProvider value={intl}>
+                <VideoTile
+                    {...allProps}
+                    cameraState={cameraState}
+                    track={track}
+                />
+            </RawIntlProvider>
+        );
+
+        test('swaps the video for the avatar when the camera turns off', () => {
+            const track = makeTrack();
+            const {container, rerender, allProps} = renderTile({cameraState: CameraState.Ready, track});
+            startPlaying(container);
+
+            rerender(withCamera(allProps, CameraState.Off, null));
+
+            expect(container.querySelector('.VideoTile__video')).not.toBeInTheDocument();
+            expect(container.querySelector('.VideoTile__avatar')).toBeInTheDocument();
+        });
+
+        test('fades the same track in again once it plays, rather than showing it at once', () => {
+            const track = makeTrack();
+            const {container, rerender, allProps} = renderTile({cameraState: CameraState.Ready, track});
+            startPlaying(container);
+            rerender(withCamera(allProps, CameraState.Off, null));
+
+            rerender(withCamera(allProps, CameraState.Ready, track));
+
+            expect(container.querySelector('.VideoTile__video')).not.toHaveClass('VideoTile__video--visible');
+            expect(container.querySelector('.VideoTile__avatar')).toBeInTheDocument();
+
+            startPlaying(container);
+
+            expect(container.querySelector('.VideoTile__video')).toHaveClass('VideoTile__video--visible');
+            expect(container.querySelector('.VideoTile__avatar')).not.toBeInTheDocument();
+        });
+    });
+
+    test('pops the reaction on the tile for 5 seconds, and again for a new reaction', () => {
+        expect(TILE_REACTION_MS).toBe(5000);
+        jest.useFakeTimers();
+        try {
+            const {rerender, allProps} = renderTile({session: {...session, reaction}});
+
+            act(() => {
+                jest.advanceTimersByTime(TILE_REACTION_MS - 1);
+            });
+            expect(screen.getByText('smile')).toBeInTheDocument();
+
+            act(() => {
+                jest.advanceTimersByTime(1);
+            });
+            expect(screen.queryByText('smile')).not.toBeInTheDocument();
+
+            rerender(
+                <RawIntlProvider value={intl}>
+                    <VideoTile
+                        {...allProps}
+                        session={{...session, reaction: {...reaction, timestamp: 2}}}
+                    />
+                </RawIntlProvider>,
+            );
+            expect(screen.getByText('smile')).toBeInTheDocument();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test.each([true, false])('mirrors the video when isMirrored is %s', (isMirrored) => {

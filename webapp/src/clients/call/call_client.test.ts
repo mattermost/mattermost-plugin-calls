@@ -2932,7 +2932,7 @@ describe('CallClient', () => {
                 expect(sources).toEqual([Track.Source.ScreenShare, Track.Source.ScreenShareAudio]);
             });
 
-            it('returns capture-error without publishing when getScreenStream yields no stream (user cancelled)', async () => {
+            it('returns capture-error without publishing when getScreenStream yields no stream', async () => {
                 await client.connect({channelID: 'test-channel'});
 
                 (getScreenStream as jest.Mock).mockResolvedValue(null);
@@ -2940,6 +2940,17 @@ describe('CallClient', () => {
                 const result = await client.shareScreen('screen:1:0', false);
 
                 expect(result).toEqual([null, 'capture-error']);
+                expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
+            });
+
+            it('returns permission-denied when the desktop capture is denied', async () => {
+                await client.connect({channelID: 'test-channel'});
+
+                (getScreenStream as jest.Mock).mockRejectedValue(Object.assign(new Error('Permission denied'), {name: 'NotAllowedError'}));
+
+                const result = await client.shareScreen('screen:1:0', false);
+
+                expect(result).toEqual([null, 'permission-denied']);
                 expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
             });
         });
@@ -3413,13 +3424,16 @@ describe('CallClient', () => {
             expect(errorListener).not.toHaveBeenCalled();
         });
 
-        it('shareScreen returns permission-denied and does NOT emit ERROR when the picker is cancelled/denied (PermissionDenied)', async () => {
+        // Dismissing the screen picker rejects getDisplayMedia with NotAllowedError, which LiveKit
+        // re-throws from createScreenTracks. Browsers use the same error for a real block.
+        test.each([
+            ['the picker was closed', 'Permission denied by user'],
+            ['the browser gives no reason', 'Permission denied'],
+            ['the system blocked capture', 'Permission denied by system'],
+        ])('shareScreen returns permission-denied and does not emit ERROR when %s', async (_, message) => {
             await client.connect({channelID: 'test-channel'});
 
-            // Dismissing the screen picker rejects getDisplayMedia with NotAllowedError, which
-            // LiveKit re-throws from createScreenTracks. MediaDeviceFailure classifies that as
-            // PermissionDenied (it reads err.name), so we must NOT raise the global error modal.
-            const notAllowed = Object.assign(new Error('Permission denied'), {name: 'NotAllowedError'});
+            const notAllowed = Object.assign(new Error(message), {name: 'NotAllowedError'});
             mockRoom.localParticipant.createScreenTracks.mockRejectedValueOnce(notAllowed);
             const errorListener = jest.fn();
             client.on(CALL_EVENT.ERROR, errorListener);

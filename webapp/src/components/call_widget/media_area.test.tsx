@@ -1,21 +1,31 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {VideoTrack} from 'livekit-client';
+import {motion, MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
 import {Provider} from 'react-redux';
 import type {ScreenSharingSession} from 'src/clients/call/types';
+import VideoTile from 'src/components/video_tile';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {mockStore} from 'src/testUtils';
 
-import MediaArea from './media_area';
+import MediaArea, {getExpandTransition} from './media_area';
 
 jest.mock('src/components/video_tile', () => ({
     __esModule: true,
-    default: ({sessionID, size, isSelf, hideMuteState, className}: {sessionID: string; size: string; isSelf?: boolean; hideMuteState?: boolean; className?: string}) => (
+    default: jest.fn(({sessionID, size, isSelf, hideMuteState, hideName, hideOverlays, className}: {
+        sessionID: string;
+        size: string;
+        isSelf?: boolean;
+        hideMuteState?: boolean;
+        hideName?: boolean;
+        hideOverlays?: boolean;
+        className?: string;
+    }) => (
         <div
             data-testid='video-tile'
             className={className}
@@ -23,8 +33,10 @@ jest.mock('src/components/video_tile', () => ({
             data-size={size}
             data-is-self={String(Boolean(isSelf))}
             data-hide-mute-state={String(Boolean(hideMuteState))}
+            data-hide-name={String(Boolean(hideName))}
+            data-hide-overlays={String(Boolean(hideOverlays))}
         />
-    ),
+    )),
 }));
 
 const tiles = () => screen.queryAllByTestId('video-tile').map((tile) => ({
@@ -32,6 +44,8 @@ const tiles = () => screen.queryAllByTestId('video-tile').map((tile) => ({
     size: tile.dataset.size,
     isSelf: tile.dataset.isSelf,
     hideMuteState: tile.dataset.hideMuteState,
+    hideName: tile.dataset.hideName,
+    hideOverlays: tile.dataset.hideOverlays,
 }));
 
 const makeTrack = (displaySurface?: string) => ({
@@ -79,19 +93,19 @@ describe('MediaArea', () => {
         expect(mediaArea()).not.toBeInTheDocument();
     });
 
-    test('renders the other person large and the self-view small without a mute state', () => {
+    test('renders the other person large without a name and the self-view small without overlays', () => {
         render(area({cameras: {otherSessionID: 'other-session', selfSessionID: 'self-session'}}));
 
         expect(tiles()).toEqual([
-            {sessionID: 'other-session', size: 'large', isSelf: 'false', hideMuteState: 'false'},
-            {sessionID: 'self-session', size: 'small', isSelf: 'true', hideMuteState: 'true'},
+            {sessionID: 'other-session', size: 'large', isSelf: 'false', hideMuteState: 'false', hideName: 'true', hideOverlays: 'false'},
+            {sessionID: 'self-session', size: 'small', isSelf: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'true'},
         ]);
     });
 
-    test('renders the self-view large when nobody else is in the call yet', () => {
+    test('renders the self-view large without overlays when nobody else is in the call yet', () => {
         render(area({cameras: {selfSessionID: 'self-session'}}));
 
-        expect(tiles()).toEqual([{sessionID: 'self-session', size: 'large', isSelf: 'true', hideMuteState: 'true'}]);
+        expect(tiles()).toEqual([{sessionID: 'self-session', size: 'large', isSelf: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'true'}]);
     });
 
     test('keeps the same self-view element when the other person joins, so it can animate to the corner', () => {
@@ -177,107 +191,106 @@ describe('MediaArea', () => {
         expect(screen.getByRole('group', {name: text})).toBeInTheDocument();
     });
 
-    test('opens expanded once it has laid out', () => {
-        render(area({cameras: bothCameras}));
+    test('refuses a full motion component, which would undo the lazy-loaded bundle saving', () => {
+        const tile = jest.mocked(VideoTile);
+        const renderTile = tile.getMockImplementation()!;
 
-        expect(expander()).not.toHaveClass('CallWidgetMediaArea__expander--collapsed');
-        expect(expander()).toHaveAttribute('aria-hidden', 'false');
-    });
+        // Not once: React retries a failed render, and the retry must fail too.
+        tile.mockImplementation(() => <motion.div/>);
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-    test('keeps the last cameras while it collapses, and unmounts when the collapse ends', () => {
-        const {rerender} = render(area({cameras: bothCameras}));
-        const [remote, self] = screen.getAllByTestId('video-tile');
-
-        rerender(area({cameras: null}));
-
-        expect(expander()).toHaveClass('CallWidgetMediaArea__expander--collapsed');
-        expect(expander()).toHaveAttribute('aria-hidden', 'true');
-        expect(screen.getAllByTestId('video-tile')).toEqual([remote, self]);
-
-        fireEvent.transitionEnd(self);
-        expect(mediaArea()).toBeInTheDocument();
-
-        fireEvent.transitionEnd(expander()!);
-        expect(mediaArea()).not.toBeInTheDocument();
-    });
-
-    test('keeps the last share and its presenting bar while it collapses', () => {
-        const {rerender} = render(area({presenterName: 'Sharer'}));
-        act(() => client.setScreenShare(remoteShare()));
-        const player = document.querySelector('#screen-player');
-
-        act(() => client.setScreenShare(null));
-        rerender(area({presenterName: undefined}));
-
-        expect(expander()).toHaveClass('CallWidgetMediaArea__expander--collapsed');
-        expect(document.querySelector('#screen-player')).toBe(player);
-        expect(screen.getByText('Sharer is presenting')).toBeInTheDocument();
-    });
-
-    test('unmounts after a fallback delay when the collapse never reports its end', () => {
-        jest.useFakeTimers();
-        const {rerender} = render(area({cameras: bothCameras}));
-
-        rerender(area({cameras: null}));
-        act(() => jest.advanceTimersByTime(300));
-        expect(mediaArea()).toBeInTheDocument();
-
-        act(() => jest.advanceTimersByTime(200));
-        expect(mediaArea()).not.toBeInTheDocument();
-    });
-
-    test('reopening mid-collapse grows back with the same elements and stays mounted', () => {
-        jest.useFakeTimers();
-        const {rerender} = render(area({cameras: bothCameras}));
-        const openArea = mediaArea();
-        const [remote, self] = screen.getAllByTestId('video-tile');
-
-        rerender(area({cameras: null}));
-        act(() => jest.advanceTimersByTime(150));
-        rerender(area({cameras: bothCameras}));
-
-        expect(expander()).not.toHaveClass('CallWidgetMediaArea__expander--collapsed');
-        fireEvent.transitionEnd(expander()!);
-        act(() => jest.advanceTimersByTime(1000));
-
-        expect(mediaArea()).toBe(openArea);
-        expect(screen.getAllByTestId('video-tile')).toEqual([remote, self]);
-    });
-
-    test('reopening mid-collapse with a share swaps the content inside the same area', () => {
-        const {rerender} = render(area({cameras: bothCameras}));
-        const openArea = mediaArea();
-
-        rerender(area({cameras: null}));
-        act(() => client.setScreenShare(remoteShare()));
-
-        expect(mediaArea()).toBe(openArea);
-        expect(expander()).not.toHaveClass('CallWidgetMediaArea__expander--collapsed');
-        expect(document.querySelector('#screen-player')).toBeInTheDocument();
-    });
-
-    test('clears the fallback timer when it unmounts mid-collapse', () => {
-        jest.useFakeTimers();
-        const {rerender, unmount} = render(area({cameras: bothCameras}));
-        rerender(area({cameras: null}));
-        expect(jest.getTimerCount()).toBe(1);
-
-        unmount();
-
-        expect(jest.getTimerCount()).toBe(0);
-    });
-
-    test('closes at once when reduced motion is preferred', () => {
-        const matchMedia = window.matchMedia;
-        window.matchMedia = jest.fn((query: string) => ({matches: query === '(prefers-reduced-motion: reduce)'})) as unknown as typeof window.matchMedia;
         try {
+            expect(() => render(area({cameras: {selfSessionID: 'self-session'}}))).toThrow(/within a `LazyMotion` component/);
+        } finally {
+            tile.mockImplementation(renderTile);
+            consoleError.mockRestore();
+        }
+    });
+
+    describe('opening and closing', () => {
+        let skipAnimations: boolean | undefined;
+
+        // These tests watch the real collapse, so animations must run even if skipped elsewhere.
+        beforeEach(() => {
+            skipAnimations = MotionGlobalConfig.skipAnimations;
+            MotionGlobalConfig.skipAnimations = false;
+        });
+
+        afterEach(() => {
+            MotionGlobalConfig.skipAnimations = skipAnimations;
+        });
+
+        test('opens visible to assistive technology', () => {
+            render(area({cameras: bothCameras}));
+
+            expect(expander()).not.toHaveClass('CallWidgetMediaArea__expander--closing');
+            expect(expander()).toHaveAttribute('aria-hidden', 'false');
+        });
+
+        test('keeps the last cameras while it collapses, and unmounts when the collapse ends', async () => {
             const {rerender} = render(area({cameras: bothCameras}));
+            const [remote, self] = screen.getAllByTestId('video-tile');
 
             rerender(area({cameras: null}));
 
-            expect(mediaArea()).not.toBeInTheDocument();
-        } finally {
-            window.matchMedia = matchMedia;
-        }
+            expect(expander()).toHaveClass('CallWidgetMediaArea__expander--closing');
+            expect(expander()).toHaveAttribute('aria-hidden', 'true');
+            expect(screen.getAllByTestId('video-tile')).toEqual([remote, self]);
+
+            await waitFor(() => expect(mediaArea()).not.toBeInTheDocument());
+        });
+
+        test('keeps the last share and its presenting bar while it collapses', () => {
+            const {rerender} = render(area({presenterName: 'Sharer'}));
+            act(() => client.setScreenShare(remoteShare()));
+            const player = document.querySelector('#screen-player');
+
+            act(() => client.setScreenShare(null));
+            rerender(area({presenterName: undefined}));
+
+            expect(expander()).toHaveClass('CallWidgetMediaArea__expander--closing');
+            expect(document.querySelector('#screen-player')).toBe(player);
+            expect(screen.getByText('Sharer is presenting')).toBeInTheDocument();
+        });
+
+        test('reopening mid-collapse grows back with the same elements and stays mounted', async () => {
+            const {rerender} = render(area({cameras: bothCameras}));
+            const openArea = mediaArea();
+            const [remote, self] = screen.getAllByTestId('video-tile');
+
+            rerender(area({cameras: null}));
+            rerender(area({cameras: bothCameras}));
+
+            expect(expander()).not.toHaveClass('CallWidgetMediaArea__expander--closing');
+            await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+
+            expect(mediaArea()).toBe(openArea);
+            expect(screen.getAllByTestId('video-tile')).toEqual([remote, self]);
+        });
+
+        test('reopening mid-collapse with a share swaps the content inside the same area', () => {
+            const {rerender} = render(area({cameras: bothCameras}));
+            const openArea = mediaArea();
+
+            rerender(area({cameras: null}));
+            act(() => client.setScreenShare(remoteShare()));
+
+            expect(mediaArea()).toBe(openArea);
+            expect(expander()).not.toHaveClass('CallWidgetMediaArea__expander--closing');
+            expect(document.querySelector('#screen-player')).toBeInTheDocument();
+        });
+
+        test.each([
+            [false, {duration: 0.3, ease: 'easeInOut'}],
+            [true, {duration: 0}],
+        ])('with reduced motion %s, collapses with %o', (reduced, expected) => {
+            const matchMedia = window.matchMedia;
+            window.matchMedia = jest.fn((query: string) => ({matches: reduced && query === '(prefers-reduced-motion: reduce)'})) as unknown as typeof window.matchMedia;
+            try {
+                expect(getExpandTransition()).toEqual(expected);
+            } finally {
+                window.matchMedia = matchMedia;
+            }
+        });
     });
 });

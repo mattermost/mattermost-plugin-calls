@@ -22,10 +22,12 @@ import {
     areHostControlsAllowed,
     channelForCurrentCall,
     clientConnecting,
+    dmVideoEnabled,
     expandedView,
     getChannelUrlAndDisplayName,
     hostChangeAtForCurrentCall,
     hostIDForCurrentCall,
+    isCurrentCallPhoneCall,
     isCurrentDMCallInCallingState,
     isRecordingInCurrentCall,
     recordingForCurrentCall,
@@ -34,6 +36,8 @@ import {
     threadIDForCallInChannel,
     transcriptionsEnabled,
 } from 'src/selectors';
+import {isCameraOnForSession} from 'src/state/camera_on_ids/selectors';
+import {connectionStateForSession} from 'src/state/connection_quality/selectors';
 import {screenSharingSessionForCurrentCall} from 'src/state/screen_sharing_ids/selectors';
 import {
     profilesInCurrentCallMap,
@@ -71,6 +75,8 @@ const mapStateToProps = (state: GlobalState) => {
     const {channelDisplayName} = getChannelUrlAndDisplayName(state, channel);
 
     const thread = getThread(state, threadID);
+    const currentSession = sessionForCurrentCall(state);
+    const otherSessions = sessionsForOtherUsersInCall(state);
 
     return {
         show: expandedView(state),
@@ -79,7 +85,7 @@ const mapStateToProps = (state: GlobalState) => {
         profiles,
         sessions,
         sessionsMap: sessionsInCurrentCallMap(state),
-        currentSession: sessionForCurrentCall(state),
+        currentSession,
         callHostID: hostIDForCurrentCall(state),
         callHostChangeAt: hostChangeAtForCurrentCall(state),
         callRecording: recordingForCurrentCall(state),
@@ -100,9 +106,14 @@ const mapStateToProps = (state: GlobalState) => {
         transcriptionsEnabled: transcriptionsEnabled(state),
         isAdmin: isCurrentUserSystemAdmin(state),
         hostControlsAllowed: areHostControlsAllowed(state),
-        otherSessions: sessionsForOtherUsersInCall(state),
+        otherSessions,
         isDMCalling: isCurrentDMCallInCallingState(state),
         clientConnecting: clientConnecting(state),
+        dmVideoEnabled: dmVideoEnabled(state),
+        isPhoneCall: isCurrentCallPhoneCall(state),
+        isCameraOn: isCameraOnForSession(state, currentSession?.session_id ?? ''),
+        isOtherCameraOn: isCameraOnForSession(state, otherSessions[0]?.session_id ?? ''),
+        ownConnectionState: connectionStateForSession(state, currentSession?.session_id ?? ''),
     };
 };
 

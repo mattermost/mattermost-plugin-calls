@@ -1,30 +1,20 @@
 .CallWidgetMediaArea__expander {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 300ms ease-in-out;
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
+  overflow: hidden;
 }
 
-.CallWidgetMediaArea__expander--collapsed {
-  grid-template-rows: 0fr;
+.CallWidgetMediaArea__expander--closing {
   pointer-events: none;
 }
 
-.CallWidgetMediaArea__clip {
-  overflow: hidden;
-  min-height: 0;
-}
-
+// Isolated, so the self view's layer stays inside the media area and can't cover the device menus.
 .CallWidgetMediaArea {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
   margin: 0 8px;
   border-radius: 8px;
   aspect-ratio: 16 / 9;
-  background: color-mix(in srgb, var(--calls-bg, #1e325c) 40%, #000);
+  background: color-mix(in srgb, var(--calls-bg) 40%, #000);
 
   .CallWidgetMediaArea__remote,
   .CallWidgetMediaArea__share {
@@ -94,7 +84,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--dnd-indicator, #d24b4e);
+    background: var(--dnd-indicator);
   }
 
   .CallWidgetMediaArea__stop {
@@ -102,7 +92,7 @@
     padding: 4px 10px;
     border: none;
     border-radius: 4px;
-    background: var(--dnd-indicator, #d24b4e);
+    background: var(--dnd-indicator);
     color: #fff;
     font-size: 12px;
     font-weight: 600;
@@ -111,7 +101,7 @@
     app-region: no-drag;
 
     &:hover {
-      background: color-mix(in srgb, var(--dnd-indicator, #d24b4e) 88%, #000);
+      background: color-mix(in srgb, var(--dnd-indicator) 88%, #000);
     }
 
     &:focus-visible {

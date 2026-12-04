@@ -78,7 +78,7 @@ jest.mock('./use_video_input_devices', () => ({
 
 const intl = createIntl({locale: 'en', messages: {}});
 
-const finishMediaAreaCollapse = () => fireEvent.transitionEnd(document.querySelector('.CallWidgetMediaArea__expander')!);
+const waitForMediaAreaCollapse = () => waitFor(() => expect(document.querySelector('.CallWidgetMediaArea__expander')).not.toBeInTheDocument());
 
 const stubChannel = {
     id: 'channel-id',
@@ -397,7 +397,7 @@ describe('screen sharing in the media area', () => {
         expect(client.unshareScreen).toHaveBeenCalledTimes(1);
     });
 
-    test('a channel call has no media area until someone shares, and loses it when they stop', () => {
+    test('a channel call has no media area until someone shares, and loses it when they stop', async () => {
         render(widget({screenSharingSession: undefined}));
         expect(mediaArea()).not.toBeInTheDocument();
 
@@ -407,7 +407,7 @@ describe('screen sharing in the media area', () => {
         act(() => client.setScreenShare(null));
         expect(mediaArea()).toBeInTheDocument();
 
-        finishMediaAreaCollapse();
+        await waitForMediaAreaCollapse();
         expect(mediaArea()).not.toBeInTheDocument();
     });
 
@@ -969,7 +969,7 @@ describe('camera video and device controls', () => {
         ]);
     });
 
-    test('closes the area once both cameras are off', () => {
+    test('closes the area once both cameras are off', async () => {
         const {rerender} = renderWidget({isOtherCameraOn: true});
         expect(screen.getByTestId('calls-widget-media-area')).toBeInTheDocument();
 
@@ -979,17 +979,17 @@ describe('camera video and device controls', () => {
             ['session-1', 'small'],
         ]);
 
-        finishMediaAreaCollapse();
+        await waitForMediaAreaCollapse();
         expect(screen.queryByTestId('calls-widget-media-area')).not.toBeInTheDocument();
     });
 
-    test('collapses your own video when you turn the camera off while ringing', () => {
+    test('collapses your own video when you turn the camera off while ringing', async () => {
         const {rerender} = renderWidget({...ringing, isCameraOn: true});
 
         rerender(widget({...ringing, isCameraOn: false}));
         expect(videoTiles()).toEqual([['session-1', 'large']]);
 
-        finishMediaAreaCollapse();
+        await waitForMediaAreaCollapse();
         expect(screen.queryByTestId('calls-widget-media-area')).not.toBeInTheDocument();
     });
 
@@ -1076,19 +1076,24 @@ describe('camera video and device controls', () => {
         expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument();
     });
 
-    test('More options has no microphone row and no additional settings', async () => {
+    test('More options has no microphone, audio output, or additional settings', async () => {
         const user = userEvent.setup();
+        const speaker = {deviceId: 'speaker-1', label: 'Built-in Speakers', kind: 'audiooutput'} as MediaDeviceInfo;
         renderWidget({channel: stubChannel, otherSessions: []});
-        fireDevices([defaultMic]);
+        act(() => {
+            client.setAudioDevices({inputs: [defaultMic], outputs: [speaker]});
+        });
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
 
         const menu = screen.getByTestId('calls-widget-menu');
         expect(within(menu).queryByRole('menuitem', {name: 'Microphone'})).not.toBeInTheDocument();
+        expect(within(menu).queryByRole('menuitem', {name: 'Audio output'})).not.toBeInTheDocument();
+        expect(document.getElementById('calls-widget-audiooutput-button')).not.toBeInTheDocument();
         expect(within(menu).queryByText('Additional settings')).not.toBeInTheDocument();
     });
 
-    test('the audio output submenu ticks the current speaker, switches on pick, and Escape still closes More options', async () => {
+    test('switches the speaker from the microphone menu', async () => {
         const user = userEvent.setup();
         const speaker = {deviceId: 'speaker-1', label: 'Built-in Speakers', kind: 'audiooutput'} as MediaDeviceInfo;
         const headphones = {deviceId: 'speaker-2', label: 'Headphones', kind: 'audiooutput'} as MediaDeviceInfo;
@@ -1098,23 +1103,12 @@ describe('camera video and device controls', () => {
             client.setAudioDevices({inputs: [defaultMic], outputs: [speaker, headphones]});
         });
 
-        await user.click(screen.getByRole('button', {name: 'More options'}));
-        await user.click(document.getElementById('calls-widget-audiooutput-button')!);
+        await user.click(screen.getByRole('button', {name: 'Microphone and speaker options'}));
+        expect(checkedItems('Microphone and speaker options')).toEqual([defaultMic.label, speaker.label]);
 
-        const menu = screen.getByRole('menu', {name: 'Audio output'});
-        expect(menu).toHaveAttribute('id', 'calls-widget-audiooutputs-menu');
-        expect(checkedItems('Audio output')).toEqual([speaker.label]);
-        expect(screen.getByRole('menuitemradio', {name: speaker.label})).toHaveFocus();
-
-        await user.keyboard('{Escape}');
-        expect(screen.queryByRole('menu', {name: 'Audio output'})).not.toBeInTheDocument();
-        expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument();
-
-        await user.click(screen.getByRole('button', {name: 'More options'}));
-        await user.click(document.getElementById('calls-widget-audiooutput-button')!);
         await user.click(screen.getByRole('menuitemradio', {name: headphones.label}));
         expect(client.setAudioOutputDevice).toHaveBeenCalledWith(headphones);
-        expect(screen.queryByRole('menu', {name: 'Audio output'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('menu', {name: 'Microphone and speaker options'})).not.toBeInTheDocument();
     });
 
     test('raise hand moved from the bottom bar into More options in a group call', async () => {
@@ -1143,13 +1137,24 @@ describe('camera video and device controls', () => {
         expect(client.unraiseHand).toHaveBeenCalledTimes(1);
     });
 
-    test('More options has no raise hand in a DM call', async () => {
+    test('More options has no raise hand in a DM call and ignores its shortcut', async () => {
         const user = userEvent.setup();
         renderWidget();
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
 
         expect(within(screen.getByTestId('calls-widget-menu')).queryByRole('menuitem', {name: 'Raise hand'})).not.toBeInTheDocument();
+
+        fireEvent.keyDown(document, {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true});
+        expect(client.raiseHand).not.toHaveBeenCalled();
+    });
+
+    test('raises the hand from its shortcut outside a DM call', () => {
+        renderWidget({channel: stubChannel, otherSessions: []});
+
+        fireEvent.keyDown(document, {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true});
+
+        expect(client.raiseHand).toHaveBeenCalledTimes(1);
     });
 
     test.each([
@@ -1167,25 +1172,41 @@ describe('camera video and device controls', () => {
         await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
     });
 
-    test('the audio output row says Default until a speaker is chosen, and Tab closes only its submenu', async () => {
+    test('More options offers the host to record the call, between presenting and chat', async () => {
         const user = userEvent.setup();
-        const speaker = {deviceId: 'speaker-1', label: 'Built-in Speakers', kind: 'audiooutput'} as MediaDeviceInfo;
-        client.currentAudioOutputDevice = null;
-        renderWidget();
-        act(() => {
-            client.setAudioDevices({inputs: [defaultMic], outputs: [speaker]});
-        });
+        const startCallRecording = jest.fn();
+        renderWidget({channel: stubChannel, otherSessions: [], recordingsEnabled: true, startCallRecording});
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
-        const button = document.getElementById('calls-widget-audiooutput-button')!;
-        expect(button).toHaveTextContent('Default');
+        const menu = screen.getByTestId('calls-widget-menu');
+        expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Raise hand', 'Start presenting', 'Record call', 'Show chat thread']);
 
-        await user.click(button);
-        expect(screen.getByRole('menu', {name: 'Audio output'})).toBeInTheDocument();
-        await user.keyboard('{Tab}');
+        await user.click(document.getElementById('calls-widget-menu-record-button')!);
 
-        expect(screen.queryByRole('menu', {name: 'Audio output'})).not.toBeInTheDocument();
-        expect(screen.getByTestId('calls-widget-menu')).toBeInTheDocument();
+        expect(startCallRecording).toHaveBeenCalledWith('channel-id');
+        await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
+    });
+
+    test('More options has no recording for someone who is not the host', async () => {
+        const user = userEvent.setup();
+        renderWidget({channel: stubChannel, otherSessions: [], recordingsEnabled: true, callHostID: 'other-user'});
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+
+        expect(within(screen.getByTestId('calls-widget-menu')).queryByRole('menuitem', {name: 'Record call'})).not.toBeInTheDocument();
+    });
+
+    test('the mic button unmutes a muted mic and mutes an unmuted one', async () => {
+        const user = userEvent.setup();
+        const {rerender} = renderWidget({currentSession: {...selfSession, unmuted: false}});
+
+        await user.click(screen.getByRole('button', {name: 'Microphone'}));
+        expect(client.unmute).toHaveBeenCalledTimes(1);
+        expect(client.mute).not.toHaveBeenCalled();
+
+        rerender(widget({currentSession: selfSession}));
+        await user.click(screen.getByRole('button', {name: 'Microphone'}));
+        expect(client.mute).toHaveBeenCalledTimes(1);
     });
 
     describe('in the Desktop widget window', () => {
@@ -1240,20 +1261,6 @@ describe('camera video and device controls', () => {
             expect(observer!.disconnect).toHaveBeenCalled();
             expect(resizeCallsWidget).toHaveBeenLastCalledWith(6, 6);
         });
-
-        test('watches the audio output submenu so the window fits it', async () => {
-            const user = userEvent.setup();
-            const speaker = {deviceId: 'speaker-1', label: 'Built-in Speakers', kind: 'audiooutput'} as MediaDeviceInfo;
-            renderWidget({global: true});
-            act(() => {
-                client.setAudioDevices({inputs: [defaultMic], outputs: [speaker]});
-            });
-
-            await user.click(screen.getByRole('button', {name: 'More options'}));
-            await user.click(document.getElementById('calls-widget-audiooutput-button')!);
-
-            expect(observerOf(screen.getByRole('menu', {name: 'Audio output'}))).toBeDefined();
-        });
     });
 
     test.each([
@@ -1307,10 +1314,11 @@ describe('camera video and device controls', () => {
 
         const setMicStatus = (status: DeviceStatus) => act(() => client.setMicStatus(status));
 
-        test('the mic follows the client\'s status, and ignores the button and shortcut while starting', async () => {
+        test('the mic follows the client\'s status, and only lets muting through while starting', async () => {
             const user = userEvent.setup();
+            const mutedSession = {...selfSession, unmuted: false};
             client.micStatus = 'starting';
-            renderWidget({currentSession: {...selfSession, unmuted: false}});
+            const {rerender} = renderWidget({currentSession: mutedSession});
 
             expect(deviceStatus('Microphone')).toBe('starting');
             expect(hasBadge('Microphone')).toBe(false);
@@ -1320,6 +1328,11 @@ describe('camera video and device controls', () => {
             pressMuteShortcut();
             expect(client.unmute).not.toHaveBeenCalled();
 
+            rerender(widget({currentSession: selfSession}));
+            pressMuteShortcut();
+            expect(client.mute).toHaveBeenCalledTimes(1);
+
+            rerender(widget({currentSession: mutedSession}));
             setMicStatus('ready');
             expect(deviceStatus('Microphone')).toBe('ready');
 
@@ -1348,16 +1361,22 @@ describe('camera video and device controls', () => {
             expect(await screen.findByText(tooltip)).toBeInTheDocument();
         });
 
-        test.each(['starting', 'missing'] as const)('a %s mic ignores the shortcut for unmuting but still mutes', (status) => {
-            const {rerender} = renderWidget();
-            setMicStatus(status);
+        test('a missing mic ignores the shortcut while muted', () => {
+            renderWidget({currentSession: {...selfSession, unmuted: false}});
+            setMicStatus('missing');
 
             pressMuteShortcut();
-            expect(client.mute).toHaveBeenCalledTimes(1);
 
-            rerender(widget({currentSession: {...selfSession, unmuted: false}}));
-            pressMuteShortcut();
             expect(client.unmute).not.toHaveBeenCalled();
+        });
+
+        test('a missing mic still mutes from the shortcut while unmuted', () => {
+            renderWidget();
+            setMicStatus('missing');
+
+            pressMuteShortcut();
+
+            expect(client.mute).toHaveBeenCalledTimes(1);
         });
 
         test.each([

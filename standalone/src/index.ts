@@ -8,6 +8,7 @@ import 'mattermost-webapp/components/widgets/menu/menu_header.scss';
 import 'mattermost-webapp/components/widgets/menu/menu_wrapper.scss';
 import 'mattermost-webapp/components/widgets/menu/menu_items/menu_item.scss';
 import '@mattermost/compass-icons/css/compass-icons.css';
+import '@mattermost/compass-ui/styles';
 
 import {Client4} from 'mattermost-redux/client';
 import {getChannel} from 'mattermost-redux/selectors/entities/channels';

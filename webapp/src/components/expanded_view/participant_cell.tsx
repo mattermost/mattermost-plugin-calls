@@ -4,6 +4,7 @@
 import './participant_cell.scss';
 
 import {Reaction} from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
 import classNames from 'classnames';
 import React from 'react';
 import {useIntl} from 'react-intl';
@@ -13,12 +14,13 @@ import DotMenu, {DotMenuButton} from 'src/components/dot_menu/dot_menu';
 import {Emoji} from 'src/components/emoji/emoji';
 import {StyledDropdownMenu} from 'src/components/expanded_view/styled_components';
 import {HostControlsMenu} from 'src/components/host_controls_menu';
-import HandEmoji from 'src/components/icons/hand';
 import MutedIcon from 'src/components/icons/muted_icon';
 import {ThreeDotsButton} from 'src/components/icons/three_dots';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
 import {useHostControls} from 'src/components/use_host_controls';
 import styled from 'styled-components';
+
+import {GridAvatarMorph, useGridAvatarMorph} from './avatar_morph';
 
 export enum TileSize {
     Small,
@@ -44,6 +46,9 @@ export type Props = {
     sessionID: string,
     onRemove: () => void,
     isSharingScreen?: boolean,
+
+    // In a video call, the avatar slides to and from the person's tile on the video stage.
+    morphAvatar?: boolean,
 }
 
 export const tileSizePropsMap = {
@@ -106,9 +111,11 @@ export default function ParticipantCell({
     sessionID,
     onRemove,
     isSharingScreen = false,
+    morphAvatar = false,
 }: Props) {
     const {formatMessage} = useIntl();
     const {hoverOn, hoverOff, onOpenChange, hostControlsAvailable, showHostControls} = useHostControls(isYou, isHost, iAmHost);
+    const avatarMorph = useGridAvatarMorph(userID, morphAvatar);
 
     const MuteIcon = isMuted ? MutedIcon : UnmutedIcon;
 
@@ -118,16 +125,27 @@ export default function ParticipantCell({
 
     const innerParticipant = (
         <>
-            <div style={{position: 'relative'}}>
-                <Avatar
-                    size={tileSizePropsMap[size].avatarSize}
-                    fontSize={tileSizePropsMap[size].fontSize}
-                    border={false}
-                    borderGlowWidth={isSpeaking ? 3 : 0}
-                    url={pictureURL}
-                />
+            <div className='participantCell__avatarWrap'>
+                <MorphableAvatar
+                    morph={morphAvatar ? avatarMorph : null}
+                >
+                    <Avatar
+                        size={tileSizePropsMap[size].avatarSize}
+                        fontSize={tileSizePropsMap[size].fontSize}
+                        border={false}
+                        url={pictureURL}
+                    />
+                </MorphableAvatar>
+                {isSpeaking &&
+                    <span
+                        className='participantCell__talkingRing'
+                        data-testid='talking-ring'
+                        aria-hidden={true}
+                    />
+                }
 
                 <MuteIconWrapper
+                    className='participantCell__badge'
                     $isMuted={isMuted}
                     $padding={tileSizePropsMap[size].iconPadding}
                     $size={tileSizePropsMap[size].iconSize}
@@ -139,17 +157,19 @@ export default function ParticipantCell({
 
                 {isHandRaised &&
                     <ReactionWrapper
+                        className='participantCell__badge'
                         $isHandRaised={isHandRaised}
                         $padding={tileSizePropsMap[size].iconPadding}
                         $size={tileSizePropsMap[size].iconSize}
+                        title={formatMessage({defaultMessage: 'Hand raised'})}
+                        data-testid={'raised-hand'}
                     >
-                        <HandEmoji
-                            data-testid={'raised-hand'}
-                        />
+                        <HandRightIcon/>
                     </ReactionWrapper>
                 }
                 {!isHandRaised && reaction &&
                     <ReactionWrapper
+                        className='participantCell__badge'
                         $isHandRaised={isHandRaised}
                         $padding={tileSizePropsMap[size].iconPadding}
                         $size={tileSizePropsMap[size].iconSize}
@@ -179,7 +199,7 @@ export default function ParticipantCell({
     if (hostControlsAvailable) {
         return (
             <li
-                className={classNames('participantCell', {showHostControls})}
+                className={classNames('participantCell', morphClass(avatarMorph.morph), {showHostControls})}
                 style={{
                     width: tileSizePropsMap[size].avatarSize + (tileSizePropsMap[size].padding * 2),
                     padding: tileSizePropsMap[size].padding,
@@ -223,7 +243,7 @@ export default function ParticipantCell({
 
     return (
         <li
-            className='participantCell'
+            className={classNames('participantCell', morphClass(avatarMorph.morph))}
             style={{
                 width: `${tileSizePropsMap[size].avatarSize + (tileSizePropsMap[size].padding * 2)}px`,
                 padding: `${tileSizePropsMap[size].padding}px`,
@@ -232,6 +252,31 @@ export default function ParticipantCell({
         >
             {innerParticipant}
         </li>
+    );
+}
+
+export const morphClass = (morph: GridAvatarMorph) => ({
+    'participantCell--morphIn': morph === 'fly',
+    'participantCell--fadeIn': morph === 'fade',
+});
+
+type MorphableAvatarProps = {
+    morph: ReturnType<typeof useGridAvatarMorph> | null;
+    children: React.ReactNode;
+};
+
+export function MorphableAvatar({morph, children}: MorphableAvatarProps) {
+    if (!morph) {
+        return <>{children}</>;
+    }
+    return (
+        <div
+            ref={morph.ref}
+            className='participantCell__avatar'
+            {...morph.attrs}
+        >
+            {children}
+        </div>
     );
 }
 
@@ -262,13 +307,14 @@ const ReactionWrapper = styled.div<{$isHandRaised: boolean, $padding: number, $s
   left: 0;
   border-radius: 20px;
   padding: ${({$padding}) => $padding}px;
-  background: ${({$isHandRaised}) => ($isHandRaised ? 'white' : 'color-mix(in srgb, var(--calls-bg), var(--button-color) 12%)')};
+  background: ${({$isHandRaised}) => ($isHandRaised ? 'var(--color-neutral-1050)' : 'color-mix(in srgb, var(--calls-bg), var(--button-color) 12%)')};
+  color: var(--color-yellow-500);
   font-size: ${({$size}) => $size}px;
 
   svg {
     width: ${({$size}) => $size}px;
     height: ${({$size}) => $size}px;
-    fill: ${({$isHandRaised}) => ($isHandRaised ? 'var(--away-indicator)' : 'white')};
+    fill: ${({$isHandRaised}) => ($isHandRaised ? 'currentColor' : 'white')};
   }
 `;
 

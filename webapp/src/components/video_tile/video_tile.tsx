@@ -4,6 +4,7 @@
 import './video_tile.scss';
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
 import {UserProfile} from '@mattermost/types/users';
 import classNames from 'classnames';
 import type {VideoTrack} from 'livekit-client';
@@ -13,15 +14,16 @@ import {Overlay, Tooltip} from 'react-bootstrap';
 import {defineMessage, MessageDescriptor, useIntl} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
 import Avatar from 'src/components/avatar/avatar';
-import {Emoji} from 'src/components/emoji/emoji';
-import HandEmoji from 'src/components/icons/hand';
 import MutedIcon from 'src/components/icons/muted_icon';
+import ScreenIcon from 'src/components/icons/screen_icon';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
 import VideoTrackPlayer from 'src/components/video_track_player/video_track_player';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {getUserDisplayName} from 'src/utils';
 
-export type VideoTileSize = 'large' | 'small';
+import TileReaction, {TILE_REACTION_MS} from './tile_reaction';
+
+export type VideoTileSize = 'stage' | 'large' | 'small';
 
 export type VideoTileState = 'video' | 'off' | 'loading' | 'poor' | 'reconnecting';
 
@@ -34,21 +36,46 @@ export type Props = {
     size: VideoTileSize;
     isSelf?: boolean;
     isMirrored?: boolean;
+    isSharingScreen?: boolean;
     hideMuteState?: boolean;
+    hideName?: boolean;
+    hideOverlays?: boolean;
     className?: string;
 };
 
-const AVATAR_SIZE_PX: Record<VideoTileSize, number> = {
+export const AVATAR_SIZE_PX: Record<VideoTileSize, number> = {
+    stage: 128,
     large: 72,
     small: 32,
 };
 
 const AVATAR_FONT_SIZE_PX: Record<VideoTileSize, number> = {
+    stage: 40,
     large: 24,
     small: 12,
 };
 
-const BADGE_EMOJI_SIZE_PX = 14;
+const REACTION_EMOJI_SIZE_PX: Record<VideoTileSize, number> = {
+    stage: 64,
+    large: 40,
+    small: 24,
+};
+
+// A reaction pops on the tile for a few seconds; the reaction stream keeps it for longer.
+function useTileReaction(reaction: UserSessionState['reaction']) {
+    const [shown, setShown] = useState(reaction);
+
+    useEffect(() => {
+        setShown(reaction);
+        if (!reaction) {
+            return undefined;
+        }
+        const timer = window.setTimeout(() => setShown(undefined), TILE_REACTION_MS);
+        return () => window.clearTimeout(timer);
+    }, [reaction]);
+
+    return shown;
+}
 
 const TILE_STATES: Record<CameraState, (hasFrames: boolean, connectionState: ConnectionState) => VideoTileState> = {
     [CameraState.Off]: () => 'off',
@@ -98,7 +125,10 @@ export default function VideoTile({
     size,
     isSelf = false,
     isMirrored = false,
+    isSharingScreen = false,
     hideMuteState = false,
+    hideName = false,
+    hideOverlays = false,
     className,
 }: Props) {
     const {formatMessage} = useIntl();
@@ -117,7 +147,15 @@ export default function VideoTile({
     const isMuted = !session.unmuted;
     const isSpeaking = Boolean(session.voice);
     const isHandRaised = session.raised_hand > 0;
-    const reaction = session.reaction;
+    const reaction = useTileReaction(session.reaction);
+
+    // LiveKit reuses the same track when a camera comes back on, so it has to play again before it counts
+    // as showing; otherwise the video skips its fade-in and the avatar goes before any frame arrives.
+    useEffect(() => {
+        if (!showVideo) {
+            setPlayingTrack(null);
+        }
+    }, [showVideo]);
 
     // Holds the last frame on screen while reconnecting.
     useEffect(() => {
@@ -144,7 +182,7 @@ export default function VideoTile({
     };
 
     const muteStatus = () => {
-        if (hideMuteState) {
+        if (hideMuteState || hideOverlays) {
             return null;
         }
         return isMuted ? formatMessage({defaultMessage: 'muted'}) : formatMessage({defaultMessage: 'unmuted'});
@@ -154,7 +192,8 @@ export default function VideoTile({
         cameraStatus(),
         connectionStatus(),
         muteStatus(),
-        isHandRaised ? formatMessage({defaultMessage: 'hand raised'}) : null,
+        !hideOverlays && isSharingScreen ? formatMessage({defaultMessage: 'sharing screen'}) : null,
+        !hideOverlays && isHandRaised ? formatMessage({defaultMessage: 'hand raised'}) : null,
     ].filter(Boolean);
     const ariaLabel = formatMessage({defaultMessage: '{name}: {statuses}'}, {name, statuses: statuses.join(', ')});
 
@@ -169,11 +208,17 @@ export default function VideoTile({
     const showSpinner = tileState === 'loading' || tileState === 'reconnecting';
     const status = statusText();
     const MuteIcon = isMuted ? MutedIcon : UnmutedIcon;
+    const showMuteIcon = !hideOverlays && !hideMuteState;
+    const showScreenIcon = !hideOverlays && isSharingScreen;
+    const showName = !hideOverlays && !hideName;
+    const showSpeaking = !hideOverlays && isSpeaking;
+
+    const showLabel = showMuteIcon || showScreenIcon || showName;
 
     return (
         <div
             className={classNames('VideoTile', `VideoTile--${size}`, `VideoTile--${tileState}`, {
-                'VideoTile--speaking': isSpeaking,
+                'VideoTile--speaking': showSpeaking,
             }, className)}
             role='img'
             aria-label={ariaLabel}
@@ -216,60 +261,68 @@ export default function VideoTile({
                 </div>
             )}
 
-            {(isHandRaised || reaction) && (
-                <div className={classNames('VideoTile__badge', 'VideoTile__badge--topLeft', {'VideoTile__badge--hand': isHandRaised})}>
-                    {isHandRaised && <HandEmoji/>}
-                    {!isHandRaised && (
-                        <Emoji
-                            emoji={reaction?.emoji}
-                            size={BADGE_EMOJI_SIZE_PX}
-                        />
+            {!hideOverlays && !isSelf && reaction && (
+                <TileReaction
+                    key={reaction.timestamp}
+                    emoji={reaction.emoji}
+                    sizePx={REACTION_EMOJI_SIZE_PX[size]}
+                />
+            )}
+
+            {/* Top-right corner: status badges in a row, the connection first, then a raised hand. */}
+            {!hideOverlays && (connectionState === 'poor' || isHandRaised) && (
+                <div className='VideoTile__corner'>
+                    {connectionState === 'poor' && (
+                        <>
+                            <div
+                                ref={poorBadgeRef}
+                                className='VideoTile__badge VideoTile__badge--warning'
+                                data-testid='video-tile-poor-connection'
+                                onMouseEnter={() => setShowPoorTooltip(true)}
+                                onMouseLeave={() => setShowPoorTooltip(false)}
+                            >
+                                <i className='icon icon-alert-outline'/>
+                            </div>
+                            <Overlay
+                                target={poorBadgeRef.current as HTMLDivElement}
+                                show={showPoorTooltip}
+                                placement='top'
+                            >
+                                <Tooltip id={`video-tile-poor-connection-${session.session_id}`}>
+                                    {formatMessage({defaultMessage: 'Poor connection'})}
+                                </Tooltip>
+                            </Overlay>
+                        </>
+                    )}
+                    {isHandRaised && (
+                        <span
+                            className='VideoTile__badge VideoTile__badge--hand'
+                            title={formatMessage({defaultMessage: 'Hand raised'})}
+                            data-testid='video-tile-hand-raised'
+                        >
+                            <HandRightIcon/>
+                        </span>
                     )}
                 </div>
             )}
 
-            {connectionState === 'poor' && (
-                <>
-                    <div
-                        ref={poorBadgeRef}
-                        className='VideoTile__badge VideoTile__badge--topRight VideoTile__badge--warning'
-                        data-testid='video-tile-poor-connection'
-                        onMouseEnter={() => setShowPoorTooltip(true)}
-                        onMouseLeave={() => setShowPoorTooltip(false)}
-                    >
-                        <i className='icon icon-alert-outline'/>
-                    </div>
-                    <Overlay
-                        target={poorBadgeRef.current as HTMLDivElement}
-                        show={showPoorTooltip}
-                        placement='top'
-                    >
-                        <Tooltip id={`video-tile-poor-connection-${session.session_id}`}>
-                            {formatMessage({defaultMessage: 'Poor connection'})}
-                        </Tooltip>
-                    </Overlay>
-                </>
+            {showLabel && (
+                <div className='VideoTile__label'>
+                    {showMuteIcon && (
+                        <MuteIcon
+                            className={classNames('VideoTile__muteIcon', {'VideoTile__muteIcon--muted': isMuted})}
+                            data-testid={isMuted ? 'video-tile-muted' : 'video-tile-unmuted'}
+                        />
+                    )}
+                    {showName && <span className='VideoTile__name'>{name}</span>}
+                    {showScreenIcon && (
+                        <ScreenIcon
+                            className='VideoTile__screenIcon'
+                            data-testid='video-tile-sharing-screen'
+                        />
+                    )}
+                </div>
             )}
-
-            <div className='VideoTile__label'>
-                {!hideMuteState && (
-                    <MuteIcon
-                        className={classNames('VideoTile__muteIcon', {'VideoTile__muteIcon--muted': isMuted})}
-                        data-testid={isMuted ? 'video-tile-muted' : 'video-tile-unmuted'}
-                    />
-                )}
-                <span className='VideoTile__name'>{name}</span>
-                {isSpeaking && (
-                    <span
-                        className='VideoTile__wave'
-                        data-testid='video-tile-speaking'
-                    >
-                        <span/>
-                        <span/>
-                        <span/>
-                    </span>
-                )}
-            </div>
         </div>
     );
 }

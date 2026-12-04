@@ -17,4 +17,38 @@
     .pulsingAnimation {
         animation: calls-pulsing 1.6s ease-in-out infinite;
     }
+
+    // Holds the avatar grid or the video stage between the header and the controls.
+    // Positioned, so the view arriving paints over the one leaving.
+    // Isolated, so the stage's tile layers stay inside it and can't cover the device menus or captions.
+    .ExpandedView__media {
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex: 1;
+        flex-direction: column;
+    }
+
+    .ExpandedView__mediaPresence {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex: 1;
+        flex-direction: column;
+    }
+
+    // Leaving: the arriving view draws the background, and the grid's labels go with its avatars.
+    .ExpandedView__mediaPresence--leaving {
+        .DMVideoStage,
+        .ParticipantsGrid {
+            background: transparent;
+        }
+
+        .participantName,
+        .participantCell__badge {
+            visibility: hidden;
+        }
+    }
 }

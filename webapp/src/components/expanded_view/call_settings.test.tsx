@@ -6,14 +6,15 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
 import {Provider} from 'react-redux';
+import {areLiveCaptionsAvailableInCurrentCall} from 'src/selectors';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {mockStore} from 'src/testUtils';
 
-import {CallSettings} from './call_settings';
+import {CallSettings, CallSettingsButton, RecordMenuItem} from './call_settings';
 
 jest.mock('src/selectors', () => ({
     ...jest.requireActual('src/selectors'),
-    areLiveCaptionsAvailableInCurrentCall: () => false,
+    areLiveCaptionsAvailableInCurrentCall: jest.fn(() => false),
 }));
 
 const makeDevice = (deviceId: string, label: string, kind: MediaDeviceKind) => ({deviceId, label, kind, groupId: ''}) as MediaDeviceInfo;
@@ -23,14 +24,14 @@ const usbMic = makeDevice('mic-2', 'USB Mic', 'audioinput');
 const speaker = makeDevice('speaker-1', 'Speakers', 'audiooutput');
 const headphones = makeDevice('speaker-2', 'Headphones', 'audiooutput');
 
-describe('CallSettings device lists', () => {
+describe('CallSettings', () => {
     let client: FakeCallClient;
 
     beforeEach(() => {
         client = installFakeCallClient();
         client.currentAudioInputDevice = builtInMic;
         client.currentAudioOutputDevice = speaker;
-        client.audioDevices = {inputs: [builtInMic, usbMic], outputs: [speaker]};
+        client.audioDevices = {inputs: [builtInMic, usbMic], outputs: [speaker, headphones]};
         window.WebappUtils = {} as typeof window.WebappUtils;
     });
 
@@ -49,67 +50,144 @@ describe('CallSettings device lists', () => {
         </Provider>,
     );
 
-    test('opens the mic list with the current mic ticked and focused', async () => {
+    test('does not list microphone or audio output controls', () => {
         renderSettings();
 
-        await userEvent.click(document.getElementById('calls-popout-audioinput-button')!);
+        expect(document.getElementById('calls-popout-audioinput-button')).not.toBeInTheDocument();
+        expect(document.getElementById('calls-popout-audiooutput-button')).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Microphone'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Audio output'})).not.toBeInTheDocument();
+    });
+});
 
-        const menu = screen.getByRole('menu', {name: 'Microphone'});
-        expect(menu).toHaveAttribute('id', 'calls-popout-audioinputs-menu');
-        expect(screen.getByRole('menuitemradio', {name: builtInMic.label})).toHaveAttribute('aria-checked', 'true');
-        expect(screen.getByRole('menuitemradio', {name: builtInMic.label})).toHaveFocus();
+describe('CallSettings record item', () => {
+    beforeEach(() => {
+        installFakeCallClient();
+        window.WebappUtils = {} as typeof window.WebappUtils;
     });
 
-    test('picking a mic switches to it, closes the list and returns focus', async () => {
-        renderSettings();
-        await userEvent.click(document.getElementById('calls-popout-audioinput-button')!);
-
-        await userEvent.click(screen.getByRole('menuitemradio', {name: usbMic.label}));
-
-        expect(client.setAudioInputDevice).toHaveBeenCalledWith(usbMic);
-        expect(screen.queryByRole('menu', {name: 'Microphone'})).not.toBeInTheDocument();
-        expect(document.getElementById('calls-popout-audioinput-button')).toHaveFocus();
+    afterEach(() => {
+        window.callsClient = undefined;
     });
 
-    test('arrow keys move through the speaker list', async () => {
-        renderSettings();
-        await userEvent.click(document.getElementById('calls-popout-audiooutput-button')!);
-
-        expect(screen.getByRole('menu', {name: 'Audio output'})).toHaveAttribute('id', 'calls-popout-audiooutputs-menu');
-        await userEvent.keyboard('{ArrowDown}');
-        expect(screen.getByRole('menuitemradio', {name: speaker.label})).toHaveFocus();
+    const makeRecordItem = (item: Partial<RecordMenuItem> = {}): RecordMenuItem => ({
+        isRecording: false,
+        disabled: false,
+        onToggle: jest.fn(),
+        ...item,
     });
 
-    test('picking a speaker switches to it and closes the list', async () => {
-        client.audioDevices = {inputs: [builtInMic], outputs: [speaker, headphones]};
+    const wrap = (children: React.ReactNode) => (
+        <Provider store={mockStore()}>
+            <IntlProvider locale='en'>
+                {children}
+            </IntlProvider>
+        </Provider>
+    );
+
+    const renderSettings = (recordItem?: RecordMenuItem) => render(wrap(
+        <CallSettings
+            onLiveCaptionsToggle={jest.fn()}
+            showLiveCaptions={false}
+            recordItem={recordItem}
+        />,
+    ));
+
+    const recordButton = () => document.getElementById('calls-popout-record-button');
+
+    test('has no record item unless one is passed', () => {
         renderSettings();
-        await userEvent.click(document.getElementById('calls-popout-audiooutput-button')!);
 
-        await userEvent.click(screen.getByRole('menuitemradio', {name: headphones.label}));
-
-        expect(client.setAudioOutputDevice).toHaveBeenCalledWith(headphones);
-        expect(screen.queryByRole('menu', {name: 'Audio output'})).not.toBeInTheDocument();
-        expect(document.getElementById('calls-popout-audiooutput-button')).toHaveTextContent(headphones.label);
+        expect(recordButton()).not.toBeInTheDocument();
     });
 
-    test('Tab closes the list without moving focus back to its button', async () => {
-        renderSettings();
-        await userEvent.click(document.getElementById('calls-popout-audioinput-button')!);
+    test.each([
+        [false, 'Record call'],
+        [true, 'Stop recording'],
+    ])('with isRecording %s, labels the item %s', (isRecording, label) => {
+        renderSettings(makeRecordItem({isRecording}));
 
-        await userEvent.keyboard('{Tab}');
-
-        expect(screen.queryByRole('menu', {name: 'Microphone'})).not.toBeInTheDocument();
-        expect(document.getElementById('calls-popout-audioinput-button')).not.toHaveFocus();
+        expect(screen.getByRole('menuitem', {name: label})).toContainElement(recordButton());
+        expect(recordButton()).toHaveTextContent(label);
     });
 
-    test('disables a device type whose devices have no labels yet', () => {
-        client.currentAudioInputDevice = null;
-        client.audioDevices = {inputs: [makeDevice('', '', 'audioinput')], outputs: [speaker]};
-        renderSettings();
+    test('calls onToggle when clicked', async () => {
+        const item = makeRecordItem();
+        renderSettings(item);
 
-        const button = document.getElementById('calls-popout-audioinput-button')!;
-        expect(button).toBeDisabled();
-        expect(button).toHaveTextContent('Default');
-        expect(document.getElementById('calls-popout-audiooutput-button')).toBeEnabled();
+        await userEvent.click(recordButton()!);
+
+        expect(item.onToggle).toHaveBeenCalledTimes(1);
+    });
+
+    test('is disabled while recording can\'t be toggled', async () => {
+        const item = makeRecordItem({disabled: true});
+        renderSettings(item);
+
+        expect(recordButton()).toBeDisabled();
+        await userEvent.click(recordButton()!);
+        expect(item.onToggle).not.toHaveBeenCalled();
+    });
+
+    test('the More button closes its menu before toggling recording', async () => {
+        const item = makeRecordItem();
+        render(wrap(
+            <CallSettingsButton
+                onLiveCaptionsToggle={jest.fn()}
+                showLiveCaptions={false}
+                recordItem={item}
+            />,
+        ));
+
+        await userEvent.click(document.getElementById('calls-popout-settings-button')!);
+        expect(document.getElementById('calls-popout-settings-menu')).toBeInTheDocument();
+
+        await userEvent.click(recordButton()!);
+
+        expect(item.onToggle).toHaveBeenCalledTimes(1);
+        expect(document.getElementById('calls-popout-settings-menu')).not.toBeInTheDocument();
+    });
+
+    describe('with the other menu items', () => {
+        const divider = () => document.querySelector('#calls-popout-settings-menu .menu-divider');
+
+        afterEach(() => {
+            jest.mocked(areLiveCaptionsAvailableInCurrentCall).mockReturnValue(false);
+        });
+
+        test('stands alone, with no divider, when there is nothing else in the menu', () => {
+            renderSettings(makeRecordItem());
+
+            expect(recordButton()).toBeInTheDocument();
+            expect(divider()).not.toBeInTheDocument();
+        });
+
+        test.each([
+            [false, 'Show live captions'],
+            [true, 'Hide live captions'],
+        ])('separates recording from the live captions item (captions showing: %s)', async (showLiveCaptions, label) => {
+            jest.mocked(areLiveCaptionsAvailableInCurrentCall).mockReturnValue(true);
+            const onLiveCaptionsToggle = jest.fn();
+            render(wrap(
+                <CallSettings
+                    onLiveCaptionsToggle={onLiveCaptionsToggle}
+                    showLiveCaptions={showLiveCaptions}
+                    recordItem={makeRecordItem()}
+                />,
+            ));
+
+            expect(divider()).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', {name: label}));
+            expect(onLiveCaptionsToggle).toHaveBeenCalledTimes(1);
+        });
+
+        test('separates recording from Additional settings when user settings can be opened', () => {
+            window.WebappUtils = {openUserSettings: jest.fn()} as unknown as typeof window.WebappUtils;
+
+            renderSettings(makeRecordItem());
+
+            expect(divider()).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Additional settings'})).toBeInTheDocument();
+        });
     });
 });

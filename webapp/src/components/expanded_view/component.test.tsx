@@ -1,15 +1,32 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import {AnimatePresence} from 'motion/react';
 import React from 'react';
 import {createIntl} from 'react-intl';
 import {CallStoreSyncOptions, syncCallClientToStore} from 'src/call_store_sync';
-import {CALL_EVENT} from 'src/clients/call/constants';
-import {CameraState, type DeviceStatus} from 'src/clients/call/types';
+import {CALL_EVENT, CONNECTION_QUALITY} from 'src/clients/call/constants';
+import {CameraError, CameraState, type DeviceStatus} from 'src/clients/call/types';
+import ScreenSharePlayer from 'src/components/screen_share_player';
+import {CallAlertConfigs, DEGRADED_CALL_QUALITY_ALERT_WAIT} from 'src/constants';
 import {userCameraChanged} from 'src/state/camera_on_ids/actions';
-import {installFakeCallClient} from 'src/test_utils/fake_call_client';
+import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
+import {CallAlertStatesDefault, CallAlertType} from 'src/types/types';
+import {getScreenStream} from 'src/utils';
+
+import CallHeader from './call_header';
+import {CallSettingsButton} from './call_settings';
+import DMVideoStage from './dm_video_stage';
+import CallNoticeStack from './notice_stack/call_notice_stack';
+import {ParticipantsGrid} from './participants_grid';
+import {ReactionButton} from './reaction_button';
 
 // media-chrome ships ESM that jest doesn't transform; the helper under test doesn't use it.
+jest.mock('src/utils', () => ({
+    ...jest.requireActual('src/utils'),
+    getScreenStream: jest.fn(),
+}));
+
 jest.mock('media-chrome/dist/react', () => ({
     MediaControlBar: 'div',
     MediaController: 'div',
@@ -73,6 +90,92 @@ describe('ExpandedView call client events', () => {
         view.componentWillUnmount();
     });
 
+    test.each([
+        [CameraError.PermissionDenied, 'cameraPermissionDenied'],
+        [CameraError.NotFound, 'cameraNotFound'],
+        [CameraError.DeviceInUse, 'cameraInUse'],
+        [CameraError.Disconnected, 'cameraDisconnected'],
+        [CameraError.Other, 'cameraFailed'],
+    ])('shows only the %s camera alert for a camera error', (error, alertID) => {
+        const {view, callsClient} = mountView();
+        (view.setState as jest.Mock).mockClear();
+
+        callsClient.emit(CALL_EVENT.CAMERA_ERROR, error);
+
+        const update = (view.setState as jest.Mock).mock.calls[0][0];
+        const {alerts} = update({alerts: {...CallAlertStatesDefault, cameraFailed: {active: true, show: true}}});
+        const shown = Object.entries(alerts as Record<string, {show: boolean}>).filter(([, state]) => state.show).map(([id]) => id);
+        expect(shown).toEqual([alertID]);
+        view.componentWillUnmount();
+    });
+
+    test.each([
+        ['a denied or cancelled capture', 'permission-denied'],
+        ['a failed capture', 'capture-error'],
+    ] as const)('sharing from the window: %s shows the warning', async (_, err) => {
+        const callsClient = installFakeCallClient();
+        callsClient.shareScreen.mockResolvedValueOnce([null, err]);
+        const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
+        view.setMissingScreenPermissions = jest.fn();
+
+        await view.doShareScreen();
+
+        expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
+    });
+
+    test('sharing from the window without a call client shows the warning', async () => {
+        const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
+        view.setMissingScreenPermissions = jest.fn();
+
+        await view.doShareScreen();
+
+        expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
+    });
+
+    describe('sharing from the popped-out window', () => {
+        const stream = {getVideoTracks: () => [{id: 'screen-track'}]} as unknown as MediaStream;
+
+        const shareFromPopout = async (capture: MediaStream | null, published = true) => {
+            const callsClient = installFakeCallClient() as FakeCallClient & {shareScreenWithStream: jest.Mock};
+            callsClient.shareScreenWithStream = jest.fn().mockResolvedValue(published);
+            jest.mocked(getScreenStream).mockResolvedValueOnce(capture);
+            const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
+            view.setMissingScreenPermissions = jest.fn();
+            window.opener = {} as Window;
+            try {
+                await view.doShareScreen();
+            } finally {
+                window.opener = null;
+            }
+            return {view, callsClient};
+        };
+
+        afterEach(() => {
+            window.screenSharingTrackId = '';
+        });
+
+        test('a capture with no stream, including a closed picker, shows the warning', async () => {
+            const {view, callsClient} = await shareFromPopout(null);
+
+            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
+            expect(callsClient.shareScreenWithStream).not.toHaveBeenCalled();
+        });
+
+        test('publishes what it captured and clears the warning', async () => {
+            const {view, callsClient} = await shareFromPopout(stream);
+
+            expect(callsClient.shareScreenWithStream).toHaveBeenCalledWith(stream);
+            expect(window.screenSharingTrackId).toBe('screen-track');
+            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(false, true);
+        });
+
+        test('shows the warning when the capture cannot be published', async () => {
+            const {view} = await shareFromPopout(stream, false);
+
+            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
+        });
+    });
+
     test('re-syncs LiveKit mute and hand state only after the HTTP call state has loaded', async () => {
         let resolveFetch = () => {};
         const callStateFetch = new Promise<void>((resolve) => {
@@ -112,8 +215,8 @@ describe('ExpandedView mute button', () => {
         return null;
     };
 
-    // Rendering the full tree needs most of the app, so this reads the button the view describes.
-    const muteButton = (micStatus: DeviceStatus, unmuted = false) => {
+    // Rendering the full tree needs most of the app, so this reads the control the view describes.
+    const micControl = (micStatus: DeviceStatus, unmuted = false) => {
         installFakeCallClient();
         const view = new ExpandedView({
             intl,
@@ -126,11 +229,11 @@ describe('ExpandedView mute button', () => {
             currentUserID: session.user_id,
         });
         view.state = {...view.state, micStatus};
-        const button = findByID(view.render(), 'calls-popout-mute-button');
-        if (!button) {
-            throw new Error('no mute button');
+        const control = findByID(view.render(), 'calls-popout-mic');
+        if (!control) {
+            throw new Error('no mic control');
         }
-        return button.props;
+        return control.props;
     };
 
     afterEach(() => {
@@ -138,20 +241,19 @@ describe('ExpandedView mute button', () => {
     });
 
     test.each([
-        ['a ready muted mic', 'ready', false, 'Unmute', 'Or hold space bar', true, false],
-        ['a ready unmuted mic', 'ready', true, 'Mute', '', true, false],
-        ['a starting mic', 'starting', false, 'Unmute', 'Or hold space bar', false, true],
-        ['a missing mic', 'missing', false, 'No audio input devices', 'Try plugging in an audio input device.', false, true],
-        ['a blocked mic', 'blocked', false, 'No audio input permissions', 'Allow microphone access to Mattermost.', true, true],
-    ] as const)('%s sets the tooltip, toggle and availability', (_, micStatus, unmuted, tooltipText, tooltipSubtext, canToggle, unavailable) => {
-        const props = muteButton(micStatus, unmuted);
+        ['a ready muted mic', 'ready', false, 'calls-popout-muted'],
+        ['a ready unmuted mic', 'ready', true, 'calls-popout-unmuted'],
+        ['a starting mic', 'starting', false, 'calls-popout-muted'],
+        ['a missing mic', 'missing', false, 'calls-popout-muted'],
+        ['a blocked mic', 'blocked', false, 'calls-popout-muted'],
+    ] as const)('%s configures the mic DeviceControl', (_, micStatus, unmuted, toggleTestId) => {
+        const props = micControl(micStatus, unmuted);
 
-        expect(props.tooltipText).toBe(tooltipText);
-        expect(props.ariaLabel).toBe(tooltipText);
-        expect(props.tooltipSubtext).toBe(tooltipSubtext);
-        expect(typeof props.onToggle === 'function').toBe(canToggle);
-        expect(props.unavailable).toBe(unavailable);
-        expect(props.shortcut === undefined).toBe(unavailable);
+        expect(props.toggleId).toBe('calls-popout-mute-button');
+        expect(props.toggleTestId).toBe(toggleTestId);
+        expect(props.status).toBe(micStatus);
+        expect(props.active).toBe(unmuted);
+        expect(typeof props.onToggle).toBe('function');
     });
 });
 
@@ -202,6 +304,571 @@ describe('ExpandedView mic shortcuts', () => {
 
         view.handleKBShortcuts(pushToTalk());
         expect(callsClient.unmute).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('ExpandedView in a direct message video call', () => {
+    type ElementProps = {id?: string; children?: React.ReactNode};
+
+    const findElement = (node: React.ReactNode, match: (el: React.ReactElement<Record<string, unknown>>) => boolean): React.ReactElement<Record<string, unknown>> | null => {
+        if (!React.isValidElement<ElementProps>(node)) {
+            return null;
+        }
+        const el = node as React.ReactElement<Record<string, unknown>>;
+        if (match(el)) {
+            return el;
+        }
+        for (const child of React.Children.toArray(node.props.children)) {
+            const found = findElement(child, match);
+            if (found) {
+                return found;
+            }
+        }
+        return null;
+    };
+
+    const byID = (id: string) => (el: React.ReactElement<Record<string, unknown>>) => el.props.id === id;
+
+    const makeView = (props: Record<string, unknown> = {}) => {
+        installFakeCallClient();
+        const view = new ExpandedView({
+            intl,
+            show: true,
+            theme: {type: 'Denim', sidebarBg: '#1e325c'},
+            history: {},
+            sessions: [session],
+            otherSessions: [],
+            profiles: {},
+            currentSession: session,
+            currentUserID: session.user_id,
+            callHostID: session.user_id,
+            channel: {id: 'channel-id', type: 'D', name: 'user-id__other-id'},
+            dmVideoEnabled: true,
+            isPhoneCall: false,
+            clientConnecting: false,
+            isCameraOn: false,
+            isOtherCameraOn: false,
+            ownConnectionState: 'good',
+            recordingsEnabled: true,
+            isRecording: false,
+            isDMCalling: false,
+            ...props,
+        });
+        view.state = {...view.state, micStatus: 'ready'};
+        return view;
+    };
+
+    afterEach(() => {
+        window.callsClient = undefined;
+    });
+
+    const otherShare = {session_id: 'other-session', user_id: 'other-id'};
+
+    test.each([
+        ['ringing with both cameras off', {isDMCalling: true}, false],
+        ['ringing with our camera on', {isDMCalling: true, isCameraOn: true}, true],
+        ['ringing with only the other camera on', {isDMCalling: true, isOtherCameraOn: true}, false],
+        ['answered with both cameras off', {}, false],
+        ['answered with our camera on', {isCameraOn: true}, true],
+        ['answered with the other camera on', {isOtherCameraOn: true}, true],
+        ['sharing a screen with both cameras off', {screenSharingSession: otherShare}, true],
+    ])('%s, shows the video stage: %s, keeping the video mode controls', (_, props, showsStage) => {
+        const tree = makeView(props).render();
+
+        expect(findElement(tree, (el) => el.type === DMVideoStage)?.props ?? null).toEqual(showsStage ? {
+            selfSessionID: 'session-id',
+            otherSessionID: undefined,
+            view: 'speaker',
+        } : null);
+        expect(Boolean(findElement(tree, (el) => el.type === ParticipantsGrid))).toBe(!showsStage);
+        expect(findElement(tree, byID('calls-popout-mic'))?.props.toggleId).toBe('calls-popout-mute-button');
+        expect(findElement(tree, byID('calls-popout-camera'))).not.toBeNull();
+        expect(findElement(tree, byID('calls-popout-raise-hand-button'))).toBeNull();
+        expect(findElement(tree, (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(true);
+        expect(findElement(tree, (el) => el.type === CallHeader)?.props.viewDisabled).toBe(!showsStage);
+        expect(findElement(tree, (el) => el.type === CallNoticeStack)).not.toBeNull();
+        if (!showsStage) {
+            expect(findElement(tree, (el) => el.type === ParticipantsGrid)?.props.morphAvatars).toBe(true);
+        }
+    });
+
+    test('overlaps the avatar grid and the video stage while they swap, so the avatars can travel between them', () => {
+        const presence = findElement(makeView().render(), (el) => el.type === AnimatePresence);
+
+        expect(presence?.props).toMatchObject({mode: 'popLayout', initial: false});
+    });
+
+    test('fades the media out after the avatars leave, or straight away under reduced motion', () => {
+        const mediaExitTransition = () => findElement(makeView().render(), (el) => el.props.className === 'ExpandedView__media')?.props.exit as {transition: Record<string, unknown>};
+        expect(mediaExitTransition().transition).toMatchObject({delay: 0, duration: expect.any(Number)});
+
+        const matchMedia = window.matchMedia;
+        window.matchMedia = jest.fn((query: string) => ({matches: query === '(prefers-reduced-motion: reduce)'})) as unknown as typeof window.matchMedia;
+        try {
+            expect(mediaExitTransition().transition).toEqual({duration: 0});
+        } finally {
+            window.matchMedia = matchMedia;
+        }
+    });
+
+    test.each([
+        ['the other person', {connectedDMUser: {id: 'other-id', username: 'alice'}}, 'Call · alice'],
+        ['the channel when the other person is unknown', {channelDisplayName: 'alice, bob'}, 'Call · alice, bob'],
+    ])('titles the header after %s', (_, props, title) => {
+        expect(findElement(makeView(props).render(), (el) => el.type === CallHeader)?.props.title).toBe(title);
+    });
+
+    test('shows the screen share player with its caption when video calls are off', () => {
+        const tree = makeView({dmVideoEnabled: false, screenSharingSession: {session_id: 'session-id', user_id: 'user-id'}}).render();
+
+        expect(findElement(tree, (el) => el.type === ScreenSharePlayer)).not.toBeNull();
+        expect(findElement(tree, (el) => React.Children.toArray(el.props.children as React.ReactNode).includes('You\'re sharing your screen'))).not.toBeNull();
+        expect(findElement(tree, (el) => el.type === DMVideoStage)).toBeNull();
+    });
+
+    test('shows a banner without a close button for an alert that cannot be dismissed', () => {
+        const view = makeView({dmVideoEnabled: false});
+        view.state = {...view.state, alerts: {...CallAlertStatesDefault, remoteAudioPlaybackBlocked: {active: true, show: true}}};
+
+        const banner = view.renderAlertBanner();
+
+        expect(banner.props.bannerText).toBe(CallAlertConfigs.remoteAudioPlaybackBlocked.bannerText);
+        expect(banner.props.onClose).toBeUndefined();
+    });
+
+    test('leaves the participant count out of the header in a direct message', () => {
+        const header = findElement(makeView().render(), (el) => el.type === CallHeader);
+
+        expect(header).not.toBeNull();
+        expect(header?.props.participantCount).toBeUndefined();
+    });
+
+    test('moves recording into the More menu', () => {
+        const tree = makeView().render();
+
+        expect(findElement(tree, byID('calls-popout-record-button'))).toBeNull();
+        expect(findElement(tree, (el) => el.type === CallSettingsButton)?.props.recordItem).toMatchObject({isRecording: false, disabled: false});
+    });
+
+    test('keeps the audio layout when video calls are off', () => {
+        const tree = makeView({dmVideoEnabled: false}).render();
+
+        expect(findElement(tree, byID('calls-popout-camera'))).toBeNull();
+        expect(findElement(tree, byID('calls-popout-mic'))?.props).toMatchObject({
+            toggleId: 'calls-popout-mute-button',
+            toggleTestId: 'calls-popout-muted',
+        });
+        expect(findElement(tree, byID('calls-popout-record-button'))).not.toBeNull();
+        expect(findElement(tree, (el) => el.type === ParticipantsGrid)?.props.morphAvatars).toBe(false);
+    });
+
+    test('shows raise hand in non-DM calls and hides it in DM calls', () => {
+        const dmView = makeView();
+        expect(findElement(dmView.render(), (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(true);
+        dmView.handleKBShortcuts(new KeyboardEvent('keydown', {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true}));
+        expect(fakeClient().raiseHand).not.toHaveBeenCalled();
+
+        const channelView = makeView({channel: {id: 'channel-id', type: 'O', name: 'town-square'}});
+        expect(findElement(channelView.render(), (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(false);
+        channelView.handleKBShortcuts(new KeyboardEvent('keydown', {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true}));
+        expect(fakeClient().raiseHand).toHaveBeenCalledTimes(1);
+    });
+
+    test('keeps the audio layout when the call can\'t publish a camera', () => {
+        const view = makeView();
+        (window.callsClient as unknown as {canPublishCamera: jest.Mock}).canPublishCamera.mockReturnValue(false);
+
+        expect(findElement(view.render(), byID('calls-popout-camera'))).toBeNull();
+    });
+
+    test.each([
+        ['poor', 'Your connection is poor. Video may pause.'],
+        ['reconnecting', 'Reconnecting to the call…'],
+    ])('shows one warning while the connection is %s', (ownConnectionState, message) => {
+        const warnings = makeView({ownConnectionState}).getHeaderWarnings();
+
+        expect(warnings.map((w: {id: string}) => w.id)).toEqual(['ownConnection']);
+        expect(warnings[0].message).toBe(message);
+    });
+
+    test('hides the connection warning once dismissed, until the state changes', () => {
+        const view = makeView({ownConnectionState: 'poor'});
+        view.state = {...view.state, dismissedConnectionState: 'poor'};
+        expect(view.getHeaderWarnings()).toEqual([]);
+
+        view.setState = jest.fn();
+        const prevProps = view.props;
+        view.props = {...view.props, ownConnectionState: 'reconnecting'};
+        view.componentDidUpdate(prevProps);
+
+        expect(view.setState).toHaveBeenCalledWith({dismissedConnectionState: null});
+    });
+
+    test('replaces the call quality banner with the connection warning', () => {
+        const view = makeView();
+        view.state = {...view.state, alerts: {...view.state.alerts, degradedCallQuality: {active: true, show: true}}};
+
+        expect(view.getHeaderWarnings()).toEqual([]);
+    });
+
+    type View = ReturnType<typeof makeView>;
+    type Element = React.ReactElement<Record<string, unknown>>;
+
+    // The view isn't mounted, so state updates are applied by hand.
+    const applyStateUpdates = (view: View) => {
+        view.setState = jest.fn((update) => {
+            const patch = typeof update === 'function' ? update(view.state, view.props) : update;
+            view.state = {...view.state, ...patch};
+        });
+        return view;
+    };
+
+    const callProp = (el: Element | null, name: string, ...args: unknown[]) => (el?.props[name] as (...a: unknown[]) => unknown)(...args);
+
+    const updateProps = (view: View, props: Record<string, unknown>) => {
+        const prevProps = view.props;
+        view.props = {...prevProps, ...props};
+        view.componentDidUpdate(prevProps);
+    };
+
+    const fakeClient = () => window.callsClient as unknown as FakeCallClient;
+
+    test('switches the stage to the layout picked from the View menu', () => {
+        const view = applyStateUpdates(makeView({isCameraOn: true}));
+        const stageView = () => findElement(view.render(), (el) => el.type === DMVideoStage)?.props.view;
+        expect(stageView()).toBe('speaker');
+
+        callProp(findElement(view.render(), (el) => el.type === CallHeader), 'onViewChange', 'grid');
+
+        expect(stageView()).toBe('grid');
+        expect(findElement(view.render(), (el) => el.type === CallHeader)?.props.view).toBe('grid');
+    });
+
+    test('keeps at most one device menu open', () => {
+        const view = applyStateUpdates(makeView());
+        const menusOpen = () => {
+            const tree = view.render();
+            return [findElement(tree, byID('calls-popout-mic'))?.props.menuOpen, findElement(tree, byID('calls-popout-camera'))?.props.menuOpen];
+        };
+        expect(menusOpen()).toEqual([false, false]);
+
+        callProp(findElement(view.render(), byID('calls-popout-mic')), 'onMenuOpenChange', true);
+        expect(menusOpen()).toEqual([true, false]);
+
+        callProp(findElement(view.render(), byID('calls-popout-camera')), 'onMenuOpenChange', true);
+        expect(menusOpen()).toEqual([false, true]);
+
+        callProp(findElement(view.render(), byID('calls-popout-camera')), 'onMenuOpenChange', false);
+        expect(menusOpen()).toEqual([false, false]);
+    });
+
+    test('switches the mic only when a different one is picked', () => {
+        const builtInMic = {deviceId: 'mic-1', label: 'Built-in Mic', kind: 'audioinput', groupId: ''} as MediaDeviceInfo;
+        const usbMic = {deviceId: 'mic-2', label: 'USB Mic', kind: 'audioinput', groupId: ''} as MediaDeviceInfo;
+        const view = applyStateUpdates(makeView());
+        view.state = {...view.state, audioInputs: [builtInMic, usbMic], currentAudioInputDevice: builtInMic};
+        const mic = () => findElement(view.render(), byID('calls-popout-mic'));
+        expect(mic()?.props.selectedDeviceId).toBe('mic-1');
+
+        callProp(mic(), 'onSelectDevice', usbMic);
+
+        expect(fakeClient().setAudioInputDevice).toHaveBeenCalledWith(usbMic);
+        expect(mic()?.props.selectedDeviceId).toBe('mic-1');
+
+        fakeClient().currentAudioInputDevice = usbMic;
+        view.setAudioDevices({inputs: [builtInMic, usbMic], outputs: []});
+        expect(mic()?.props.selectedDeviceId).toBe('mic-2');
+
+        callProp(mic(), 'onSelectDevice', usbMic);
+
+        expect(fakeClient().setAudioInputDevice).toHaveBeenCalledTimes(1);
+    });
+
+    test('keeps the current mic selected when switching to another one fails', () => {
+        const builtInMic = {deviceId: 'mic-1', label: 'Built-in Mic', kind: 'audioinput', groupId: ''} as MediaDeviceInfo;
+        const usbMic = {deviceId: 'mic-2', label: 'USB Mic', kind: 'audioinput', groupId: ''} as MediaDeviceInfo;
+        const view = applyStateUpdates(makeView());
+        view.state = {...view.state, audioInputs: [builtInMic, usbMic], currentAudioInputDevice: builtInMic};
+        fakeClient().currentAudioInputDevice = builtInMic;
+        const mic = () => findElement(view.render(), byID('calls-popout-mic'));
+
+        callProp(mic(), 'onSelectDevice', usbMic);
+        view.setAudioDevices({inputs: [builtInMic, usbMic], outputs: []});
+
+        expect(mic()?.props.selectedDeviceId).toBe('mic-1');
+    });
+
+    test.each([
+        ['nobody is sharing and our session is unknown', {currentSession: undefined}, false],
+        ['someone else is sharing', {screenSharingSession: otherShare}, false],
+        ['we are sharing', {screenSharingSession: {session_id: 'session-id', user_id: 'user-id'}}, true],
+    ])('marks the header as sharing only when we share: %s', (_, props, sharing) => {
+        expect(findElement(makeView(props).render(), (el) => el.type === CallHeader)?.props.isSharing).toBe(sharing);
+    });
+
+    test('offers the speakers in the mic menu and switches only to a different one', () => {
+        const defaultSpeaker = {deviceId: 'default', label: 'Built-in Speakers', kind: 'audiooutput', groupId: ''} as MediaDeviceInfo;
+        const headphones = {deviceId: 'out-2', label: 'Headphones', kind: 'audiooutput', groupId: ''} as MediaDeviceInfo;
+        const view = applyStateUpdates(makeView());
+        view.state = {...view.state, audioOutputs: [defaultSpeaker, headphones]};
+        const mic = () => findElement(view.render(), byID('calls-popout-mic'));
+        expect(mic()?.props.outputDevices).toEqual([defaultSpeaker, headphones]);
+        expect(mic()?.props.selectedOutputDeviceId).toBe('default');
+
+        callProp(mic(), 'onSelectOutputDevice', headphones);
+
+        expect(fakeClient().setAudioOutputDevice).toHaveBeenCalledWith(headphones);
+        expect(mic()?.props.selectedOutputDeviceId).toBe('out-2');
+
+        callProp(mic(), 'onSelectOutputDevice', headphones);
+
+        expect(fakeClient().setAudioOutputDevice).toHaveBeenCalledTimes(1);
+    });
+
+    test('clears camera alerts once the camera turns on', () => {
+        const view = applyStateUpdates(makeView());
+        view.state = {...view.state, alerts: {...CallAlertStatesDefault, cameraFailed: {active: true, show: true}}};
+        const warningIDs = () => view.getHeaderWarnings().map((w: {id: string}) => w.id);
+
+        updateProps(view, {ownConnectionState: 'good'});
+        expect(warningIDs()).toEqual(['cameraFailed']);
+
+        updateProps(view, {isCameraOn: true});
+        expect(warningIDs()).toEqual([]);
+    });
+
+    test('lists alerts as header warnings, dismissable only where configured', () => {
+        const view = applyStateUpdates(makeView());
+        view.state = {
+            ...view.state,
+            alerts: {
+                ...CallAlertStatesDefault,
+                missingAudioInput: {active: true, show: true},
+                remoteAudioPlaybackBlocked: {active: true, show: true},
+            },
+        };
+
+        const warnings = view.getHeaderWarnings();
+
+        expect(warnings).toEqual([
+            {
+                id: 'missingAudioInput',
+                tone: CallAlertType.Error,
+                icon: 'microphone-off',
+                message: 'Unable to find a valid audio input device. Try plugging in an audio input device.',
+                onDismiss: expect.any(Function),
+            },
+            {
+                id: 'remoteAudioPlaybackBlocked',
+                tone: CallAlertType.Warning,
+                icon: 'speaker',
+                message: 'Your browser blocked call audio.',
+                onDismiss: undefined,
+            },
+        ]);
+
+        warnings[0].onDismiss();
+
+        expect(view.getHeaderWarnings().map((w: {id: string}) => w.id)).toEqual(['remoteAudioPlaybackBlocked']);
+        expect(view.state.alerts.missingAudioInput).toEqual({active: true, show: false});
+    });
+
+    test('dismissing the connection warning hides it for that state', () => {
+        const view = applyStateUpdates(makeView({ownConnectionState: 'poor'}));
+
+        view.getHeaderWarnings()[0].onDismiss();
+
+        expect(view.state.dismissedConnectionState).toBe('poor');
+        expect(view.getHeaderWarnings()).toEqual([]);
+    });
+
+    describe('recording from the More menu', () => {
+        const recordItem = (view: View) => findElement(view.render(), (el) => el.type === CallSettingsButton)?.props.recordItem as {disabled: boolean; onToggle: () => Promise<void>} | undefined;
+
+        test('starts a recording', async () => {
+            const view = makeView({startCallRecording: jest.fn(), openModal: jest.fn()});
+
+            await recordItem(view)?.onToggle();
+
+            expect(view.props.startCallRecording).toHaveBeenCalledWith('channel-id');
+            expect(view.props.openModal).not.toHaveBeenCalled();
+        });
+
+        test('asks to confirm stopping a recording', async () => {
+            const view = makeView({isRecording: true, startCallRecording: jest.fn(), openModal: jest.fn()});
+
+            await recordItem(view)?.onToggle();
+
+            expect(view.props.openModal).toHaveBeenCalledWith(expect.objectContaining({dialogProps: {channelID: 'channel-id'}}));
+            expect(view.props.startCallRecording).not.toHaveBeenCalled();
+        });
+
+        test('is disabled while the call is ringing', () => {
+            expect(recordItem(makeView({isDMCalling: true}))?.disabled).toBe(true);
+        });
+
+        test.each([
+            ['the user is not the host', {callHostID: 'other-id'}],
+            ['recordings are off', {recordingsEnabled: false}],
+        ])('is missing when %s', (_, props) => {
+            expect(recordItem(makeView(props))).toBeUndefined();
+        });
+    });
+
+    describe('chat focus', () => {
+        const chatProps = {
+            threadID: 'thread-id',
+            isRhsOpen: false,
+            rhsSelectedThreadID: undefined,
+            selectRhsPost: jest.fn(),
+            currentTeamID: 'team-id',
+            channelTeam: {id: 'team-id', name: 'team'},
+        };
+        const openChat = (view: View) => updateProps(view, {isRhsOpen: true, rhsSelectedThreadID: 'thread-id'});
+        const closeChat = (view: View) => updateProps(view, {isRhsOpen: false});
+        const addChatPanel = () => {
+            document.body.innerHTML = '<div id="sidebar-right"><textarea></textarea></div><button id="calls-popout-chat-button"></button><button id="other-button"></button>';
+            return document.querySelector('#sidebar-right textarea') as HTMLTextAreaElement;
+        };
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+            document.body.innerHTML = '';
+        });
+
+        test('focuses the reply box once it appears after opening chat from the button', async () => {
+            const view = makeView(chatProps);
+
+            await view.toggleChat();
+            expect(chatProps.selectRhsPost).toHaveBeenCalledWith('thread-id');
+            openChat(view);
+            jest.advanceTimersByTime(100);
+
+            const input = addChatPanel();
+            expect(input).not.toHaveFocus();
+            jest.advanceTimersByTime(50);
+
+            expect(input).toHaveFocus();
+            expect(jest.getTimerCount()).toBe(0);
+        });
+
+        test('stops looking for the reply box after a second', async () => {
+            const view = makeView(chatProps);
+            await view.toggleChat();
+            openChat(view);
+
+            jest.advanceTimersByTime(1050);
+            expect(jest.getTimerCount()).toBe(0);
+
+            const input = addChatPanel();
+            jest.advanceTimersByTime(1000);
+            expect(input).not.toHaveFocus();
+        });
+
+        test('leaves focus alone when chat is opened some other way', () => {
+            const input = addChatPanel();
+            const view = makeView(chatProps);
+
+            openChat(view);
+            jest.runOnlyPendingTimers();
+
+            expect(input).not.toHaveFocus();
+        });
+
+        test('stops looking for the reply box once unmounted', async () => {
+            const view = makeView(chatProps);
+            await view.toggleChat();
+            openChat(view);
+            expect(jest.getTimerCount()).toBe(1);
+
+            view.componentWillUnmount();
+
+            expect(jest.getTimerCount()).toBe(0);
+        });
+
+        test('stops looking for the reply box once chat closes', async () => {
+            const view = makeView(chatProps);
+            await view.toggleChat();
+            openChat(view);
+            expect(jest.getTimerCount()).toBe(1);
+
+            closeChat(view);
+
+            expect(jest.getTimerCount()).toBe(0);
+        });
+
+        test('leaves the reply box alone when chat is closed', () => {
+            const input = addChatPanel();
+            const view = makeView(chatProps);
+
+            view.focusChatInput();
+
+            expect(input).not.toHaveFocus();
+            expect(jest.getTimerCount()).toBe(0);
+        });
+
+        test.each([
+            ['in the chat panel', () => (document.querySelector('#sidebar-right textarea') as HTMLElement).focus(), true],
+            ['lost with the panel', () => (document.activeElement as HTMLElement | null)?.blur(), true],
+            ['elsewhere in the window', () => document.getElementById('other-button')?.focus(), false],
+        ])('when chat closes with focus %s, focus returns to the chat button: %s', (_, placeFocus, returned) => {
+            addChatPanel();
+            const view = makeView({...chatProps, isRhsOpen: true, rhsSelectedThreadID: 'thread-id'});
+            placeFocus();
+
+            closeChat(view);
+
+            expect(document.getElementById('calls-popout-chat-button') === document.activeElement).toBe(returned);
+        });
+    });
+});
+
+describe('ExpandedView call quality banner', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        window.callsClient = undefined;
+    });
+
+    test('stays away for a while after it is dismissed', () => {
+        const client = installFakeCallClient();
+        client.audioDevices = {inputs: [{deviceId: 'mic-1', label: 'Mic', kind: 'audioinput', groupId: ''} as MediaDeviceInfo], outputs: []};
+        const view = new ExpandedView({
+            intl,
+            theme: {type: 'Denim', sidebarBg: '#1e325c'},
+            history: {},
+            sessions: [session],
+            currentSession: session,
+            fetchCallState: jest.fn().mockResolvedValue(undefined),
+            syncCallClientToStore: () => jest.fn(),
+        });
+        view.setState = jest.fn((update) => {
+            view.state = {...view.state, ...(typeof update === 'function' ? update(view.state, view.props) : update)};
+        });
+        view.componentDidMount();
+        const bannerShown = () => view.state.alerts.degradedCallQuality.show;
+
+        client.emit(CALL_EVENT.QUALITY_CHANGED, CONNECTION_QUALITY.Poor);
+        expect(bannerShown()).toBe(true);
+
+        view.renderAlertBanner().props.onClose();
+        expect(bannerShown()).toBe(false);
+
+        client.emit(CALL_EVENT.QUALITY_CHANGED, CONNECTION_QUALITY.Lost);
+        expect(bannerShown()).toBe(false);
+
+        jest.advanceTimersByTime(DEGRADED_CALL_QUALITY_ALERT_WAIT);
+        client.emit(CALL_EVENT.QUALITY_CHANGED, CONNECTION_QUALITY.Poor);
+        expect(bannerShown()).toBe(true);
+
+        view.componentWillUnmount();
     });
 });
 

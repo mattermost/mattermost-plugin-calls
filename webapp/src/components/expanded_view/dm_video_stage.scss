@@ -1,0 +1,222 @@
+@keyframes dm-stage-share-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.DMVideoStage {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  margin: 0 var(--spacing-m);
+  border-radius: var(--radius-l);
+  background: rgba(var(--button-color-rgb), 0.08);
+
+  .DMVideoStage__remote {
+    width: 100%;
+    border-radius: inherit;
+  }
+
+  .DMVideoStage__callee .VideoTile__avatar {
+    animation: video-tile-pulse 1.6s ease-in-out infinite;
+  }
+
+  .DMVideoStage__share {
+    position: relative;
+    display: flex;
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-m);
+    animation: dm-stage-share-in var(--duration-moderate) var(--ease-transition);
+    background: rgba(0, 0, 0, 0.32);
+  }
+
+  .DMVideoStage__screen {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .DMVideoStage__presenting {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    padding: var(--spacing-xxxs) var(--spacing-xs);
+    border-radius: 0 var(--radius-s) 0 var(--radius-m);
+    background: rgba(0, 0, 0, 0.8);
+    color: var(--button-color);
+    font-size: var(--font-size-75);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-75);
+  }
+}
+
+.DMVideoStage--side,
+.DMVideoStage--grid {
+  display: grid;
+  align-content: center;
+  padding: var(--spacing-s);
+  gap: var(--spacing-s);
+}
+
+.DMVideoStage--side {
+  align-content: stretch;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 25%);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.DMVideoStage:not(.DMVideoStage--measured) {
+  .DMVideoStage__featured {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .DMVideoStage__column {
+    align-self: center;
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  &.DMVideoStage--share-top {
+    display: grid;
+    align-items: center;
+    justify-content: center;
+    padding: var(--spacing-s);
+    gap: var(--spacing-s);
+    grid-template-columns: repeat(2, 200px);
+    grid-template-rows: auto minmax(0, 1fr);
+
+    .DMVideoStage__share {
+      width: 100%;
+      height: 100%;
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+
+  &.DMVideoStage--share-side {
+    display: grid;
+    align-items: center;
+    padding: var(--spacing-s);
+    gap: var(--spacing-s);
+    grid-template-columns: minmax(0, 1fr) 200px;
+    grid-template-rows: auto auto;
+
+    &.DMVideoStage--share-grid {
+      grid-template-columns: minmax(0, 1fr) 360px;
+    }
+
+    .DMVideoStage__share {
+      width: 100%;
+      height: 100%;
+      grid-column: 1;
+      grid-row: 1 / -1;
+    }
+  }
+}
+
+.DMVideoStage--grid {
+  padding: var(--spacing-m);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.DMVideoStage__slot--fill {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--radius-l);
+}
+
+.DMVideoStage__tile--empty {
+  pointer-events: none;
+}
+
+// Off-page filmstrip tiles stay mounted so their video keeps playing.
+.DMVideoStage__tile--offPage,
+.StageTile--offPage {
+  visibility: hidden;
+}
+
+.DMVideoStage__pager {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+}
+
+.DMVideoStage__column .StageTile {
+  width: 100%;
+}
+
+.DMVideoStage--measured {
+  display: block;
+  padding: 0;
+
+  .DMVideoStage__share {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 0;
+    will-change: transform, width, height;
+  }
+
+  .DMVideoStage__tile {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    will-change: transform, width, height;
+
+    .StageTile {
+      width: 100%;
+      height: 100%;
+    }
+
+    .VideoTile {
+      width: 100%;
+      height: 100%;
+      aspect-ratio: auto;
+    }
+  }
+}
+
+.StageTile {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  border-radius: var(--radius-m);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+.StageTile--fill {
+  width: 100%;
+  height: 100%;
+}
+
+.StageTile--pip {
+  border-radius: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .DMVideoStage .DMVideoStage__share,
+  .DMVideoStage .DMVideoStage__callee .VideoTile__avatar {
+    animation: none;
+  }
+}

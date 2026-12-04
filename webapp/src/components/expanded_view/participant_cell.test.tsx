@@ -152,21 +152,29 @@ describe('ParticipantCell', () => {
     });
 
     test('should ring the avatar of a participant who is speaking', () => {
+        renderCell({isSpeaking: true});
+
+        expect(screen.getByTestId('talking-ring')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test('should keep the avatar in place under the talking ring', () => {
         const {container} = renderCell({isSpeaking: true});
 
-        expect(window.getComputedStyle(container.querySelector('img')!).boxShadow).not.toBe('none');
+        expect(window.getComputedStyle(container.querySelector('img')!).marginLeft).not.toMatch(/^-/);
     });
 
     test('should leave the avatar of a silent participant unringed', () => {
-        const {container} = renderCell({isSpeaking: false});
+        renderCell({isSpeaking: false});
 
-        expect(window.getComputedStyle(container.querySelector('img')!).boxShadow).toBe('none');
+        expect(screen.queryByTestId('talking-ring')).not.toBeInTheDocument();
     });
 
     test('should show a raised hand', () => {
         renderCell({isHandRaised: true});
 
-        expect(screen.getByTestId('raised-hand')).toBeInTheDocument();
+        const hand = screen.getByTestId('raised-hand');
+        expect(hand).toHaveAttribute('title', 'Hand raised');
+        expect(hand.querySelector('svg')).toBeInTheDocument();
     });
 
     test('should show a reaction', () => {
@@ -310,5 +318,16 @@ describe('ParticipantCell', () => {
         fireEvent.click(screen.getByTestId('host-controls-menu'));
 
         expect(onRemove).toHaveBeenCalled();
+    });
+
+    test.each([
+        [true, userID],
+        [false, null],
+    ])('marks the avatar as able to slide to the video stage only when asked (morphAvatar: %s)', (morphAvatar, marker) => {
+        const {container} = renderCell({morphAvatar});
+
+        const avatar = container.querySelector('[data-calls-morph-avatar]');
+        expect(avatar?.getAttribute('data-calls-morph-avatar') ?? null).toBe(marker);
+        expect(screen.getByRole('listitem')).not.toHaveClass('participantCell--morphIn');
     });
 });

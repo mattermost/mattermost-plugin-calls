@@ -988,6 +988,28 @@ describe('utils', () => {
 
             expect(getDisplayMedia).toHaveBeenCalledWith({video: true, audio: false});
         });
+
+        test('the desktop app re-throws a denied capture so the caller can show the permission warning', async () => {
+            const denied = Object.assign(new Error('Permission denied'), {name: 'NotAllowedError'});
+            const getUserMedia = jest.fn().mockRejectedValue(denied);
+            Object.defineProperty(navigator, 'mediaDevices', {
+                value: {getDisplayMedia, getUserMedia},
+                configurable: true,
+                writable: true,
+            });
+            window.desktop = {version: '5.13.0'};
+
+            try {
+                await expect(getScreenStream('screen:1:0', false)).rejects.toBe(denied);
+            } finally {
+                delete window.desktop;
+                Object.defineProperty(navigator, 'mediaDevices', {
+                    value: {getDisplayMedia},
+                    configurable: true,
+                    writable: true,
+                });
+            }
+        });
     });
 });
 

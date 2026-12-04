@@ -4,6 +4,12 @@
   }
 }
 
+@keyframes video-tile-avatar-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes video-tile-pulse {
   0%,
   100% {
@@ -12,17 +18,6 @@
 
   50% {
     opacity: 0.56;
-  }
-}
-
-@keyframes video-tile-wave {
-  0%,
-  100% {
-    transform: scaleY(0.4);
-  }
-
-  50% {
-    transform: scaleY(1);
   }
 }
 
@@ -35,7 +30,7 @@
   justify-content: center;
   border-radius: 8px;
   aspect-ratio: 16 / 9;
-  background: color-mix(in srgb, var(--calls-bg, #1e325c) 40%, #000);
+  background: color-mix(in srgb, var(--calls-bg) 40%, #000);
   color: #fff;
   isolation: isolate;
 
@@ -52,11 +47,56 @@
   }
 
   &.VideoTile--speaking::after {
-    box-shadow: inset 0 0 0 2px var(--online-indicator, #3db887);
+    box-shadow: inset 0 0 0 2px var(--online-indicator);
   }
 
   &.VideoTile--small {
     border-radius: 6px;
+  }
+
+  &.VideoTile--stage {
+    height: 100%;
+    aspect-ratio: auto;
+
+    .VideoTile__video video {
+      object-fit: contain;
+    }
+
+    .VideoTile__label {
+      bottom: 12px;
+      left: 12px;
+      padding: 4px 8px;
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .VideoTile__badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 16px;
+      font-size: 18px;
+
+      svg {
+        width: 18px;
+        height: 18px;
+      }
+    }
+
+    .VideoTile__corner {
+      top: 12px;
+      right: 12px;
+    }
+
+    .VideoTile__muteIcon,
+    .VideoTile__screenIcon {
+      width: 16px;
+      height: 16px;
+    }
+
+    .VideoTile__statusText {
+      font-size: 14px;
+      line-height: 20px;
+    }
   }
 
   .VideoTile__video {
@@ -88,24 +128,27 @@
     filter: grayscale(1) brightness(0.48);
   }
 
+  // The video is already gone when a camera turns off (LiveKit stops or detaches it), so the avatar
+  // fades in instead. Short enough to finish inside the stage's 300ms shrink.
   .VideoTile__avatar {
     display: flex;
     align-items: center;
     justify-content: center;
+    animation: video-tile-avatar-in 200ms ease-out;
   }
 
   &.VideoTile--loading .VideoTile__avatar {
     animation: video-tile-pulse 1.6s ease-in-out infinite;
   }
 
+  // The spinner stays on the tile center. The caption hangs below it, so the
+  // pair is not centered as one block (that lifted the spinner off the avatar).
   .VideoTile__status {
     position: absolute;
     z-index: 1;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
     inset: 0;
   }
 
@@ -125,9 +168,14 @@
   }
 
   .VideoTile__statusText {
+    position: absolute;
+    top: calc(50% + 20px);
+    right: 8px;
+    left: 8px;
     font-size: 12px;
     font-weight: 600;
     line-height: 16px;
+    text-align: center;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.48);
   }
 
@@ -155,21 +203,37 @@
     }
   }
 
-  .VideoTile__badge--topLeft {
-    left: 8px;
+  .VideoTile__reaction {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inset: 0;
+    pointer-events: none;
   }
 
-  .VideoTile__badge--topRight {
+  .VideoTile__corner {
+    position: absolute;
+    z-index: 2;
+    top: 8px;
     right: 8px;
+    display: flex;
+    gap: 4px;
+
+    .VideoTile__badge {
+      position: static;
+    }
   }
 
+  // Yellow with a dark glyph, so a raised hand stands out from the other badges.
   .VideoTile__badge--hand {
-    background: #fff;
-    color: var(--away-indicator, #ffbc1f);
+    background: var(--color-yellow-500);
+    color: var(--color-neutral-1050);
   }
 
   .VideoTile__badge--warning {
-    color: var(--away-indicator, #ffbc1f);
+    color: var(--away-indicator);
   }
 
   .VideoTile__label {
@@ -179,6 +243,7 @@
     left: 8px;
     display: flex;
     max-width: calc(100% - 16px);
+    min-height: 20px;
     align-items: center;
     padding: 2px 6px;
     border-radius: 4px;
@@ -191,16 +256,12 @@
 
   &.VideoTile--small {
     .VideoTile__badge {
-      top: 4px;
       width: 20px;
       height: 20px;
     }
 
-    .VideoTile__badge--topLeft {
-      left: 4px;
-    }
-
-    .VideoTile__badge--topRight {
+    .VideoTile__corner {
+      top: 4px;
       right: 4px;
     }
 
@@ -208,10 +269,12 @@
       bottom: 4px;
       left: 4px;
       max-width: calc(100% - 8px);
+      min-height: 14px;
       padding: 0 4px;
       font-size: 10px;
       line-height: 14px;
     }
+
   }
 
   .VideoTile__name {
@@ -232,30 +295,13 @@
     fill: rgba(255, 255, 255, 0.64);
   }
 
-  .VideoTile__wave {
-    display: flex;
-    height: 10px;
+  .VideoTile__screenIcon {
+    width: 12px;
+    height: 12px;
     flex-shrink: 0;
-    align-items: center;
-    gap: 1px;
-
-    span {
-      width: 2px;
-      height: 100%;
-      border-radius: 1px;
-      background: var(--online-indicator, #3db887);
-      animation: video-tile-wave 0.9s ease-in-out infinite;
-      transform-origin: center;
-    }
-
-    span:nth-child(2) {
-      animation-delay: 0.15s;
-    }
-
-    span:nth-child(3) {
-      animation-delay: 0.3s;
-    }
+    fill: var(--dnd-indicator);
   }
+
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -265,8 +311,8 @@
       transition: none;
     }
 
-    &.VideoTile--loading .VideoTile__avatar,
-    .VideoTile__wave span {
+    .VideoTile__avatar,
+    &.VideoTile--loading .VideoTile__avatar {
       animation: none;
     }
   }

@@ -35,6 +35,8 @@ Run from the repo root:
 - Go: `go test -run TestName ./server/...` (run `make apply` first on a fresh checkout)
 - Jest: `npm run test -- -t "test name"` from inside `webapp/`
 
+While editing, avoid running the full checks after every change. Run the narrow tests for the files you touched with `npm run test -- <path>` from inside `webapp/`, then `npm run lint` and `npm run check-types` once per batch of edits. Run `make check-style` and `make test` once before handing back or pushing. Leave the full CI run to the push.
+
 Go tests sit beside the code as `*_test.go`; Jest tests as `*.test.ts(x)`.
 
 In Jest tests, write `test(...)` and `test.each(...)`, not `it(...)`.

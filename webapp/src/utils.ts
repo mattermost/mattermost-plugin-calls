@@ -264,7 +264,7 @@ export async function getScreenStream(sourceID?: string, withAudio?: boolean): P
             });
         } catch (err) {
             logErr('getScreenStream error:', err);
-            return null;
+            throw err;
         }
     } else {
         // browser
