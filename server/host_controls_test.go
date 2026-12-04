@@ -61,8 +61,11 @@ func TestHostEndPendingPhoneCall(t *testing.T) {
 		mock.AnythingOfType("*model.WebsocketBroadcast")).Maybe()
 	// Not an admin, so hostEnd can only pass on the host check.
 	mockAPI.On("HasPermissionTo", mock.AnythingOfType("string"), model.PermissionManageSystem).Return(false).Maybe()
+	mockAPI.On("GetChannel", mock.AnythingOfType("string")).Return(&model.Channel{
+		Id: model.NewId(), Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
+	}, nil).Maybe()
 	for _, method := range []string{"LogDebug", "LogInfo", "LogWarn", "LogError"} {
-		for n := 1; n <= 20; n++ {
+		for n := 1; n <= 24; n++ {
 			args := make([]any, n)
 			for i := range args {
 				args[i] = mock.Anything

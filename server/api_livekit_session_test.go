@@ -69,7 +69,7 @@ func TestHandleCreateLiveKitSession(t *testing.T) {
 		// The log helper appends an "origin" pair, so mock every arity these
 		// handlers actually use; testify matches on exact argument count.
 		for _, method := range []string{"LogDebug", "LogInfo", "LogError", "LogWarn"} {
-			for n := 1; n <= 20; n++ {
+			for n := 1; n <= 24; n++ {
 				args := make([]any, n)
 				for i := range args {
 					args[i] = mock.Anything

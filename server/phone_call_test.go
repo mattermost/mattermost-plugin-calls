@@ -208,7 +208,7 @@ func sipParticipantWithStatus(status string) *livekit.ParticipantInfo {
 
 func mockAllLogs(mockAPI *pluginMocks.MockAPI) {
 	for _, method := range []string{"LogDebug", "LogInfo", "LogWarn", "LogError"} {
-		for n := 1; n <= 20; n++ {
+		for n := 1; n <= 24; n++ {
 			args := make([]any, n)
 			for i := range args {
 				args[i] = mock.Anything
@@ -725,6 +725,10 @@ func newPhoneCallTest(t *testing.T, participants ...*livekit.ParticipantInfo) *p
 		{ChannelId: tc.channelID, UserId: tc.p.botID},
 	}, nil).Maybe()
 	mockAPI.On("GetUser", tc.callerID).Return(&model.User{Id: tc.callerID, Username: "caller"}, nil).Maybe()
+	mockAPI.On("GetUsersInChannel", tc.channelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{
+		{Id: tc.callerID, Username: "caller"},
+		{Id: tc.p.botID, Username: "calls"},
+	}, nil).Maybe()
 	mockAllLogs(mockAPI)
 
 	// Built last: newAPIRouter calls into the metrics mock.
@@ -1363,5 +1367,45 @@ func TestHandleAddPhoneCallAfterDial(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, w.Code)
 		require.Equal(t, errIDNoActiveCall, errorID(t, w))
 		require.Equal(t, []string{leg.Identity}, tc.lk.removedIdentities())
+	})
+}
+
+func TestDeclineCall(t *testing.T) {
+	t.Run("declining an unanswered call ends it and records attendance", func(t *testing.T) {
+		tc := newPhoneCallTest(t)
+		_, postID := tc.createCall(t, true)
+		tc.expectCallPostStatus(postID, callStatusDeclined)
+
+		decliner := model.NewId()
+		tc.api.On("HasPermissionToChannel", decliner, tc.channelID, model.PermissionCreatePost).Return(true)
+
+		code, err := tc.p.declineCall(tc.channelID, decliner)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, code)
+		require.Empty(t, tc.activeCallID(t))
+		tc.api.AssertExpectations(t)
+	})
+}
+
+func TestHandleDMNoAnswer(t *testing.T) {
+	t.Run("an unanswered call is ended as no answer", func(t *testing.T) {
+		tc := newPhoneCallTest(t)
+		callID, postID := tc.createCall(t, true)
+		tc.expectCallPostStatus(postID, callStatusNoAnswer)
+
+		tc.p.handleDMNoAnswer(tc.channelID, callID)
+
+		require.Empty(t, tc.activeCallID(t))
+		tc.api.AssertExpectations(t)
+	})
+
+	t.Run("a mismatched call id is left alone", func(t *testing.T) {
+		tc := newPhoneCallTest(t)
+		callID, _ := tc.createCall(t, true)
+
+		tc.p.handleDMNoAnswer(tc.channelID, model.NewId())
+
+		require.Equal(t, callID, tc.activeCallID(t))
+		tc.api.AssertNotCalled(t, "UpdatePost", mock.Anything)
 	})
 }

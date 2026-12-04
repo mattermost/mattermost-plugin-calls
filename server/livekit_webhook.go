@@ -466,6 +466,7 @@ func (p *Plugin) endEmptyCall(state *callState, channelID, reason string) {
 		"nodeID", p.nodeID,
 		"reason", reason,
 		"sessionCount", 0)
+	p.logCallAttendance(&state.Call)
 
 	p.publishCallEnd(channelID, state.Call.ID, endReason)
 

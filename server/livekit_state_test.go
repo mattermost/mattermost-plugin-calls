@@ -60,7 +60,7 @@ func setupStatePlugin(t *testing.T) (*Plugin, *pluginMocks.MockAPI) {
 	mockAPI.On("KVDelete", mock.Anything).Return(nil).Maybe()
 	mockAPI.On("PublishWebSocketEvent", mock.Anything, mock.Anything, mock.Anything).Maybe()
 	for _, method := range []string{"LogDebug", "LogInfo", "LogWarn", "LogError"} {
-		for n := 1; n <= 20; n++ {
+		for n := 1; n <= 24; n++ {
 			args := make([]any, n)
 			for i := range args {
 				args[i] = mock.Anything
@@ -550,7 +550,7 @@ func TestRoomMetadataPublisherShutdown(t *testing.T) {
 		mockMetrics.On("ObserveClusterMutexGrabTime", mock.Anything, mock.AnythingOfType("float64")).Maybe()
 		mockMetrics.On("IncClusterMutexLockRetries", mock.Anything).Maybe()
 		for _, method := range []string{"LogDebug", "LogInfo", "LogWarn", "LogError"} {
-			for n := 1; n <= 20; n++ {
+			for n := 1; n <= 24; n++ {
 				args := make([]any, n)
 				for i := range args {
 					args[i] = mock.Anything
