@@ -23,3 +23,7 @@ webhook:
     - http://host.docker.internal:8065/plugins/com.mattermost.calls/livekit-webhook
 logging:
   level: info
+# Prometheus metrics at http://localhost:6789/metrics (rooms, participants,
+# tracks, RTT/jitter/loss histograms). See grafana-dashboard-livekit.json.
+prometheus:
+  port: 6789

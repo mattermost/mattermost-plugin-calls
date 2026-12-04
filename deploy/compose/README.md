@@ -155,6 +155,10 @@ Notes:
 
 Choosing: use built-in TURN when you want one host and one IP. Use external TURN when you want TURN on its own IP or want to keep the stock Caddy image.
 
+## Metrics (optional)
+
+LiveKit serves Prometheus metrics on port 6789, published on `127.0.0.1` only. A Prometheus on this host can scrape `http://127.0.0.1:6789/metrics`; to scrape from elsewhere, change the binding in `docker-compose.yaml` and restrict the port in the firewall. Scrape every 30s (LiveKit updates media stats about that often) and add a static `namespace` label, which the dashboard filters on. Import `grafana-dashboard-livekit.json` from the repository root into Grafana for usage (calls, participants, tracks) and media health (RTT, jitter, packet loss, connection quality).
+
 ## Operations
 
 - Logs: `docker compose logs -f livekit`

@@ -11,6 +11,9 @@ image:
 
 livekit:
   log_level: info
+  # Prometheus metrics. With podHostNetwork this listens on the node itself, so
+  # do not open 6789 in the node security group. See README "Metrics".
+  prometheus_port: 6789
   # API key/secret come from the "livekit-keys" Secret (see secrets.yaml).
   key_file: keys.yaml
   rtc:
@@ -66,5 +69,6 @@ resources:
     cpu: 1000m
     memory: 1024Mi
 
+# Scrapes every LiveKit pod (the chart's default interval is 30s).
 serviceMonitor:
   create: false   # set true if the Prometheus Operator is installed

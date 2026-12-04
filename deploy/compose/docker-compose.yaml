@@ -22,6 +22,7 @@ services:
     ports:
       - "7881:7881"        # TCP media fallback
       - "7882:7882/udp"    # UDP media
+      - "127.0.0.1:6789:6789" # Prometheus metrics, this host only (see README "Metrics")
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
 
