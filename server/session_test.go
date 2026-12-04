@@ -56,6 +56,9 @@ func TestAddUserSession(t *testing.T) {
 		}
 		mockAPI.On("LogInfo", args...).Maybe()
 	}
+	// Creating a call logs the friendly channel name (calls audit: call started).
+	mockAPI.On("GetChannel", mock.AnythingOfType("string")).Return(&model.Channel{DisplayName: "Test"}, nil).Maybe()
+	mockAPI.On("GetUsersInChannel", mock.AnythingOfType("string"), model.ChannelSortByUsername, 0, 100).Return([]*model.User{}, nil).Maybe()
 
 	t.Run("not enabled", func(t *testing.T) {
 		defer mockAPI.AssertExpectations(t)
@@ -259,11 +262,8 @@ func TestRemoveUserSessionDMAutoEnd(t *testing.T) {
 		channelID := model.NewId()
 		state := buildTwoDeviceCallState(t, channelID)
 
-		emit, err := p.removeUserSession(state, "userA", "connA", "connA", channelID)
+		err := p.removeUserSession(state, "userA", "connA", "connA", channelID)
 		require.NoError(t, err)
-		if emit != nil {
-			emit()
-		}
 
 		// userA is still in the call on their other device, so both parties remain. No GetChannel
 		// expectation is set, so the strict mock would fail the test if the auto-end were reached.
@@ -278,11 +278,7 @@ func TestRemoveUserSessionDMAutoEnd(t *testing.T) {
 		channelID := model.NewId()
 		state := buildTwoDeviceCallState(t, channelID)
 
-		emitFirst, err := p.removeUserSession(state, "userA", "connA", "connA", channelID)
-		require.NoError(t, err)
-		if emitFirst != nil {
-			emitFirst()
-		}
+		require.NoError(t, p.removeUserSession(state, "userA", "connA", "connA", channelID))
 
 		// Closing the remaining device leaves userB alone, which is what ends the call. The
 		// channel is a regular DM rather than a phone-call container, so the bot is not a member.
@@ -297,11 +293,8 @@ func TestRemoveUserSessionDMAutoEnd(t *testing.T) {
 			{ChannelId: channelID, UserId: "userB"},
 		}, nil).Once()
 
-		emit, err := p.removeUserSession(state, "userA", "connA2", "connA2", channelID)
+		err := p.removeUserSession(state, "userA", "connA2", "connA2", channelID)
 		require.NoError(t, err)
-		if emit != nil {
-			emit()
-		}
 
 		mockAPI.AssertExpectations(t)
 		require.Len(t, state.sessions, 1)
@@ -387,11 +380,8 @@ func TestRemoveUserSessionPhoneCall(t *testing.T) {
 	mockAPI.On("GetUsersInChannel", channelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{{Id: botID, Username: "calls"}}, nil)
 	mockAPI.On("UpdatePost", mock.AnythingOfType("*model.Post")).Return(&model.Post{Id: postID}, nil)
 
-	emit, err := p.removeUserSession(state, humanUserID, humanConnID, humanConnID, channelID)
+	err := p.removeUserSession(state, humanUserID, humanConnID, humanConnID, channelID)
 	require.NoError(t, err)
-	if emit != nil {
-		emit()
-	}
 
 	// The SIP session was dropped and the call ended.
 	require.Empty(t, state.sessions)

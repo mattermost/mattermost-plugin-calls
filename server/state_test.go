@@ -687,17 +687,12 @@ func TestCleanUpState(t *testing.T) {
 				"nodeID", mock.Anything, "reason", mock.Anything,
 				"sessionsDeleted", mock.Anything).Once()
 
-			mockAPI.On("GetChannel", channelID).Return(&model.Channel{
-				Id: channelID, Type: model.ChannelTypeOpen, DisplayName: "Town Square",
-			}, nil).Once()
 			mockAPI.On("LogInfo", "calls audit: call ended",
 				"origin", mock.AnythingOfType("string"),
 				"event", "call_ended",
 				"complete", true,
 				"callID", callID,
 				"channelID", channelID,
-				"channelName", "",
-				"channelDisplayName", "Town Square",
 				"participantCount", 0,
 				"participantUserIDs", "",
 				"participantPhoneNumbers", "").Once()

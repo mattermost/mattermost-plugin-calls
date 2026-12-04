@@ -327,13 +327,7 @@ func (p *Plugin) hostEnd(requesterID, channelID, callID string) error {
 	if err != nil {
 		return fmt.Errorf("failed to lock call: %w", err)
 	}
-	// emitAttendance, if set by cleanCallState below, writes the audit line after
-	// the lock is released, keeping its channel lookup off the lock.
-	emitAttendance := func() {}
-	defer func() {
-		p.unlockCall(channelID)
-		emitAttendance()
-	}()
+	defer p.unlockCall(channelID)
 
 	if state == nil {
 		return ErrNoCallOngoing
@@ -383,8 +377,7 @@ func (p *Plugin) hostEnd(requesterID, channelID, callID string) error {
 	// this event, but their widget teardown is driven by LiveKit.
 	p.publishCallEnd(channelID, state.Call.ID, endReason)
 
-	emitAttendance, err = p.cleanCallState(&state.Call, "host_end", endReason)
-	if err != nil {
+	if err := p.cleanCallState(&state.Call, "host_end", endReason); err != nil {
 		return fmt.Errorf("failed to clean call state: %w", err)
 	}
 

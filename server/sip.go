@@ -225,13 +225,11 @@ func (p *Plugin) dialPhoneCall(channelID, callID, userID string) {
 		p.LogError("dialPhoneCall: failed to create SIP participant",
 			"err", dialErr.Error(), "callID", callID, "channelID", channelID)
 		p.cancelSIPNoAnswerTimer(channelID)
-		emitAttendance, cleanErr := p.cleanCallState(&state.Call, "sip_dial_failed", callEndReasonFailed)
-		if cleanErr != nil {
-			p.LogError("dialPhoneCall: failed to clean call state", "channelID", channelID, "err", cleanErr.Error())
+		if err := p.cleanCallState(&state.Call, "sip_dial_failed", callEndReasonFailed); err != nil {
+			p.LogError("dialPhoneCall: failed to clean call state", "channelID", channelID, "err", err.Error())
 		}
 		unlocked = true
 		p.unlockCall(channelID)
-		emitAttendance()
 
 		p.endDMCallRoom("dialPhoneCall", channelID)
 		p.publishCallEnd(channelID, callID, callEndReasonFailed)

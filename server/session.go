@@ -204,6 +204,9 @@ func (p *Plugin) addUserSession(state *callState, callsEnabled *bool, userID, co
 			"channelID", channelID,
 			"userID", userID,
 			"nodeID", p.nodeID)
+		// Log the friendly channel name once, keyed by call ID, so the "call
+		// ended" attendance line needs no channel lookup under the call lock.
+		p.logCallStarted(&state.Call)
 	} else {
 		if err := p.store.UpdateCall(&state.Call); err != nil {
 			return nil, fmt.Errorf("%w: failed to update call: %w", errStoreFailure, err)
@@ -288,26 +291,22 @@ func (p *Plugin) userCanStartOrJoin(userID string, enabled *bool, channelType mo
 	return fmt.Errorf("insufficient permissions")
 }
 
-// removeUserSession returns an emitAttendance closure (nil unless this removal
-// ended the call) that writes the "call ended" audit line. The closure makes a
-// network call to resolve the channel name, so the caller must run it after
-// releasing the call lock.
-func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, connID, channelID string) (func(), error) {
+func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, connID, channelID string) error {
 	defer func(start time.Time) {
 		p.metrics.ObserveAppHandlersTime("removeUserSession", time.Since(start).Seconds())
 	}(time.Now())
 
 	if state == nil {
-		return func() {}, fmt.Errorf("call state is nil")
+		return fmt.Errorf("call state is nil")
 	}
 
 	leavingSession, ok := state.sessions[originalConnID]
 	if !ok {
-		return func() {}, fmt.Errorf("session not found in call state")
+		return fmt.Errorf("session not found in call state")
 	}
 
 	if err := p.store.DeleteCallSession(originalConnID); err != nil {
-		return func() {}, fmt.Errorf("failed to delete call session: %w", err)
+		return fmt.Errorf("failed to delete call session: %w", err)
 	}
 	delete(state.sessions, originalConnID)
 
@@ -374,7 +373,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 
 		state.Recording.EndAt = time.Now().UnixMilli()
 		if err := p.updateCallJob(channelID, state.Recording); err != nil {
-			return func() {}, fmt.Errorf("failed to update call job: %w", err)
+			return fmt.Errorf("failed to update call job: %w", err)
 		}
 
 		// Since MM-52346 we don't need to explicitly stop the recording here as
@@ -401,7 +400,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 
 		state.Transcription.EndAt = time.Now().UnixMilli()
 		if err := p.updateCallJob(channelID, state.Transcription); err != nil {
-			return func() {}, fmt.Errorf("failed to update call job: %w", err)
+			return fmt.Errorf("failed to update call job: %w", err)
 		}
 
 		if state.Recording != nil && state.Recording.EndAt == 0 {
@@ -435,7 +434,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 	if state.LiveCaptions != nil && state.LiveCaptions.EndAt == 0 && connID == state.LiveCaptions.Props.BotConnID {
 		state.LiveCaptions.EndAt = time.Now().UnixMilli()
 		if err := p.updateCallJob(channelID, state.LiveCaptions); err != nil {
-			return func() {}, fmt.Errorf("failed to update call job: %w", err)
+			return fmt.Errorf("failed to update call job: %w", err)
 		}
 	}
 
@@ -526,9 +525,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 		}
 	}
 
-	// Call has ended. Default to a no-op so callers can always invoke the result
-	// without a nil check; it is replaced below only when the call actually ends.
-	emitAttendance := func() {}
+	// Call has ended
 	if len(state.sessions) == 0 {
 		if state.Call.Props.ScreenStartAt > 0 {
 			state.Call.Stats.ScreenDuration += secondsSinceTimestamp(state.Call.Props.ScreenStartAt)
@@ -554,8 +551,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 			"nodeID", p.nodeID,
 			"reason", "last_left",
 			"sessionCount", 0)
-		// Gather the attendance line under the lock; the caller writes it after unlock.
-		emitAttendance = p.collectCallAttendance(&state.Call)
+		p.logCallAttendance(&state.Call)
 
 		p.publishCallEnd(channelID, state.Call.ID, endReason)
 
@@ -568,10 +564,10 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 	}
 
 	if err := p.store.UpdateCall(&state.Call); err != nil {
-		return func() {}, fmt.Errorf("failed to update call: %w", err)
+		return fmt.Errorf("failed to update call: %w", err)
 	}
 
-	return emitAttendance, nil
+	return nil
 }
 
 // JoinAllowed returns true if the user is allowed to join the call, taking into
@@ -607,9 +603,7 @@ func (p *Plugin) removeSession(us *session) error {
 		p.LogError("failed to get call sessions count", "callID", us.callID, "err", err.Error())
 	}
 
-	// Returns an emitAttendance closure (nil unless the call ended) that the
-	// caller must run after releasing the call lock.
-	removeSessionFromCall := func(state *callState) func() {
+	removeSessionFromCall := func(state *callState) {
 		p.LogDebug("removing session from state", "userID", us.userID, "connID", us.connID, "originalConnID", us.originalConnID)
 
 		p.mut.Lock()
@@ -646,11 +640,9 @@ func (p *Plugin) removeSession(us *session) error {
 		}
 		p.mut.Unlock()
 
-		emit, err := p.removeUserSession(state, us.userID, us.originalConnID, us.connID, us.channelID)
-		if err != nil {
+		if err := p.removeUserSession(state, us.userID, us.originalConnID, us.connID, us.channelID); err != nil {
 			p.LogError("failed to remove user session ", "originalConnID", us.originalConnID, "err", err.Error())
 		}
-		return emit
 	}
 
 	p.mut.Lock()
@@ -681,15 +673,8 @@ func (p *Plugin) removeSession(us *session) error {
 
 					return nil
 				},
-				PostRunCb: func(ctx batching.Context) error {
+				PostRunCb: func(_ batching.Context) error {
 					p.unlockCall(us.channelID)
-					// Write any audit lines gathered during the batch now that the
-					// call lock is released, keeping their channel lookups off it.
-					if emits, ok := ctx["emitAttendance"].([]func()); ok {
-						for _, emit := range emits {
-							emit()
-						}
-					}
 					return nil
 				},
 			})
@@ -701,11 +686,7 @@ func (p *Plugin) removeSession(us *session) error {
 		}
 
 		err = batcher.Push(func(ctx batching.Context) {
-			// Defer the audit line to PostRunCb, which runs after the call lock is
-			// released; the channel lookup must not happen under the lock.
-			emit := removeSessionFromCall(ctx["callState"].(*callState))
-			emits, _ := ctx["emitAttendance"].([]func())
-			ctx["emitAttendance"] = append(emits, emit)
+			removeSessionFromCall(ctx["callState"].(*callState))
 		})
 		if err != nil {
 			return fmt.Errorf("failed to push to batcher: %w", err)
@@ -727,9 +708,8 @@ func (p *Plugin) removeSession(us *session) error {
 	if err != nil {
 		return fmt.Errorf("failed to lock call: %w", err)
 	}
-	emit := removeSessionFromCall(state)
+	removeSessionFromCall(state)
 	p.unlockCall(us.channelID)
-	emit()
 
 	return nil
 }

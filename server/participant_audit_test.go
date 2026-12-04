@@ -141,7 +141,7 @@ func TestLogCallAttendance(t *testing.T) {
 	store, tearDown := NewTestStore(t)
 	defer tearDown()
 
-	expectLine := func(mockAPI *pluginMocks.MockAPI, call *public.Call, name, display string, userIDs, phoneNumbers []string) {
+	expectLine := func(mockAPI *pluginMocks.MockAPI, call *public.Call, userIDs, phoneNumbers []string) {
 		sort.Strings(userIDs)
 		sort.Strings(phoneNumbers)
 		mockAPI.On("LogInfo", "calls audit: call ended",
@@ -150,8 +150,6 @@ func TestLogCallAttendance(t *testing.T) {
 			"complete", true,
 			"callID", call.ID,
 			"channelID", call.ChannelID,
-			"channelName", name,
-			"channelDisplayName", display,
 			"participantCount", len(userIDs)+len(phoneNumbers),
 			"participantUserIDs", strings.Join(userIDs, ","),
 			"participantPhoneNumbers", strings.Join(phoneNumbers, ",")).Once()
@@ -173,52 +171,11 @@ func TestLogCallAttendance(t *testing.T) {
 		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, recorded, 1000))
 		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypePhone, phone, 1500))
 
-		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
-			Id: call.ChannelID, Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
-		}, nil)
-		// The log line carries only the masked number; the full one lives in the CSV.
-		expectLine(mockAPI, call, "town-square", "Town Square", []string{recorded, legacy}, []string{"***4567"})
+		// The line carries only the masked number (full one lives in the CSV) and
+		// resolves no channel: the friendly name is logged at call start.
+		expectLine(mockAPI, call, []string{recorded, legacy}, []string{"***4567"})
 
-		p.collectCallAttendance(call)()
-	})
-
-	t.Run("synthesizes a direct message display name from its members", func(t *testing.T) {
-		mockAPI := &pluginMocks.MockAPI{}
-		defer mockAPI.AssertExpectations(t)
-		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}, store: store}
-		p.botID = model.NewId()
-
-		alice, bob := model.NewId(), model.NewId()
-		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId(), EndAt: 9000}
-		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, alice, 1000))
-		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, bob, 1000))
-
-		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
-			Id: call.ChannelID, Name: "a__b", Type: model.ChannelTypeDirect,
-		}, nil)
-		mockAPI.On("GetUsersInChannel", call.ChannelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{
-			{Id: bob, Username: "bob"},
-			{Id: p.botID, Username: "calls"},
-			{Id: alice, Username: "alice"},
-		}, nil)
-		expectLine(mockAPI, call, "a__b", "alice, bob", []string{alice, bob}, nil)
-
-		p.collectCallAttendance(call)()
-	})
-
-	t.Run("still logs with a blank display name when the channel can't be fetched", func(t *testing.T) {
-		mockAPI := &pluginMocks.MockAPI{}
-		defer mockAPI.AssertExpectations(t)
-		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}, store: store}
-
-		u1 := model.NewId()
-		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId(), EndAt: 9000}
-		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, u1, 1000))
-
-		mockAPI.On("GetChannel", call.ChannelID).Return(nil, &model.AppError{Message: "boom"})
-		expectLine(mockAPI, call, "", "", []string{u1}, nil)
-
-		p.collectCallAttendance(call)()
+		p.logCallAttendance(call)
 	})
 
 	t.Run("marks the line incomplete when the participant lookup fails", func(t *testing.T) {
@@ -238,9 +195,6 @@ func TestLogCallAttendance(t *testing.T) {
 		u1 := model.NewId()
 		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId(), EndAt: 9000, Participants: []string{u1}}
 
-		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
-			Id: call.ChannelID, Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
-		}, nil)
 		mockAPI.On("LogError", "calls audit: failed to get participants for ended call",
 			"origin", mock.AnythingOfType("string"),
 			"callID", call.ID,
@@ -251,13 +205,70 @@ func TestLogCallAttendance(t *testing.T) {
 			"complete", false,
 			"callID", call.ID,
 			"channelID", call.ChannelID,
-			"channelName", "town-square",
-			"channelDisplayName", "Town Square",
 			"participantCount", 1,
 			"participantUserIDs", u1,
 			"participantPhoneNumbers", "").Once()
 
-		p.collectCallAttendance(call)()
+		p.logCallAttendance(call)
+	})
+}
+
+func TestLogCallStarted(t *testing.T) {
+	expectStart := func(mockAPI *pluginMocks.MockAPI, call *public.Call, name, display string) {
+		mockAPI.On("LogInfo", "calls audit: call started",
+			"origin", mock.AnythingOfType("string"),
+			"event", "call_started",
+			"callID", call.ID,
+			"channelID", call.ChannelID,
+			"channelName", name,
+			"channelDisplayName", display).Once()
+	}
+
+	t.Run("logs the channel display name", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}}
+
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId()}
+		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
+			Id: call.ChannelID, Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
+		}, nil)
+		expectStart(mockAPI, call, "town-square", "Town Square")
+
+		p.logCallStarted(call)
+	})
+
+	t.Run("synthesizes a direct message display name from its members", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}}
+		p.botID = model.NewId()
+
+		alice, bob := model.NewId(), model.NewId()
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId()}
+		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
+			Id: call.ChannelID, Name: "a__b", Type: model.ChannelTypeDirect,
+		}, nil)
+		mockAPI.On("GetUsersInChannel", call.ChannelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{
+			{Id: bob, Username: "bob"},
+			{Id: p.botID, Username: "calls"},
+			{Id: alice, Username: "alice"},
+		}, nil)
+		expectStart(mockAPI, call, "a__b", "alice, bob")
+
+		p.logCallStarted(call)
+	})
+
+	t.Run("logs blank names when the channel can't be fetched", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}}
+
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId()}
+		mockAPI.On("GetChannel", call.ChannelID).Return(nil, &model.AppError{Message: "boom"})
+		expectStart(mockAPI, call, "", "")
+
+		p.logCallStarted(call)
 	})
 }
 
