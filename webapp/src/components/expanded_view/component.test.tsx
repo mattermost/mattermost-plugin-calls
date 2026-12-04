@@ -110,10 +110,9 @@ describe('ExpandedView call client events', () => {
     });
 
     test.each([
-        ['closing the picker shows no warning', 'cancelled', false],
-        ['a blocked capture shows the warning', 'permission-denied', true],
-        ['a failed capture shows the warning', 'capture-error', true],
-    ] as const)('sharing from the window: %s', async (_, err, warns) => {
+        ['a denied or cancelled capture', 'permission-denied'],
+        ['a failed capture', 'capture-error'],
+    ] as const)('sharing from the window: %s shows the warning', async (_, err) => {
         const callsClient = installFakeCallClient();
         callsClient.shareScreen.mockResolvedValueOnce([null, err]);
         const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
@@ -121,11 +120,7 @@ describe('ExpandedView call client events', () => {
 
         await view.doShareScreen();
 
-        if (warns) {
-            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
-        } else {
-            expect(view.setMissingScreenPermissions).not.toHaveBeenCalled();
-        }
+        expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
     });
 
     test('sharing from the window without a call client shows the warning', async () => {
@@ -140,7 +135,7 @@ describe('ExpandedView call client events', () => {
     describe('sharing from the popped-out window', () => {
         const stream = {getVideoTracks: () => [{id: 'screen-track'}]} as unknown as MediaStream;
 
-        const shareFromPopout = async (capture: {stream: MediaStream | null; cancelled: boolean}, published = true) => {
+        const shareFromPopout = async (capture: MediaStream | null, published = true) => {
             const callsClient = installFakeCallClient() as FakeCallClient & {shareScreenWithStream: jest.Mock};
             callsClient.shareScreenWithStream = jest.fn().mockResolvedValue(published);
             jest.mocked(getScreenStream).mockResolvedValueOnce(capture);
@@ -159,21 +154,15 @@ describe('ExpandedView call client events', () => {
             window.screenSharingTrackId = '';
         });
 
-        test('closing the picker shows no warning', async () => {
-            const {view, callsClient} = await shareFromPopout({stream: null, cancelled: true});
+        test('a capture with no stream, including a closed picker, shows the warning', async () => {
+            const {view, callsClient} = await shareFromPopout(null);
 
-            expect(view.setMissingScreenPermissions).not.toHaveBeenCalled();
+            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
             expect(callsClient.shareScreenWithStream).not.toHaveBeenCalled();
         });
 
-        test('a failed capture shows the warning', async () => {
-            const {view} = await shareFromPopout({stream: null, cancelled: false});
-
-            expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
-        });
-
         test('publishes what it captured and clears the warning', async () => {
-            const {view, callsClient} = await shareFromPopout({stream, cancelled: false});
+            const {view, callsClient} = await shareFromPopout(stream);
 
             expect(callsClient.shareScreenWithStream).toHaveBeenCalledWith(stream);
             expect(window.screenSharingTrackId).toBe('screen-track');
@@ -181,7 +170,7 @@ describe('ExpandedView call client events', () => {
         });
 
         test('shows the warning when the capture cannot be published', async () => {
-            const {view} = await shareFromPopout({stream, cancelled: false}, false);
+            const {view} = await shareFromPopout(stream, false);
 
             expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
         });
@@ -568,11 +557,37 @@ describe('ExpandedView in a direct message video call', () => {
         callProp(mic(), 'onSelectDevice', usbMic);
 
         expect(fakeClient().setAudioInputDevice).toHaveBeenCalledWith(usbMic);
+        expect(mic()?.props.selectedDeviceId).toBe('mic-1');
+
+        fakeClient().currentAudioInputDevice = usbMic;
+        view.setAudioDevices({inputs: [builtInMic, usbMic], outputs: []});
         expect(mic()?.props.selectedDeviceId).toBe('mic-2');
 
         callProp(mic(), 'onSelectDevice', usbMic);
 
         expect(fakeClient().setAudioInputDevice).toHaveBeenCalledTimes(1);
+    });
+
+    test('keeps the current mic selected when switching to another one fails', () => {
+        const builtInMic = {deviceId: 'mic-1', label: 'Built-in Mic', kind: 'audioinput', groupId: ''} as MediaDeviceInfo;
+        const usbMic = {deviceId: 'mic-2', label: 'USB Mic', kind: 'audioinput', groupId: ''} as MediaDeviceInfo;
+        const view = applyStateUpdates(makeView());
+        view.state = {...view.state, audioInputs: [builtInMic, usbMic], currentAudioInputDevice: builtInMic};
+        fakeClient().currentAudioInputDevice = builtInMic;
+        const mic = () => findElement(view.render(), byID('calls-popout-mic'));
+
+        callProp(mic(), 'onSelectDevice', usbMic);
+        view.setAudioDevices({inputs: [builtInMic, usbMic], outputs: []});
+
+        expect(mic()?.props.selectedDeviceId).toBe('mic-1');
+    });
+
+    test.each([
+        ['nobody is sharing and our session is unknown', {currentSession: undefined}, false],
+        ['someone else is sharing', {screenSharingSession: otherShare}, false],
+        ['we are sharing', {screenSharingSession: {session_id: 'session-id', user_id: 'user-id'}}, true],
+    ])('marks the header as sharing only when we share: %s', (_, props, sharing) => {
+        expect(findElement(makeView(props).render(), (el) => el.type === CallHeader)?.props.isSharing).toBe(sharing);
     });
 
     test('offers the speakers in the mic menu and switches only to a different one', () => {
@@ -756,6 +771,27 @@ describe('ExpandedView in a direct message video call', () => {
 
             view.componentWillUnmount();
 
+            expect(jest.getTimerCount()).toBe(0);
+        });
+
+        test('stops looking for the reply box once chat closes', async () => {
+            const view = makeView(chatProps);
+            await view.toggleChat();
+            openChat(view);
+            expect(jest.getTimerCount()).toBe(1);
+
+            closeChat(view);
+
+            expect(jest.getTimerCount()).toBe(0);
+        });
+
+        test('leaves the reply box alone when chat is closed', () => {
+            const input = addChatPanel();
+            const view = makeView(chatProps);
+
+            view.focusChatInput();
+
+            expect(input).not.toHaveFocus();
             expect(jest.getTimerCount()).toBe(0);
         });
 

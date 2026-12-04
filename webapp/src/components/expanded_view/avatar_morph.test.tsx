@@ -245,6 +245,19 @@ describe('avatar_morph', () => {
             await waitFor(() => expect(screen.queryByTestId('calls-avatar-morph')).not.toBeInTheDocument(), {timeout: 2000});
         });
 
+        test('shows the grid avatars again when the stage goes away mid-flight', async () => {
+            const gridAvatar = addElement('grid-alice', {'data-calls-morph-avatar': 'alice'}, box(500, 300, 96, 96));
+            boxes.set('stage', box(0, 0, 1000, 600));
+            boxes.set('tile-alice', box(0, 0, 1000, 600));
+            const {unmount} = renderStage(<Stage userIDs={['alice']}/>);
+            await screen.findByTestId('calls-avatar-morph');
+            expect(gridAvatar.style.visibility).toBe('hidden');
+
+            unmount();
+
+            expect(gridAvatar.style.visibility).toBe('');
+        });
+
         test('shows the tiles straight away when no avatar has both a grid spot and a tile to fly to', async () => {
             addElement('grid-bob', {'data-calls-morph-avatar': 'bob'}, box(500, 300, 96, 96));
             boxes.set('stage', box(0, 0, 1000, 600));

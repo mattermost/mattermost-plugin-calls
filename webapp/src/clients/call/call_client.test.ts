@@ -2560,6 +2560,21 @@ describe('CallClient', () => {
                 expect(statuses).toEqual(['missing', 'starting', 'ready']);
             });
 
+            test('stops starting when a plugged in mic is listed but capturing it finds nothing', async () => {
+                (navigator.mediaDevices.enumerateDevices as jest.Mock).mockResolvedValue([]);
+                mockRoom.localParticipant.createTracks.mockRejectedValueOnce(Object.assign(new Error('none'), {name: 'NotFoundError'}));
+                await join();
+                await settle();
+
+                (navigator.mediaDevices.enumerateDevices as jest.Mock).mockResolvedValue([builtInMic]);
+                mockRoom.localParticipant.createTracks.mockRejectedValueOnce(Object.assign(new Error('not ready'), {name: 'NotFoundError'}));
+                mockRoom.fire(RoomEvent.MediaDevicesChanged);
+                await settle();
+                await settle();
+
+                expect(statuses).toEqual(['missing', 'starting', 'ready']);
+            });
+
             test('device changes leave a working mic ready', async () => {
                 (navigator.mediaDevices.enumerateDevices as jest.Mock).mockResolvedValue([builtInMic]);
                 mockRoom.localParticipant.createTracks.mockResolvedValueOnce([makeMicTrack()]);
@@ -2856,11 +2871,8 @@ describe('CallClient', () => {
 
                 const videoTrack = {} as MediaStreamTrack;
                 (getScreenStream as jest.Mock).mockResolvedValue({
-                    stream: {
-                        getVideoTracks: () => [videoTrack],
-                        getAudioTracks: () => [],
-                    },
-                    cancelled: false,
+                    getVideoTracks: () => [videoTrack],
+                    getAudioTracks: () => [],
                 });
 
                 // Mirror LiveKit: publishing fires LocalTrackPublished and the participant's
@@ -2903,11 +2915,8 @@ describe('CallClient', () => {
                 const videoTrack = {} as MediaStreamTrack;
                 const audioTrack = {} as MediaStreamTrack;
                 (getScreenStream as jest.Mock).mockResolvedValue({
-                    stream: {
-                        getVideoTracks: () => [videoTrack],
-                        getAudioTracks: () => [audioTrack],
-                    },
-                    cancelled: false,
+                    getVideoTracks: () => [videoTrack],
+                    getAudioTracks: () => [audioTrack],
                 });
 
                 await client.shareScreen('screen:1:0', true);
@@ -2923,7 +2932,7 @@ describe('CallClient', () => {
             it('returns capture-error without publishing when getScreenStream yields no stream', async () => {
                 await client.connect({channelID: 'test-channel'});
 
-                (getScreenStream as jest.Mock).mockResolvedValue({stream: null, cancelled: false});
+                (getScreenStream as jest.Mock).mockResolvedValue(null);
 
                 const result = await client.shareScreen('screen:1:0', false);
 
@@ -3402,12 +3411,12 @@ describe('CallClient', () => {
         });
 
         // Dismissing the screen picker rejects getDisplayMedia with NotAllowedError, which LiveKit
-        // re-throws from createScreenTracks. Only Chrome's "by system" message marks a real block.
+        // re-throws from createScreenTracks. Browsers use the same error for a real block.
         test.each([
-            ['the picker was closed', 'Permission denied by user', 'cancelled'],
-            ['the browser gives no reason', 'Permission denied', 'cancelled'],
-            ['the system blocked capture', 'Permission denied by system', 'permission-denied'],
-        ])('shareScreen does not emit ERROR when %s', async (_, message, expected) => {
+            ['the picker was closed', 'Permission denied by user'],
+            ['the browser gives no reason', 'Permission denied'],
+            ['the system blocked capture', 'Permission denied by system'],
+        ])('shareScreen returns permission-denied and does not emit ERROR when %s', async (_, message) => {
             await client.connect({channelID: 'test-channel'});
 
             const notAllowed = Object.assign(new Error(message), {name: 'NotAllowedError'});
@@ -3417,7 +3426,7 @@ describe('CallClient', () => {
 
             const result = await client.shareScreen();
 
-            expect(result).toEqual([null, expected]);
+            expect(result).toEqual([null, 'permission-denied']);
             expect(errorListener).not.toHaveBeenCalled();
         });
     });
@@ -4268,21 +4277,6 @@ describe('CallClient', () => {
                 await client.connect({channelID: 'test-channel'});
 
                 expect(client.getCameraTrack('me-session')).toEqual({state: CameraState.Ready, track});
-            });
-        });
-
-        describe('getAudioLevel', () => {
-            test('reads the level of the session\'s participant', async () => {
-                mockRoom.remoteParticipants.set('r1', {...makeRemote('remote-1___r1-session'), audioLevel: 0.42});
-                await client.connect({channelID: 'test-channel'});
-
-                expect(client.getAudioLevel('r1-session')).toBe(0.42);
-            });
-
-            test('is silent for an unknown session', async () => {
-                await client.connect({channelID: 'test-channel'});
-
-                expect(client.getAudioLevel('nobody')).toBe(0);
             });
         });
 

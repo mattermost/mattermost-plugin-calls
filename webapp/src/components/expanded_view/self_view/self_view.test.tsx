@@ -171,6 +171,43 @@ describe('SelfView', () => {
         expect(callData().selfView?.hidden).toBe(false);
     });
 
+    test('moves focus to the Show self view button after hiding, and back to the view after showing it', async () => {
+        const user = userEvent.setup();
+        renderSelfView();
+
+        await user.click(screen.getByRole('button', {name: 'Self view options'}));
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('button', {name: 'Show self view'})).toHaveFocus();
+
+        await user.keyboard('{Enter}');
+        expect(tile()).toHaveFocus();
+    });
+
+    test.each([
+        ['shown', false],
+        ['hidden', true],
+    ])('does not take focus on first render while %s', (_, hidden) => {
+        callData().selfView = {corner: 'bottom-right', hidden};
+        renderSelfView();
+
+        expect(document.body).toHaveFocus();
+    });
+
+    test.each([
+        ['shown', false],
+        ['hidden', true],
+    ])('does not take focus when the view docks while %s', (_, hidden) => {
+        callData().selfView = {corner: 'bottom-right', hidden};
+        const {rerender} = renderSelfView();
+
+        rerender(selfViewElement({docked: true}));
+        expect(screen.getByTestId('calls-stage-self-tile')).toBeInTheDocument();
+        expect(document.body).toHaveFocus();
+
+        rerender(selfViewElement());
+        expect(document.body).toHaveFocus();
+    });
+
     test('opens the options menu on a right-click and returns focus to the view when it closes', async () => {
         const user = userEvent.setup();
         renderSelfView();
@@ -300,7 +337,7 @@ describe('SelfView', () => {
         const stageSize = {width: 1000, height: 600};
         const BOTTOM_RIGHT = 'translateX(764px) translateY(460px)';
 
-        const press = (type: 'pointerDown' | 'pointerMove', clientX: number, clientY: number) => {
+        const press = (type: 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel', clientX: number, clientY: number) => {
             const event = new MouseEvent(type.toLowerCase(), {bubbles: true, clientX, clientY, button: 0});
             Object.defineProperties(event, {pointerId: {value: 1}, isPrimary: {value: true}, timeStamp: {value: 1}});
             act(() => {
@@ -347,6 +384,45 @@ describe('SelfView', () => {
 
             expect(tile().style.transform).toBe(dragged);
             expect(tile()).toHaveClass('SelfView__tile--dragging');
+        });
+
+        test.each([
+            ['released', 'pointerUp' as const],
+            ['cancelled', 'pointerCancel' as const],
+        ])('takes the size for a stage that resized mid-drag once the drag is %s', async (_, end) => {
+            const resized = {width: 900, height: 600};
+            const size = pipSelfSize(resized);
+            const target = cornerPosition('bottom-right', resized, size);
+            const {rerender} = renderSelfView({stageSize, layoutKey: 'pip'});
+            await waitFor(() => expect(tile().style.width).toBe('220px'));
+            press('pointerDown', 900, 500);
+            press('pointerMove', 850, 450);
+
+            rerender(selfViewElement({stageSize: resized, layoutKey: 'pip'}));
+            await act(() => new Promise<void>((resolve) => {
+                requestAnimationFrame(() => resolve());
+            }));
+            expect(tile().style.width).toBe('220px');
+
+            press(end, 850, 450);
+
+            expect(tile()).toHaveAttribute('data-corner', 'bottom-right');
+            await waitFor(() => {
+                expect(tile().style.width).toBe(`${size.width}px`);
+                expect(tile().style.height).toBe(`${size.height}px`);
+                expect(tile().style.transform).toBe(`translateX(${target.x}px) translateY(${target.y}px)`);
+            });
+        });
+
+        test('keeps its size after a drag without a stage resize', async () => {
+            renderSelfView({stageSize, layoutKey: 'pip'});
+            press('pointerDown', 900, 500);
+            press('pointerMove', 850, 450);
+            press('pointerUp', 850, 450);
+
+            await waitFor(() => expect(tile().style.transform).toBe(BOTTOM_RIGHT));
+            expect(tile().style.width).toBe('220px');
+            expect(tile().style.height).toBe('124px');
         });
 
         test('glides on to its corner of the resized stage when the stage resizes mid-move', async () => {
@@ -398,10 +474,17 @@ describe('SelfView', () => {
             // Like the browser's, it reports the stage's size as soon as it starts observing.
             disconnect = jest.fn();
             window.ResizeObserver = class {
-                constructor(private callback: () => void) {
-                    resize = () => act(callback);
+                private callback: (entries: ResizeObserverEntry[]) => void;
+                constructor(callback: (entries: ResizeObserverEntry[]) => void) {
+                    this.callback = callback;
                 }
-                observe = () => this.callback();
+                observe = (el: Element) => {
+                    // The options menu's positioning observes elements too.
+                    if (el.classList.contains('SelfView')) {
+                        resize = () => act(() => this.callback([]));
+                    }
+                    this.callback([]);
+                };
                 disconnect = disconnect;
             } as unknown as typeof ResizeObserver;
 
@@ -600,6 +683,66 @@ describe('SelfView', () => {
             pointer('pointerMove', 100, 50, 100);
             pointer('pointerUp', 100, 50, 110);
             expect(tile()).toHaveAttribute('data-corner', 'top-left');
+        });
+
+        test('keeps the drag with the first pointer when a second one goes down', () => {
+            renderSelfView();
+
+            pointer('pointerDown', 900, 500, 1);
+            const otherPointerDown = new MouseEvent('pointerdown', {bubbles: true, clientX: 500, clientY: 300, button: 0});
+            Object.defineProperties(otherPointerDown, {pointerId: {value: 2}, isPrimary: {value: true}, timeStamp: {value: 20}});
+            act(() => {
+                tile().dispatchEvent(otherPointerDown);
+            });
+            pointer('pointerMove', 100, 50, 50);
+            pointer('pointerUp', 100, 50, 60);
+
+            expect(tile()).toHaveAttribute('data-corner', 'top-left');
+            expect(tile()).not.toHaveClass('SelfView__tile--dragging');
+        });
+
+        test('ignores arrow keys during a drag, so a cancelled drag saves nothing', () => {
+            renderSelfView();
+
+            pointer('pointerDown', 900, 500, 1);
+            pointer('pointerMove', 600, 300, 50);
+            fireEvent.keyDown(tile(), {key: 'ArrowLeft'});
+            pointer('pointerCancel', 600, 300, 60);
+
+            expect(tile()).toHaveAttribute('data-corner', 'bottom-right');
+            expect(callData().selfView?.corner).toBeUndefined();
+            expect(announcer()).toBeEmptyDOMElement();
+        });
+
+        test('ignores a move from the options menu during a drag', () => {
+            renderSelfView();
+
+            pointer('pointerDown', 900, 500, 1);
+            pointer('pointerMove', 600, 300, 50);
+            fireEvent.click(screen.getByRole('button', {name: 'Self view options'}));
+            fireEvent.click(screen.getByRole('menuitem', {name: 'Move self view'}));
+            fireEvent.click(screen.getByRole('menuitemradio', {name: 'Top left'}));
+            pointer('pointerCancel', 600, 300, 60);
+
+            expect(tile()).toHaveAttribute('data-corner', 'bottom-right');
+            expect(callData().selfView?.corner).toBeUndefined();
+        });
+
+        test('drops a drag whose view is hidden, without moving it, so the view shown again follows the stage', async () => {
+            renderSelfView();
+
+            pointer('pointerDown', 900, 500, 1);
+            pointer('pointerMove', 600, 300, 50);
+            fireEvent.click(screen.getByRole('button', {name: 'Self view options'}));
+            fireEvent.click(screen.getByRole('menuitem', {name: 'Hide self view'}));
+            fireEvent.click(screen.getByRole('button', {name: 'Show self view'}));
+
+            expect(tile()).not.toHaveClass('SelfView__tile--dragging');
+            expect(tile()).toHaveAttribute('data-corner', 'bottom-right');
+
+            stage = {width: 800, height: 500};
+            resize();
+            await expectOffset({x: 584, y: 372});
         });
 
         test('captures the pointer during a drag and releases it after', () => {

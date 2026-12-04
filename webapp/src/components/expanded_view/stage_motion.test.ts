@@ -180,6 +180,29 @@ describe('stage_motion', () => {
             expect(filmstripLayout({width: 250, height: 700}, top, 2)).toEqual({tile: {width: 154, height: 87}, perPage: 1, pageCount: 2});
         });
 
+        test.each([
+            [416, 196],
+            [417, 196],
+            [418, 197],
+        ])('fits two top strip tiles on a %ipx-wide stage without paging', (stageWidth, tileWidth) => {
+            const layout = filmstripLayout({width: stageWidth, height: 700}, top, 2);
+
+            expect(layout.tile.width).toBe(tileWidth);
+            expect(layout.pageCount).toBe(1);
+            expect(stageRects({width: stageWidth, height: 700}, top).pager).toBeNull();
+        });
+
+        test('shrinks top strip tiles below the minimum width so a very short stage still shows the share', () => {
+            const rects = stageRects({width: 1200, height: 100}, top);
+
+            expect(rects.self).toEqual({x: 604, y: 8, width: 74, height: 42});
+            expect(rects.share).toEqual({x: 8, y: 58, width: 1184, height: 34});
+        });
+
+        test('keeps the minimum top strip tile size when the stage has enough height', () => {
+            expect(filmstripLayout({width: 1200, height: 200}, top, 2).tile).toEqual({width: 160, height: 90});
+        });
+
         test('handles any number of people', () => {
             expect(filmstripLayout({width: 800, height: 700}, top, 6)).toEqual({tile: {width: 200, height: 113}, perPage: 3, pageCount: 2});
         });

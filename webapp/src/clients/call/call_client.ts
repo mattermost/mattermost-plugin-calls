@@ -40,7 +40,7 @@ import {dtmfCode, DTMFDigit} from 'src/dtmf';
 import {flushLogsToAccumulated, logDebug, logErr, logInfo, logWarn} from 'src/log';
 import {parseRTCStats} from 'src/rtc_stats';
 import {CallsClientStats, MediaDevices, ShareScreenError, ShareScreenResult, TrackMetadata} from 'src/types/types';
-import {getPersistentStorage, getPluginPath, getScreenStream, isScreenShareCancel, lowerHandOnUnmute} from 'src/utils';
+import {getPersistentStorage, getPluginPath, getScreenStream, lowerHandOnUnmute} from 'src/utils';
 
 import {
     AUDIO_CAPTURE_DEFAULTS,
@@ -594,11 +594,7 @@ export default class CallClient extends EventEmitter {
             return fail('capture-error');
         } catch (err) {
             if (MediaDeviceFailure.getFailure(err) === MediaDeviceFailure.PermissionDenied) {
-                if (isScreenShareCancel(err)) {
-                    logDebug('CallClient: the screen picker was closed without choosing');
-                    return fail('cancelled');
-                }
-                logDebug('CallClient: screen share permissions were denied');
+                logDebug('CallClient: screen share was either cancelled or permissions were denied');
                 return fail('permission-denied');
             }
             logErr('CallClient: sharing screen failed', err);
@@ -695,7 +691,7 @@ export default class CallClient extends EventEmitter {
             return 'capture-error';
         }
 
-        const {stream: screenStream} = await getScreenStream(sourceID, withAudio);
+        const screenStream = await getScreenStream(sourceID, withAudio);
         if (!screenStream) {
             return 'capture-error';
         }
@@ -1019,11 +1015,6 @@ export default class CallClient extends EventEmitter {
     public getCameraTrack(sessionID: string): CameraTrack {
         const participant = this.participantForSession(sessionID);
         return participant ? this.cameraTrackFor(participant) : {state: CameraState.Off, track: null};
-    }
-
-    public getAudioLevel(sessionID: string): number {
-        const participant = this.participantForSession(sessionID);
-        return participant ? participant.audioLevel : 0;
     }
 
     public getRemoteVoiceTracks(): MediaStreamTrack[] {
@@ -1351,6 +1342,7 @@ export default class CallClient extends EventEmitter {
             // DEVICE_CHANGE triggers the missing-audio-input alert in the UI.
             await this.enumerateDevices();
             this.emitDeviceChange();
+            this.updateMicState({starting: false});
         }
     }
 

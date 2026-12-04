@@ -1,7 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {render, screen} from '@testing-library/react';
+import {act, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
@@ -44,16 +44,28 @@ describe('ExpandedIncomingCallContainer', () => {
     const onJoin = jest.fn((ev: React.MouseEvent) => ev.stopPropagation());
     const openConversation = jest.fn();
 
+    let store: ReturnType<typeof mockStore>;
+
     const renderNotices = (calls: IncomingCallNotification[], enabled = true) => {
+        store = mockStore({entities: {users: {profiles: {caller: {id: 'caller', username: 'alice', last_picture_update: 0}}}}});
         (ringingEnabled as unknown as jest.Mock).mockReturnValue(enabled);
         (sortedIncomingCalls as unknown as jest.Mock).mockReturnValue(calls);
-        render(
-            <Provider store={mockStore({entities: {users: {profiles: {caller: {id: 'caller', username: 'alice', last_picture_update: 0}}}}})}>
+        return render(
+            <Provider store={store}>
                 <IntlProvider locale='en'>
                     <ExpandedIncomingCallContainer/>
                 </IntlProvider>
             </Provider>,
         );
+    };
+
+    // The mocked selector ignores the state, so swap the store's state to make the container read it again.
+    const receiveCalls = (calls: IncomingCallNotification[]) => {
+        (sortedIncomingCalls as unknown as jest.Mock).mockReturnValue(calls);
+        const state = store.getState();
+        act(() => {
+            store.replaceReducer(() => ({...state}));
+        });
     };
 
     beforeEach(() => {
@@ -62,12 +74,44 @@ describe('ExpandedIncomingCallContainer', () => {
         (useOnChannelLinkClick as jest.Mock).mockReturnValue(openConversation);
     });
 
-    test('renders nothing without incoming calls or with ringing off', () => {
+    test('renders no notices without incoming calls or with ringing off', () => {
         renderNotices([]);
         expect(screen.queryByRole('region')).not.toBeInTheDocument();
 
         renderNotices([call()], false);
         expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    });
+
+    test('keeps an empty live region mounted without incoming calls or with ringing off', () => {
+        const {unmount} = renderNotices([]);
+        expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        unmount();
+
+        renderNotices([call()], false);
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    test('announces a call that arrives after the view opens', () => {
+        renderNotices([]);
+        const liveRegion = screen.getByRole('status');
+
+        receiveCalls([call()]);
+
+        expect(screen.getByRole('status')).toBe(liveRegion);
+        expect(liveRegion).toHaveTextContent('Call from alice');
+        expect(screen.getByRole('group', {name: 'Call from alice'})).toBeInTheDocument();
+    });
+
+    test('announces each new call, naming the others in a group message call', () => {
+        renderNotices([call()]);
+
+        receiveCalls([call(), call({callID: 'call-2', channelID: 'gm-channel', type: ChannelType.GM})]);
+
+        const announcements = screen.getByRole('status').querySelectorAll('p');
+        expect(announcements).toHaveLength(2);
+        expect(announcements[0]).toHaveTextContent('Call from alice');
+        expect(announcements[1]).toHaveTextContent('Call from alice with bob and carol');
     });
 
     test('is a labelled region with a labelled notice per call', () => {

@@ -1314,10 +1314,11 @@ describe('camera video and device controls', () => {
 
         const setMicStatus = (status: DeviceStatus) => act(() => client.setMicStatus(status));
 
-        test('the mic follows the client\'s status, and ignores the button and shortcut while starting', async () => {
+        test('the mic follows the client\'s status, and only lets muting through while starting', async () => {
             const user = userEvent.setup();
+            const mutedSession = {...selfSession, unmuted: false};
             client.micStatus = 'starting';
-            renderWidget();
+            const {rerender} = renderWidget({currentSession: mutedSession});
 
             expect(deviceStatus('Microphone')).toBe('starting');
             expect(hasBadge('Microphone')).toBe(false);
@@ -1325,14 +1326,18 @@ describe('camera video and device controls', () => {
 
             await user.click(screen.getByRole('button', {name: 'Microphone'}));
             pressMuteShortcut();
-            expect(client.mute).not.toHaveBeenCalled();
             expect(client.unmute).not.toHaveBeenCalled();
 
+            rerender(widget({currentSession: selfSession}));
+            pressMuteShortcut();
+            expect(client.mute).toHaveBeenCalledTimes(1);
+
+            rerender(widget({currentSession: mutedSession}));
             setMicStatus('ready');
             expect(deviceStatus('Microphone')).toBe('ready');
 
             pressMuteShortcut();
-            expect(client.mute).toHaveBeenCalledTimes(1);
+            expect(client.unmute).toHaveBeenCalledTimes(1);
         });
 
         test('a widget that mounts after the mic is set up starts ready', () => {
@@ -1356,13 +1361,22 @@ describe('camera video and device controls', () => {
             expect(await screen.findByText(tooltip)).toBeInTheDocument();
         });
 
-        test('a missing mic ignores the shortcut', () => {
+        test('a missing mic ignores the shortcut while muted', () => {
+            renderWidget({currentSession: {...selfSession, unmuted: false}});
+            setMicStatus('missing');
+
+            pressMuteShortcut();
+
+            expect(client.unmute).not.toHaveBeenCalled();
+        });
+
+        test('a missing mic still mutes from the shortcut while unmuted', () => {
             renderWidget();
             setMicStatus('missing');
 
             pressMuteShortcut();
 
-            expect(client.mute).not.toHaveBeenCalled();
+            expect(client.mute).toHaveBeenCalledTimes(1);
         });
 
         test.each([

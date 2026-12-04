@@ -167,6 +167,7 @@ export default function DeviceControl(props: DeviceControlProps) {
         devices: outputDevices,
         selectedDeviceId: props.selectedOutputDeviceId,
         onSelect: props.onSelectOutputDevice,
+        unlabeledDevice: defineMessage({defaultMessage: 'Speaker {number}'}),
     }] : [];
     const menuID = props.menuId ?? `${props.id}-menu`;
 

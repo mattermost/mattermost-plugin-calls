@@ -90,7 +90,22 @@ export default function SelfView({
         setTileElement(el);
     }, [setTileElement]);
 
+    const focusAfterToggleRef = useRef(false);
+
+    useEffect(() => {
+        if (!focusAfterToggleRef.current) {
+            return;
+        }
+        focusAfterToggleRef.current = false;
+        if (hidden) {
+            containerRef.current?.querySelector<HTMLElement>('#calls-self-view-show')?.focus();
+        } else {
+            focusRef.current?.focus();
+        }
+    }, [hidden, containerRef]);
+
     const setHiddenAndSave = (next: boolean) => {
+        focusAfterToggleRef.current = true;
         setHidden(next);
         writeSelfViewState({hidden: next});
         setAnnouncement(next ? formatMessage({defaultMessage: 'Self view hidden'}) : formatMessage({defaultMessage: 'Self view shown'}));

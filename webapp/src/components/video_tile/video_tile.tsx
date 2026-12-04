@@ -61,8 +61,6 @@ const REACTION_EMOJI_SIZE_PX: Record<VideoTileSize, number> = {
     small: 24,
 };
 
-export {TILE_REACTION_MS};
-
 // A reaction pops on the tile for a few seconds; the reaction stream keeps it for longer.
 function useTileReaction(reaction: UserSessionState['reaction']) {
     const [shown, setShown] = useState(reaction);

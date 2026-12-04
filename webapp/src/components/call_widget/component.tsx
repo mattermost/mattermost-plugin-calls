@@ -891,9 +891,12 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             return;
         }
 
+        const muted = this.isMuted();
+
         // Also reached from the keyboard shortcut. Unmuting before the muted mic track is
         // published would make LiveKit publish a second track that ignores mute.
-        if (this.state.micStatus === 'starting' || this.state.micStatus === 'missing') {
+        // Muting only flips the flag, so it always goes through.
+        if (muted && (this.state.micStatus === 'starting' || this.state.micStatus === 'missing')) {
             return;
         }
 
@@ -902,7 +905,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             document.activeElement.blur();
         }
 
-        if (this.isMuted()) {
+        if (muted) {
             logDebug('CallWidget.onMicrophoneButtonClick: unmuting (user toggled on)');
             window.callsClient.unmute();
         } else {

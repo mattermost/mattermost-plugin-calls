@@ -829,6 +829,20 @@ describe('VideoDevicesSettingsSection', () => {
             expect(ownTrack.restartTrack).not.toHaveBeenCalled();
         });
 
+        test('hands the saved camera to the call while the call camera\'s device is unknown', async () => {
+            const callTrack = {...makeTrack(), mediaStreamTrack: {getSettings: () => ({})}};
+            client.cameras.set(SESSION_ID, {state: CameraState.Ready, track: callTrack as never});
+            renderComponent();
+            await openSection();
+            await screen.findByText('Built-in Camera');
+
+            await userEvent.click(screen.getByLabelText('Camera input'));
+            await userEvent.click(screen.getByText('USB Camera'));
+            await userEvent.click(screen.getByText('Save'));
+
+            expect(client.setVideoInputDevice).toHaveBeenCalledWith(usb);
+        });
+
         test('Cancel after previewing another camera leaves the call camera where it was', async () => {
             const callTrack = makeTrack('cam-1');
             client.cameras.set(SESSION_ID, {state: CameraState.Ready, track: callTrack as never});

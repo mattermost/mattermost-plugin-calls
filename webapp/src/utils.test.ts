@@ -21,7 +21,6 @@ import {
     getWebappUtils,
     hasLiveCallClient,
     isMobile,
-    isScreenShareCancel,
     logClientEnvironment,
     lowerHandOnUnmute,
     maxAttemptsReachedErr,
@@ -958,34 +957,6 @@ describe('utils', () => {
             await getScreenStream('', false);
 
             expect(getDisplayMedia).toHaveBeenCalledWith({video: true, audio: false});
-        });
-
-        test.each([
-            ['the picker was closed', new DOMException('Permission denied by user', 'NotAllowedError'), true],
-            ['the system blocked capture', new DOMException('Permission denied by system', 'NotAllowedError'), false],
-            ['capture failed', new DOMException('Could not start video source', 'NotReadableError'), false],
-        ])('reports whether no stream came back because %s', async (_, err, cancelled) => {
-            getDisplayMedia.mockRejectedValueOnce(err);
-
-            expect(await getScreenStream('', false)).toEqual({stream: null, cancelled});
-        });
-
-        test('reports a failed capture in the Desktop app, which has no browser picker to cancel', async () => {
-            const getUserMedia = jest.fn().mockRejectedValue(new DOMException('Permission denied by user', 'NotAllowedError'));
-            Object.defineProperty(navigator, 'mediaDevices', {value: {getDisplayMedia, getUserMedia}, configurable: true, writable: true});
-            window.desktop = {version: '5.7.0'} as typeof window.desktop;
-            try {
-                expect(await getScreenStream('screen:1:0', false)).toEqual({stream: null, cancelled: false});
-                expect(getUserMedia).toHaveBeenCalled();
-            } finally {
-                Reflect.deleteProperty(window, 'desktop');
-                Object.defineProperty(navigator, 'mediaDevices', {value: {getDisplayMedia}, configurable: true, writable: true});
-            }
-        });
-
-        test('treats an error with no details as a failure, not a cancel', () => {
-            expect(isScreenShareCancel(undefined)).toBe(false);
-            expect(isScreenShareCancel(new Error('boom'))).toBe(false);
         });
     });
 });

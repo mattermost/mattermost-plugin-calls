@@ -584,7 +584,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             logDebug(`ExpandedView.onAudioInputDeviceClick: switching audio input to '${device.label}'`);
             getCallsClient()?.setAudioInputDevice(device);
         }
-        this.setState({currentAudioInputDevice: device});
     };
 
     onAudioOutputDeviceClick = (device: MediaDeviceInfo) => {
@@ -612,6 +611,9 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     };
 
     focusChatInput = (attempt = 0) => {
+        if (!this.isChatOpen()) {
+            return;
+        }
         const input = document.querySelector<HTMLElement>(CHAT_INPUT_SELECTOR);
         if (input) {
             input.focus();
@@ -655,7 +657,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         } else if (window.opener) {
             // Popout: Firefox blocks getDisplayMedia in the unfocused opener where
             // the Room lives. Capture here (focused), then publish via shareScreenWithStream.
-            const {stream: preCapture, cancelled} = await getScreenStream('', shareAudioWithScreen());
+            const preCapture = await getScreenStream('', shareAudioWithScreen());
             if (preCapture) {
                 const ok = await callsClient?.shareScreenWithStream(preCapture);
                 if (ok) {
@@ -664,15 +666,15 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                 } else {
                     this.setMissingScreenPermissions(true, true);
                 }
-            } else if (!cancelled) {
+            } else {
                 this.setMissingScreenPermissions(true, true);
             }
         } else {
             // Main window: LiveKit drives getDisplayMedia in the same (focused) window.
-            const [track, err] = await callsClient?.shareScreen('', shareAudioWithScreen()) ?? [null, null];
+            const [track] = await callsClient?.shareScreen('', shareAudioWithScreen()) ?? [null, null];
             if (track) {
                 this.setMissingScreenPermissions(false, true);
-            } else if (err !== 'cancelled') {
+            } else {
                 this.setMissingScreenPermissions(true, true);
             }
         }
@@ -755,6 +757,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             this.chatOpenedFromButton = false;
             this.focusChatInput();
         } else if (chatWasOpen && !chatIsOpen) {
+            window.clearTimeout(this.chatFocusTimer);
+
             // Only take focus back when it was in the panel that just closed, or was lost with it.
             const active = document.activeElement;
             if (!active || active === document.body || document.getElementById('sidebar-right')?.contains(active)) {
@@ -1274,7 +1278,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const isMuted = this.isMuted();
 
         const sharingID = this.props.screenSharingSession?.session_id;
-        const isSharing = sharingID === this.props.currentSession?.session_id;
+        const isSharing = Boolean(sharingID) && sharingID === this.props.currentSession?.session_id;
 
         let shareScreenTooltipText = isSharing ? formatMessage({defaultMessage: 'Stop presenting'}) : formatMessage({defaultMessage: 'Start presenting'});
         if (noScreenPermissions) {

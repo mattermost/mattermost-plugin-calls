@@ -400,6 +400,14 @@ describe('DeviceControl', () => {
             expect(props.onSelectDevice).not.toHaveBeenCalled();
         });
 
+        test('names a speaker without a label by its position', async () => {
+            renderControl(micProps({outputDevices: [makeDevice('out-1', '', 'audiooutput')]}));
+
+            await openMenu('Microphone and speaker options');
+
+            expect(screen.getByRole('group', {name: 'Audio output'})).toContainElement(screen.getByRole('menuitemradio', {name: 'Speaker 1'}));
+        });
+
         test('still opens with only speakers to pick', async () => {
             renderControl(micProps({devices: []}));
 

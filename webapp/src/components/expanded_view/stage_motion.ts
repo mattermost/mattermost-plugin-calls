@@ -64,6 +64,10 @@ const SHARE_GAP_PX = 8;
 const SHARE_FILM_WIDTH_PX = 200;
 const SHARE_GRID_FILM_WIDTH_PX = 360;
 const SHARE_TOP_MAX_HEIGHT_RATIO = 0.35;
+
+// On a very short stage the minimum tile width gives way, so the share keeps at least half the height.
+const SHARE_TOP_MIN_WIDTH_MAX_HEIGHT_RATIO = 0.5;
+
 const SHARE_SIDE_MAX_WIDTH_RATIO = 0.3;
 const SHARE_GRID_MAX_WIDTH_RATIO = 0.38;
 const SHARE_FILM_MIN_WIDTH_PX = 160;
@@ -107,7 +111,11 @@ const pagesFor = (count: number, length: number, tileLength: number): Omit<Films
     return {perPage, pageCount: Math.ceil(count / perPage)};
 };
 
-const tileOfWidth = (width: number): Size => ({width: Math.round(width), height: Math.round(width / TILE_ASPECT)});
+// Rounding down keeps tiles that just fit from tipping the strip into paging.
+const tileOfWidth = (width: number): Size => {
+    const floored = Math.floor(width);
+    return {width: floored, height: Math.round(floored / TILE_ASPECT)};
+};
 
 // Filmstrip tiles keep a minimum width; when they don't all fit, the strip pages instead of shrinking them.
 export function filmstripLayout(stage: Size, arrangement: ShareArrangement, count: number): FilmstripLayout {
@@ -119,7 +127,8 @@ export function filmstripLayout(stage: Size, arrangement: ShareArrangement, coun
         const preferred = Math.min(SHARE_FILM_WIDTH_PX, innerH * SHARE_TOP_MAX_HEIGHT_RATIO * TILE_ASPECT);
         let width = Math.min(preferred, (innerW - gaps) / count);
         if (width < SHARE_FILM_MIN_WIDTH_PX) {
-            width = Math.min(Math.max(SHARE_FILM_MIN_WIDTH_PX, preferred), innerW);
+            const heightCap = innerH * SHARE_TOP_MIN_WIDTH_MAX_HEIGHT_RATIO * TILE_ASPECT;
+            width = Math.min(Math.max(SHARE_FILM_MIN_WIDTH_PX, preferred), innerW, heightCap);
         }
         let tile = tileOfWidth(width);
         let pages = pagesFor(count, innerW, tile.width);

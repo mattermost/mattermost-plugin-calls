@@ -127,6 +127,21 @@ export function useSelfViewPosition({initialCorner, onCornerChange, stageSize, d
         springTo(y, target.y, velocity?.y);
     };
 
+    // The size holds still during a drag, so a stage resize mid-drag lands when it ends.
+    const settleSize = () => {
+        if (!stageSizeRef.current || dockRectRef.current) {
+            return;
+        }
+        const size = floatingTileSize();
+        if (prefersReducedMotion()) {
+            width.jump(size.width);
+            height.jump(size.height);
+            return;
+        }
+        springTo(width, size.width);
+        springTo(height, size.height);
+    };
+
     const changeCorner = (next: SelfViewCorner, reason: CornerChangeReason, velocity?: Point) => {
         const changed = next !== cornerRef.current;
         cornerRef.current = next;
@@ -154,6 +169,7 @@ export function useSelfViewPosition({initialCorner, onCornerChange, stageSize, d
         endDrag(tileRef.current);
         cornerRef.current = drag.startCorner;
         setCorner(drag.startCorner);
+        settleSize();
         settle(ZERO);
     };
 
@@ -241,6 +257,8 @@ export function useSelfViewPosition({initialCorner, onCornerChange, stageSize, d
         tileRef.current = el;
         if (!el) {
             hasPositionedRef.current = false;
+            dragRef.current = null;
+            setDragging(false);
             return;
         }
         if (stageSizeRef.current) {
@@ -254,7 +272,7 @@ export function useSelfViewPosition({initialCorner, onCornerChange, stageSize, d
     }, [snap]);
 
     const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!e.isPrimary || e.button !== 0 || isFromControl(e.target)) {
+        if (dragRef.current || !e.isPrimary || e.button !== 0 || isFromControl(e.target)) {
             return;
         }
         x.stop();
@@ -295,6 +313,7 @@ export function useSelfViewPosition({initialCorner, onCornerChange, stageSize, d
             return;
         }
         endDrag(e.currentTarget);
+        settleSize();
         if (!drag.moved) {
             settle();
             return;
@@ -311,7 +330,7 @@ export function useSelfViewPosition({initialCorner, onCornerChange, stageSize, d
     };
 
     const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-        if (e.target !== e.currentTarget) {
+        if (e.target !== e.currentTarget || dragRef.current) {
             return;
         }
         const next = cornerForArrowKey(cornerRef.current, e.key);
@@ -321,13 +340,19 @@ export function useSelfViewPosition({initialCorner, onCornerChange, stageSize, d
         }
     };
 
+    const moveTo = (next: SelfViewCorner) => {
+        if (!dragRef.current) {
+            changeCorner(next, 'menu');
+        }
+    };
+
     return {
         corner,
         dragging,
         containerRef,
         setTileElement,
         tileStyle: managed ? {x, y, width, height} : {x, y},
-        moveTo: (next: SelfViewCorner) => changeCorner(next, 'menu'),
+        moveTo,
         tileHandlers: {onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown},
     };
 }

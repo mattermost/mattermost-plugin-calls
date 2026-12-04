@@ -283,7 +283,9 @@ export default function VideoDevicesSettingsSection() {
 
         // Released first so the call can open the camera this preview was holding.
         stopPreview();
-        if (device?.deviceId && callCameraOn && callDeviceId && device.deviceId !== callDeviceId) {
+
+        // An unknown callDeviceId can't rule the switch out, so only a known match skips it.
+        if (device?.deviceId && callCameraOn && device.deviceId !== callDeviceId) {
             getCallsClient()?.setVideoInputDevice(device);
         }
         close();

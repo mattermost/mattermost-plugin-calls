@@ -28,24 +28,38 @@ export const ExpandedIncomingCallContainer = () => {
     const {formatMessage} = useIntl();
     const enabled = useSelector(ringingEnabled);
     const calls = useSelector(sortedIncomingCalls);
-
-    if (!enabled || calls.length === 0) {
-        return null;
-    }
+    const visibleCalls = enabled ? calls : [];
 
     return (
-        <div
-            className='ExpandedIncomingCalls'
-            role='region'
-            aria-label={formatMessage({defaultMessage: 'Incoming calls'})}
-        >
-            {calls.map((c) => (
-                <ExpandedIncomingCallNotice
-                    key={c.callID}
-                    call={c}
-                />
-            ))}
-        </div>
+        <>
+            {visibleCalls.length > 0 && (
+                <div
+                    className='ExpandedIncomingCalls'
+                    role='region'
+                    aria-label={formatMessage({defaultMessage: 'Incoming calls'})}
+                >
+                    {visibleCalls.map((c) => (
+                        <ExpandedIncomingCallNotice
+                            key={c.callID}
+                            call={c}
+                        />
+                    ))}
+                </div>
+            )}
+            <div
+                className='ExpandedIncomingCalls__announcer'
+                role='status'
+                aria-live='polite'
+                data-testid='calls-incoming-announcer'
+            >
+                {visibleCalls.map((c) => (
+                    <IncomingCallAnnouncement
+                        key={c.callID}
+                        call={c}
+                    />
+                ))}
+            </div>
+        </>
     );
 };
 
@@ -53,17 +67,28 @@ type NoticeProps = {
     call: IncomingCallNotification;
 };
 
+const useCallLabel = (call: IncomingCallNotification) => {
+    const {formatMessage} = useIntl();
+    const [callerName, others] = useGetCallerNameAndOthers(call, 10);
+    const label = call.type === ChannelType.GM ? formatMessage({defaultMessage: 'Call from {callerName} with {others}'}, {callerName, others}) : formatMessage({defaultMessage: 'Call from {callerName}'}, {callerName});
+    return {callerName, others, label};
+};
+
+function IncomingCallAnnouncement({call}: NoticeProps) {
+    const {label} = useCallLabel(call);
+    return <p>{label}</p>;
+}
+
 export function ExpandedIncomingCallNotice({call}: NoticeProps) {
     const {formatMessage} = useIntl();
     const caller = useSelector((state: GlobalState) => getUser(state, call.callerID));
-    const [callerName, others] = useGetCallerNameAndOthers(call, 10);
+    const {callerName, others, label} = useCallLabel(call);
     const [onDismiss, onJoin] = useDismissJoin(call.channelID, call.callID);
     const openConversation = useOnChannelLinkClick(call);
     useRingingAndNotification(call, false);
 
     const isGM = call.type === ChannelType.GM;
     const bold = (text: React.ReactNode) => <b>{text}</b>;
-    const label = isGM ? formatMessage({defaultMessage: 'Call from {callerName} with {others}'}, {callerName, others}) : formatMessage({defaultMessage: 'Call from {callerName}'}, {callerName});
 
     return (
         <div

@@ -221,13 +221,18 @@ export function AvatarMorphLayer({userIDs, ready, stageRef, children}: LayerProp
             return undefined;
         }
         const animations: Animation[] = [];
+        const hiddenGridAvatars: HTMLElement[] = [];
         for (const flight of flights) {
             const tile = findTile(flight.userID, stage);
             const avatar = avatarRefs.current[flight.userID];
             if (!tile || !avatar) {
                 continue;
             }
-            findGridAvatar(flight.userID)?.style.setProperty('visibility', 'hidden');
+            const gridAvatar = findGridAvatar(flight.userID);
+            if (gridAvatar) {
+                gridAvatar.style.visibility = 'hidden';
+                hiddenGridAvatars.push(gridAvatar);
+            }
             const clips = tileClips(tile.getBoundingClientRect(), flight.size);
             animations.push(
                 avatar.animate([{transform: flight.from}, {transform: 'none'}], {duration: MORPH_STEP_MS, easing: MORPH_EASE, fill: 'backwards'}),
@@ -247,6 +252,9 @@ export function AvatarMorphLayer({userIDs, ready, stageRef, children}: LayerProp
         return () => {
             window.clearTimeout(done);
             animations.forEach((animation) => animation.cancel());
+            hiddenGridAvatars.forEach((gridAvatar) => {
+                gridAvatar.style.visibility = '';
+            });
         };
     }, [phase]);
 

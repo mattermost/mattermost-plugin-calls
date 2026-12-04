@@ -12,7 +12,8 @@ import {createIntl, RawIntlProvider} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 
-import VideoTile, {Props, TILE_REACTION_MS, VideoTileState} from './video_tile';
+import {TILE_REACTION_MS} from './tile_reaction';
+import VideoTile, {Props, VideoTileState} from './video_tile';
 
 const intl = createIntl({locale: 'en', messages: {}});
 
