@@ -18,7 +18,7 @@ export default function RaiseHandSettingsSection() {
             settingTitle={formatMessage({defaultMessage: 'Lower hand when I unmute for more than {seconds, plural, one {# second} other {# seconds}}'}, {seconds})}
             helpText={formatMessage({defaultMessage: 'When enabled, your raised hand will be automatically lowered after you stay unmuted for more than {seconds, plural, one {# second} other {# seconds}}.'}, {seconds})}
             storageKey={STORAGE_CALLS_LOWER_HAND_ON_UNMUTE}
-            defaultValue='off'
+            defaultValue='on'
             inputName='lowerHandOnUnmute'
         />
     );
