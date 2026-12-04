@@ -49,6 +49,9 @@ export type DeviceControlProps = {
     onSelectOutputDevice?: (device: MediaDeviceInfo) => void;
     disabled?: boolean;
 
+    // Microphone only: a live mic can still be muted while it starts.
+    muteWhileStarting?: boolean;
+
     // Only shown while the device is ready.
     shortcut?: string;
     menuOpen: boolean;
@@ -149,14 +152,15 @@ export default function DeviceControl(props: DeviceControlProps) {
 
     const {status} = props;
     const starting = status === 'starting';
-    const toggleDisabled = props.disabled || starting;
+    const startingBlocksToggle = starting && !(props.muteWhileStarting && props.active);
+    const toggleDisabled = props.disabled || startingBlocksToggle;
     const kindDisplay = KIND_DISPLAY[props.kind];
     const toggleDisplay = getToggleDisplay(props.kind, status, props.active);
 
     // Switching while starting would race the setup.
     const devices = getSelectableDevices(props.devices);
     const outputDevices = props.onSelectOutputDevice ? getSelectableDevices(props.outputDevices ?? []) : [];
-    const menuDisabled = toggleDisabled || (devices.length === 0 && outputDevices.length === 0);
+    const menuDisabled = props.disabled || starting || (devices.length === 0 && outputDevices.length === 0);
     const menuOpen = !menuDisabled && props.menuOpen;
 
     const toggleName = formatMessage(kindDisplay.name);
@@ -246,10 +250,10 @@ export default function DeviceControl(props: DeviceControlProps) {
                 aria-pressed={props.active}
 
                 // Focusable while starting, so the hover and focus tooltip can say why it can't be used yet.
-                aria-disabled={starting}
+                aria-disabled={startingBlocksToggle}
                 aria-busy={starting}
                 disabled={props.disabled}
-                onClick={starting ? undefined : props.onToggle}
+                onClick={startingBlocksToggle ? undefined : props.onToggle}
                 onFocus={() => setTooltipTarget('toggle')}
                 onBlur={() => setTooltipTarget(null)}
                 onMouseEnter={() => setTooltipTarget('toggle')}

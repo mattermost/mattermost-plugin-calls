@@ -657,7 +657,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         } else if (window.opener) {
             // Popout: Firefox blocks getDisplayMedia in the unfocused opener where
             // the Room lives. Capture here (focused), then publish via shareScreenWithStream.
-            const preCapture = await getScreenStream('', shareAudioWithScreen());
+            const preCapture = await getScreenStream('', shareAudioWithScreen()).catch(() => null);
             if (preCapture) {
                 const ok = await callsClient?.shareScreenWithStream(preCapture);
                 if (ok) {
@@ -1507,6 +1507,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                 active={!isMuted}
                                 status={micStatus}
                                 onToggle={this.onMuteToggle}
+                                muteWhileStarting={true}
                                 devices={micDevices}
                                 selectedDeviceId={getSelectedAudioDeviceId(micDevices, this.state.currentAudioInputDevice ?? callsClient.currentAudioInputDevice)}
                                 onSelectDevice={this.onAudioInputDeviceClick}

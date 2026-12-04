@@ -272,6 +272,20 @@ describe('DeviceControl', () => {
         expect(screen.queryByText('Space')).not.toBeInTheDocument();
     });
 
+    test.each([
+        ['an active mic can mute while starting', {active: true, muteWhileStarting: true}, 1, 'false'],
+        ['an inactive mic cannot unmute while starting', {active: false, muteWhileStarting: true}, 0, 'true'],
+        ['a starting mic without the mute option cannot mute', {active: true}, 0, 'true'],
+    ])('%s', async (_, props, calls, ariaDisabled) => {
+        const {props: controlProps} = renderControl({kind: 'audioinput', status: 'starting', ...props});
+
+        const toggle = screen.getByRole('button', {name: 'Microphone'});
+        expect(toggle).toHaveAttribute('aria-disabled', ariaDisabled);
+        await userEvent.click(toggle);
+
+        expect(controlProps.onToggle).toHaveBeenCalledTimes(calls);
+    });
+
     test('a ready device shows its shortcut in the tooltip', async () => {
         renderControl({kind: 'audioinput', shortcut: 'Ctrl+Shift+Space'});
 

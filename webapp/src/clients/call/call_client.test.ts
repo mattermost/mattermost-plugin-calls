@@ -2939,6 +2939,17 @@ describe('CallClient', () => {
                 expect(result).toEqual([null, 'capture-error']);
                 expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
             });
+
+            it('returns permission-denied when the desktop capture is denied', async () => {
+                await client.connect({channelID: 'test-channel'});
+
+                (getScreenStream as jest.Mock).mockRejectedValue(Object.assign(new Error('Permission denied'), {name: 'NotAllowedError'}));
+
+                const result = await client.shareScreen('screen:1:0', false);
+
+                expect(result).toEqual([null, 'permission-denied']);
+                expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
+            });
         });
 
         it('leaves the browser "Stop sharing" bar to LiveKit, which unpublishes the share', async () => {
