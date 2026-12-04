@@ -77,6 +77,7 @@ import {
     getUserDisplayName,
     isDMChannel,
     isFirefox,
+    resyncLiveCallState,
     sendDesktopEvent,
     setCallsGlobalCSSVars,
     shareAudioWithScreen,
@@ -135,7 +136,7 @@ interface Props extends RouteComponentProps {
     isDMCalling: boolean;
     clientConnecting: boolean;
     syncCallClientToStore: (client: CallClient, options: CallStoreSyncOptions) => () => void;
-    fetchCallState: (channelID: string) => void;
+    fetchCallState: (channelID: string) => Promise<unknown>;
 }
 
 interface State {
@@ -636,7 +637,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
 
         logDebug('fetching call state via HTTP');
-        this.props.fetchCallState(callsClient.channelID);
+        this.props.fetchCallState(callsClient.channelID).then(() => resyncLiveCallState(callsClient.channelID));
 
         // keyboard shortcuts
         window.addEventListener('keydown', this.handleKBShortcuts, true);

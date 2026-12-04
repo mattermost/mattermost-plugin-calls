@@ -1759,16 +1759,19 @@ describe('CallClient', () => {
             const muteListener = jest.fn();
             const unmuteListener = jest.fn();
             const raiseListener = jest.fn();
+            const lowerListener = jest.fn();
             client.on(CALL_EVENT.USER_JOINED, userJoinedListener);
             client.on(CALL_EVENT.MUTE, muteListener);
             client.on(CALL_EVENT.UNMUTE, unmuteListener);
             client.on(CALL_EVENT.RAISE_HAND, raiseListener);
+            client.on(CALL_EVENT.LOWER_HAND, lowerListener);
 
             client.reSyncMuteAndHandState();
 
             expect(unmuteListener).toHaveBeenCalledWith('me-session', 'me-id');
             expect(muteListener).toHaveBeenCalledWith('r1-session', 'remote-1');
             expect(raiseListener).toHaveBeenCalledWith('r1-session', 'remote-1', 1700000000999);
+            expect(lowerListener).toHaveBeenCalledWith('me-session', 'me-id');
 
             // Must NOT re-create sessions — that would reset voice/reaction state.
             expect(userJoinedListener).not.toHaveBeenCalled();

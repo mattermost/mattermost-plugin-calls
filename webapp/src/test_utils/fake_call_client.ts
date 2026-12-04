@@ -29,6 +29,7 @@ export class FakeCallClient extends EventEmitter {
     unmute = jest.fn();
     raiseHand = jest.fn();
     unraiseHand = jest.fn();
+    reSyncMuteAndHandState = jest.fn();
     startAudio = jest.fn(async () => undefined);
     sendDTMF = jest.fn(async (_digit: string) => undefined);
     enableCamera = jest.fn(async () => undefined);

@@ -1242,6 +1242,8 @@ export default class CallClient extends EventEmitter {
         const raisedHand = Number(participant.attributes?.[CALL_ATTRIBUTES.RAISED_HAND]);
         if (raisedHand > 0) {
             this.emit(CALL_EVENT.RAISE_HAND, sessionID, userID, raisedHand);
+        } else {
+            this.emit(CALL_EVENT.LOWER_HAND, sessionID, userID);
         }
 
         this.emitCameraState(participant, {force: true});

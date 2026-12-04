@@ -2,12 +2,10 @@
 // See LICENSE.txt for license information.
 
 import {setThreadFollow} from 'mattermost-redux/actions/threads';
-import RestClient from 'src/clients/rest';
 import {logDebug, logErr} from 'src/log';
 import {Store} from 'src/types/mattermost-webapp';
-import {getCallsClient, hasLiveCallClient} from 'src/utils';
 
-import {fetchCallState, followThread} from './actions';
+import {followThread} from './actions';
 
 jest.mock('mattermost-redux/actions/threads', () => ({
     ...jest.requireActual('mattermost-redux/actions/threads'),
@@ -18,55 +16,6 @@ jest.mock('src/log', () => ({
     logDebug: jest.fn(),
     logErr: jest.fn(),
 }));
-jest.mock('src/clients/rest', () => ({
-    __esModule: true,
-    default: {fetch: jest.fn()},
-}));
-jest.mock('src/utils', () => ({
-    ...jest.requireActual('src/utils'),
-    getCallsClient: jest.fn(),
-    hasLiveCallClient: jest.fn(),
-}));
-
-describe('fetchCallState', () => {
-    const setup = ({inCall}: {inCall: boolean}) => {
-        const callsClient = {reSyncMuteAndHandState: jest.fn()};
-        (getCallsClient as jest.Mock).mockReturnValue(callsClient);
-        (hasLiveCallClient as jest.Mock).mockImplementation((channelID) => inCall && channelID === 'channelID');
-        const dispatch = jest.fn();
-        return {callsClient, dispatch};
-    };
-
-    test('re-syncs LiveKit mute and hand state after loading the call this renderer is in', async () => {
-        const {callsClient, dispatch} = setup({inCall: true});
-        (RestClient.fetch as jest.Mock).mockResolvedValue({id: 'callID', sessions: []});
-
-        await fetchCallState('channelID')(dispatch, jest.fn(), undefined);
-
-        expect(callsClient.reSyncMuteAndHandState).toHaveBeenCalledTimes(1);
-        expect(dispatch.mock.invocationCallOrder[0]).toBeLessThan(callsClient.reSyncMuteAndHandState.mock.invocationCallOrder[0]);
-    });
-
-    test('does not re-sync for a call this renderer is not in', async () => {
-        const {callsClient, dispatch} = setup({inCall: false});
-        (RestClient.fetch as jest.Mock).mockResolvedValue({id: 'callID', sessions: []});
-
-        await fetchCallState('channelID')(dispatch, jest.fn(), undefined);
-
-        expect(dispatch).toHaveBeenCalledTimes(1);
-        expect(callsClient.reSyncMuteAndHandState).not.toHaveBeenCalled();
-    });
-
-    test('does not re-sync when the fetch fails', async () => {
-        const {callsClient, dispatch} = setup({inCall: true});
-        (RestClient.fetch as jest.Mock).mockRejectedValue(new Error('network'));
-
-        await fetchCallState('channelID')(dispatch, jest.fn(), undefined);
-
-        expect(dispatch).not.toHaveBeenCalled();
-        expect(callsClient.reSyncMuteAndHandState).not.toHaveBeenCalled();
-    });
-});
 
 describe('followThread', () => {
     const makeStore = (threadID?: string) => ({
