@@ -1759,16 +1759,19 @@ describe('CallClient', () => {
             const muteListener = jest.fn();
             const unmuteListener = jest.fn();
             const raiseListener = jest.fn();
+            const lowerListener = jest.fn();
             client.on(CALL_EVENT.USER_JOINED, userJoinedListener);
             client.on(CALL_EVENT.MUTE, muteListener);
             client.on(CALL_EVENT.UNMUTE, unmuteListener);
             client.on(CALL_EVENT.RAISE_HAND, raiseListener);
+            client.on(CALL_EVENT.LOWER_HAND, lowerListener);
 
             client.reSyncMuteAndHandState();
 
             expect(unmuteListener).toHaveBeenCalledWith('me-session', 'me-id');
             expect(muteListener).toHaveBeenCalledWith('r1-session', 'remote-1');
             expect(raiseListener).toHaveBeenCalledWith('r1-session', 'remote-1', 1700000000999);
+            expect(lowerListener).toHaveBeenCalledWith('me-session', 'me-id');
 
             // Must NOT re-create sessions — that would reset voice/reaction state.
             expect(userJoinedListener).not.toHaveBeenCalled();
@@ -3524,7 +3527,7 @@ describe('CallClient', () => {
         it('unmute calls pub.unmute() on the existing mic publication', async () => {
             await client.connect({channelID: 'test-channel'});
 
-            const mockPub = {mute: jest.fn().mockResolvedValue(undefined), unmute: jest.fn().mockResolvedValue(undefined)};
+            const mockPub = {isMuted: true, mute: jest.fn().mockResolvedValue(undefined), unmute: jest.fn().mockResolvedValue(undefined)};
             mockRoom.localParticipant.getTrackPublication.mockReturnValueOnce(mockPub);
 
             await client.unmute();
@@ -3535,12 +3538,29 @@ describe('CallClient', () => {
         it('mute calls pub.mute() on the existing mic publication', async () => {
             await client.connect({channelID: 'test-channel'});
 
-            const mockPub = {mute: jest.fn().mockResolvedValue(undefined), unmute: jest.fn().mockResolvedValue(undefined)};
+            const mockPub = {isMuted: false, mute: jest.fn().mockResolvedValue(undefined), unmute: jest.fn().mockResolvedValue(undefined)};
             mockRoom.localParticipant.getTrackPublication.mockReturnValueOnce(mockPub);
 
             await client.mute();
 
             expect(mockPub.mute).toHaveBeenCalledTimes(1);
+        });
+
+        test.each([
+            {action: 'unmute', isMuted: false, event: CALL_EVENT.UNMUTE},
+            {action: 'mute', isMuted: true, event: CALL_EVENT.MUTE},
+        ] as const)('$action re-emits the local mic state when the track is already in it', async ({action, isMuted, event}) => {
+            await client.connect({channelID: 'test-channel'});
+
+            const mockPub = {isMuted, mute: jest.fn(), unmute: jest.fn()};
+            mockRoom.localParticipant.getTrackPublication.mockReturnValueOnce(mockPub);
+            const listener = jest.fn();
+            client.on(event, listener);
+
+            await client[action]();
+
+            expect(mockPub[action]).not.toHaveBeenCalled();
+            expect(listener).toHaveBeenCalledWith('me-session', 'me-id');
         });
 
         it('unmute is a no-op when no mic track is published', async () => {
@@ -3559,6 +3579,7 @@ describe('CallClient', () => {
             await client.connect({channelID: 'test-channel'});
 
             const mockPub = {
+                isMuted: false,
                 mute: jest.fn().mockRejectedValue(new Error('device in use')),
                 unmute: jest.fn().mockRejectedValue(new Error('device in use')),
             };
@@ -3568,8 +3589,11 @@ describe('CallClient', () => {
             client.on(CALL_EVENT.ERROR, errorListener);
 
             await expect(client.mute()).resolves.toBeUndefined();
+            mockPub.isMuted = true;
             await expect(client.unmute()).resolves.toBeUndefined();
 
+            expect(mockPub.mute).toHaveBeenCalledTimes(1);
+            expect(mockPub.unmute).toHaveBeenCalledTimes(1);
             expect(errorListener).not.toHaveBeenCalled();
         });
     });

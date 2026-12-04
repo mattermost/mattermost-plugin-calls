@@ -90,6 +90,14 @@ export function hasLiveCallClient(channelID: string): boolean {
     return getCallsClient()?.channelID === channelID;
 }
 
+// The server's unmuted/raised_hand are stale (those fields live in LiveKit now), so call
+// this after loading server call state to overlay the live values for the current call.
+export function resyncLiveCallState(channelID: string) {
+    if (hasLiveCallClient(channelID)) {
+        getCallsClient()?.reSyncMuteAndHandState();
+    }
+}
+
 export function getCallsClientSessionID(): string {
     return getCallsClient()?.getSessionID() || '';
 }
