@@ -395,3 +395,89 @@ func TestRemoveUserSessionPhoneCall(t *testing.T) {
 
 	mockAPI.AssertCalled(t, "PublishWebSocketEvent", wsEventCallEnd, mock.Anything, mock.Anything)
 }
+
+// TestCallAuditLifecycle drives a real call through creation and end against a
+// live store and asserts both audit lines are written and pair on call ID: the
+// "call started" line carries the friendly channel name, the "call ended" line
+// carries the attendance, and neither the end path nor logCallAttendance needs a
+// channel lookup.
+func TestCallAuditLifecycle(t *testing.T) {
+	store, tearDown := NewTestStore(t)
+	defer tearDown()
+
+	mockAPI := &pluginMocks.MockAPI{}
+	mockMetrics := &serverMocks.MockMetrics{}
+	botID := model.NewId()
+	p := &Plugin{
+		MattermostPlugin:  plugin.MattermostPlugin{API: mockAPI},
+		callsClusterLocks: map[string]*cluster.Mutex{},
+		metrics:           mockMetrics,
+		configuration:     &configuration{},
+		botSession:        &model.Session{UserId: botID},
+		botID:             botID,
+		store:             store,
+		sessions:          map[string]*session{},
+	}
+	p.licenseChecker = enterprise.NewLicenseChecker(p.API)
+
+	channelID := model.NewId()
+	mockMetrics.On("ObserveAppHandlersTime", mock.Anything, mock.Anything).Maybe()
+	mockMetrics.On("IncWebSocketEvent", mock.Anything, mock.Anything).Maybe()
+	mockAPI.On("PublishWebSocketEvent", mock.Anything, mock.Anything, mock.Anything).Maybe()
+	mockAPI.On("GetConfig").Return(&model.Config{}, nil).Maybe()
+	mockAPI.On("GetLicense").Return(&model.License{SkuShortName: "professional"}, nil).Maybe()
+	mockAPI.On("GetChannel", channelID).Return(&model.Channel{
+		Id: channelID, Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
+	}, nil)
+
+	// Capture the two audit lines as key/value maps keyed by message.
+	audit := map[string]map[string]any{}
+	capture := func(args mock.Arguments) {
+		msg, _ := args.Get(0).(string)
+		if msg != "calls audit: call started" && msg != "calls audit: call ended" {
+			return
+		}
+		kv := map[string]any{}
+		for i := 1; i+1 < len(args); i += 2 {
+			if k, ok := args.Get(i).(string); ok {
+				kv[k] = args.Get(i + 1)
+			}
+		}
+		audit[msg] = kv
+	}
+	for n := 1; n <= 24; n++ {
+		a := make([]any, n)
+		for i := range a {
+			a[i] = mock.Anything
+		}
+		mockAPI.On("LogInfo", a...).Run(capture).Return().Maybe()
+	}
+
+	// Join creates the call and logs "call started". A DM so it needs no group
+	// license; the mocked channel name is what the start line records.
+	state, err := p.addUserSession(nil, model.NewPointer(true), "userA", "connA", channelID, "", "", model.ChannelTypeDirect)
+	require.NoError(t, err)
+	require.NotNil(t, state)
+
+	// End the call, which logs "call ended" with the attendance.
+	require.NoError(t, p.cleanCallState(&state.Call, "test", callEndReasonNormal))
+
+	started := audit["calls audit: call started"]
+	ended := audit["calls audit: call ended"]
+	require.NotNil(t, started, "call started line must be logged")
+	require.NotNil(t, ended, "call ended line must be logged")
+
+	// The two lines pair on call ID, which is how a consumer joins the channel
+	// name (on the start line) to the attendance (on the end line).
+	require.Equal(t, state.Call.ID, started["callID"])
+	require.Equal(t, state.Call.ID, ended["callID"])
+
+	// The friendly channel name is on the start line, not the end line.
+	require.Equal(t, "town-square", started["channelName"])
+	require.Equal(t, "Town Square", started["channelDisplayName"])
+	require.NotContains(t, ended, "channelName")
+
+	// The end line carries the attendance for the joined user.
+	require.Contains(t, ended["participantUserIDs"], "userA")
+	require.Equal(t, true, ended["complete"])
+}
