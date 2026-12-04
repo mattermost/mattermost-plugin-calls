@@ -159,6 +159,17 @@ describe('Plugin', () => {
         });
     });
 
+    test('re-syncs LiveKit mute state after loading the current call', async () => {
+        const reSyncMuteAndHandState = jest.fn();
+        window.callsClient = {channelID: CHANNEL_ID, reSyncMuteAndHandState, disconnect: jest.fn()} as unknown as CallClient;
+        const store = makeStore(makeState(false));
+        initializePlugin(plugin, makeRegistry(), store);
+
+        store.notify();
+
+        await waitFor(() => expect(reSyncMuteAndHandState).toHaveBeenCalledTimes(1));
+    });
+
     describe('user settings', () => {
         const registeredSections = async (enableDMVideo: boolean) => {
             const registry = makeRegistry();

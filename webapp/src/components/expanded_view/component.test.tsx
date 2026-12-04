@@ -44,13 +44,13 @@ const {default: ExpandedView, isActiveElementInteractable} = require('./componen
 
 describe('ExpandedView call client events', () => {
     // Mounting the full view needs most of the app; componentDidMount alone wires the call client.
-    const mountView = () => {
+    const mountView = (callStateFetch: Promise<unknown> = Promise.resolve()) => {
         const callsClient = installFakeCallClient();
         const dispatch = jest.fn();
         const props = {
             theme: {type: 'Denim', sidebarBg: '#1e325c'},
             history: {},
-            fetchCallState: jest.fn(),
+            fetchCallState: jest.fn().mockReturnValue(callStateFetch),
             syncCallClientToStore: (client: Parameters<typeof syncCallClientToStore>[0], options: CallStoreSyncOptions) => syncCallClientToStore(client, {dispatch, getState: () => ({}) as never}, options),
         };
         const view = new ExpandedView(props);
@@ -174,6 +174,22 @@ describe('ExpandedView call client events', () => {
 
             expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
         });
+    });
+
+    test('re-syncs LiveKit mute and hand state only after the HTTP call state has loaded', async () => {
+        let resolveFetch = () => {};
+        const callStateFetch = new Promise<void>((resolve) => {
+            resolveFetch = resolve;
+        });
+        const {view, callsClient} = mountView(callStateFetch);
+
+        expect(callsClient.reSyncMuteAndHandState).not.toHaveBeenCalled();
+
+        resolveFetch();
+        await callStateFetch;
+
+        expect(callsClient.reSyncMuteAndHandState).toHaveBeenCalledTimes(1);
+        view.componentWillUnmount();
     });
 });
 
@@ -830,7 +846,7 @@ describe('ExpandedView call quality banner', () => {
             history: {},
             sessions: [session],
             currentSession: session,
-            fetchCallState: jest.fn(),
+            fetchCallState: jest.fn().mockResolvedValue(undefined),
             syncCallClientToStore: () => jest.fn(),
         });
         view.setState = jest.fn((update) => {

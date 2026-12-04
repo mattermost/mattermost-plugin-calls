@@ -83,6 +83,7 @@ import {
     getUserDisplayName,
     isDMChannel,
     isFirefox,
+    resyncLiveCallState,
     sendDesktopEvent,
     setCallsGlobalCSSVars,
     shareAudioWithScreen,
@@ -165,7 +166,7 @@ interface Props extends RouteComponentProps {
     isOtherCameraOn: boolean;
     ownConnectionState: ConnectionState;
     syncCallClientToStore: (client: CallClient, options: CallStoreSyncOptions) => () => void;
-    fetchCallState: (channelID: string) => void;
+    fetchCallState: (channelID: string) => Promise<unknown>;
 }
 
 interface State {
@@ -235,7 +236,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     private pushToTalk = false;
     private callQualityBannerLocked = false;
     private callClientUnsubscribers: Array<() => void> = [];
-    private hasReSyncedLiveKitState = false;
     private chatFocusTimer?: number;
     private chatOpenedFromButton = false;
 
@@ -783,15 +783,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                     this.props.prefetchThread(this.props.threadID);
                 }
             }
-
-            // The WS call_state seed carries the server's stale unmuted/raised_hand
-            // (those fields moved to LiveKit). Once the session list is populated,
-            // overlay the live mute + raised-hand state from the opener's CallClient.
-            // Runs once; incremental CALL_EVENTs keep it fresh afterward.
-            if (!this.hasReSyncedLiveKitState && this.props.sessions.length > 0) {
-                this.hasReSyncedLiveKitState = true;
-                getCallsClient()?.reSyncMuteAndHandState();
-            }
         }
     }
 
@@ -803,7 +794,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
 
         logDebug('fetching call state via HTTP');
-        this.props.fetchCallState(callsClient.channelID);
+        this.props.fetchCallState(callsClient.channelID).then(() => resyncLiveCallState(callsClient.channelID));
 
         // keyboard shortcuts
         window.addEventListener('keydown', this.handleKBShortcuts, true);

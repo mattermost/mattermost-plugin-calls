@@ -25,6 +25,7 @@ import {
     lowerHandOnUnmute,
     maxAttemptsReachedErr,
     mirrorSelfView,
+    resyncLiveCallState,
     runWithRetry,
     selfFirstSortSessions,
     shouldRenderCallsIncoming,
@@ -627,6 +628,35 @@ describe('utils', () => {
                 callsClient: {channelID: 'channelID'} as CallClient,
             };
             expect(hasLiveCallClient('channelID')).toBe(true);
+        });
+    });
+
+    describe('resyncLiveCallState', () => {
+        beforeEach(() => {
+            delete window.callsClient;
+        });
+        afterEach(() => {
+            delete window.callsClient;
+        });
+
+        test('re-syncs the client of the call in the channel', () => {
+            const reSyncMuteAndHandState = jest.fn();
+            window.callsClient = {channelID: 'channelID', reSyncMuteAndHandState} as unknown as CallClient;
+
+            resyncLiveCallState('channelID');
+
+            expect(reSyncMuteAndHandState).toHaveBeenCalledTimes(1);
+        });
+
+        test('does nothing for another channel or without a client', () => {
+            const reSyncMuteAndHandState = jest.fn();
+            window.callsClient = {channelID: 'other-channel', reSyncMuteAndHandState} as unknown as CallClient;
+
+            resyncLiveCallState('channelID');
+            delete window.callsClient;
+            resyncLiveCallState('channelID');
+
+            expect(reSyncMuteAndHandState).not.toHaveBeenCalled();
         });
     });
 
