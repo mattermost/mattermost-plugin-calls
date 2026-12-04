@@ -2172,7 +2172,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                             active={!this.isMuted()}
                             status={this.state.micStatus}
                             onToggle={this.onMuteToggle}
-                            muteWhileStarting={true}
                             devices={micDevices}
                             selectedDeviceId={getSelectedAudioDeviceId(micDevices, this.state.currentAudioInputDevice ?? window.callsClient.currentAudioInputDevice)}
                             onSelectDevice={this.onAudioInputDeviceClick}

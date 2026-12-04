@@ -1507,7 +1507,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                 active={!isMuted}
                                 status={micStatus}
                                 onToggle={this.onMuteToggle}
-                                muteWhileStarting={true}
                                 devices={micDevices}
                                 selectedDeviceId={getSelectedAudioDeviceId(micDevices, this.state.currentAudioInputDevice ?? callsClient.currentAudioInputDevice)}
                                 onSelectDevice={this.onAudioInputDeviceClick}
