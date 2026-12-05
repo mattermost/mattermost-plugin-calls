@@ -96,7 +96,7 @@ import styled, {createGlobalStyle, css} from 'styled-components';
 import {MORPH_FADE_MS, MORPH_STEP_MS} from './avatar_morph';
 import CallHeader, {HeaderWarning} from './call_header';
 import {CallSettingsButton} from './call_settings';
-import {isChatDrawerCloseRequest, slideChatDrawerOut, TemporaryClassChatDrawerOpenMotion} from './chat_drawer_motion';
+import {chatDrawerCloseMotion, isChatDrawerCloseRequest, TemporaryClassChatDrawerOpenMotion} from './chat_drawer_motion';
 import ControlsButton, {CallThreadIcon, MentionsCounter, UnreadDot} from './controls_button';
 import DMVideoStage from './dm_video_stage';
 import GlobalBanner from './global_banner';
@@ -969,7 +969,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
         this.chatClosing = true;
         try {
-            await slideChatDrawerOut();
+            await chatDrawerCloseMotion();
         } finally {
             this.chatClosing = false;
         }
