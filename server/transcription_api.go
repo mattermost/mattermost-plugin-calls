@@ -178,6 +178,18 @@ func (p *Plugin) startTranscribingJob(state *callState, callID, userID, trID str
 		return fmt.Errorf("failed to lock call: %w", err)
 	}
 
+	// The transcription may have been stopped (and a new one started) while the lock
+	// was released, in which case the job we just got must not be attached to it.
+	if state == nil || state.Transcription == nil || state.Transcription.ID != trState.ID || state.Transcription.EndAt != 0 {
+		if jobErr == nil {
+			if err := p.getJobService().StopJob(callID, trState.ID, p.getBotID(), ""); err != nil {
+				p.LogError("failed to stop transcription job", "err", err.Error(), "jobID", trJobID, "callID", callID)
+			}
+		}
+		trState = nil
+		return fmt.Errorf("transcription was stopped before job could start")
+	}
+
 	trState, err = state.getTranscription()
 	if err != nil {
 		return fmt.Errorf("failed to get transcription state: %w", err)

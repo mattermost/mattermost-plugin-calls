@@ -131,6 +131,18 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 		return nil, http.StatusInternalServerError, fmt.Errorf("failed to lock call: %w", err)
 	}
 
+	// The recording may have been stopped (and a new one started) while the lock
+	// was released, in which case the job we just got must not be attached to it.
+	if state == nil || state.Recording == nil || state.Recording.ID != recState.ID || state.Recording.EndAt != 0 {
+		if jobErr == nil {
+			if err := p.getJobService().StopJob(callID, recState.ID, p.getBotID(), ""); err != nil {
+				p.LogError("failed to stop recording job", "err", err.Error(), "jobID", recJobID, "callID", callID)
+			}
+		}
+		recState = nil
+		return nil, http.StatusForbidden, fmt.Errorf("recording was stopped before job could start")
+	}
+
 	recState, err = state.getRecording()
 	if err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("failed to get recording state: %w", err)
