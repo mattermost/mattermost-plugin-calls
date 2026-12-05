@@ -8,9 +8,16 @@ What must hold:
 2. When a call ends, whether the last participant leaves, the host forcibly ends it, or the call is cleaned up
    at restart, every active job of that call is marked ended exactly once. A recording that was running is
    still delivered as exactly one bot post with the file in the call thread.
+3. If the bot hasn't reported started within the start timeout, the job is ended with an error exactly once,
+   and only if it's still the call's current job. The paired job and its live-captions job are ended and saved
+   too, so none of them stays active.
 
 What we assume:
 
-3. The bot can send status and result callbacks late, more than once, or after the call has ended. It may not
+4. The bot can send status and result callbacks late, more than once, or after the call has ended. It may not
    yet be connected when a stop event is sent.
-4. Reads from the writer database see all earlier committed writes. Reads from replicas may lag behind.
+5. Reads from the writer database see all earlier committed writes. Reads from replicas may lag behind.
+6. The job service returns a job ID for each job it creates and stops the job's container on its own once the
+   maximum duration we pass it has elapsed.
+7. The bot reports started only after it has joined the call, and reports results under the job ID the server
+   gave it.

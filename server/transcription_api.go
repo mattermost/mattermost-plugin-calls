@@ -59,7 +59,7 @@ func (p *Plugin) transcriptionJobTimeoutChecker(callID, jobID string) {
 
 		if lcState != nil {
 			lcState.EndAt = time.Now().UnixMilli()
-			if err := p.store.UpdateCallJob(trState); err != nil {
+			if err := p.store.UpdateCallJob(lcState); err != nil {
 				p.LogError("failed to update call job", "callID", callID, "jobID", jobID, "err", err.Error())
 			}
 		}
