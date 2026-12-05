@@ -31,7 +31,7 @@ spec:
             - {name: sip-udp, containerPort: 5060, protocol: UDP}
             - {name: sip-tcp, containerPort: 5060, protocol: TCP}
             - {name: health, containerPort: 8080, protocol: TCP}
-            - {name: metrics, containerPort: 6789, protocol: TCP}
+            - {name: metrics, containerPort: 6790, protocol: TCP}
           livenessProbe:  {httpGet: {path: /, port: health}}
           readinessProbe: {httpGet: {path: /, port: health}}
           resources:

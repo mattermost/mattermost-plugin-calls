@@ -187,6 +187,10 @@ Note: the chart writes the whole `livekit` block, including the TURN secret, to 
 3. Open `10000-10100/udp` on that node.
 4. In the plugin settings (SIP Outbound), enable outbound dialing, trunk mode **managed**, and enter your provider's trunk address, caller ID and credentials. Check `GET /plugins/com.mattermost.calls/sip/trunk-status`. A `ready` status does not prove the bridge is healthy (it can show `ready` before the bridge pod exists): check `kubectl -n livekit logs deploy/livekit-sip` and, on a test call, look for `Outbound SIP call established`. The `failed to get server reflexive address udp6 ... network is unreachable` warnings and `error closing media port: opus: invalid argument` at hangup are harmless. If it reports `sip not connected (redis required)`, fix the cause and toggle **Enable outbound phone dialing** off and on; plain re-saves do not retry.
 
+## Metrics (optional)
+
+`values.yaml` turns on LiveKit's Prometheus metrics on port 6789 (`livekit.prometheus_port`). The pods use the host network, so the port listens on each LiveKit node: keep it closed in the node security group. The SIP bridge shares those nodes and serves its own metrics on 6790. With the Prometheus Operator, set `serviceMonitor.create: true` to scrape every pod (30s interval); otherwise point Prometheus at the pods with Kubernetes pod or endpoint discovery, never through the load-balanced Service. Import the [Calls LiveKit dashboard](https://github.com/mattermost/mattermost-performance-assets/blob/master/grafana/mattermost-calls-livekit.json) into Grafana for usage (calls, participants, tracks), media health (RTT, jitter, packet loss, connection quality), joins and server internals.
+
 ## Operations
 
 - Logs: `kubectl -n livekit logs -f deploy/livekit-server`
