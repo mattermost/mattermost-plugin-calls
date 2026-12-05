@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -502,5 +503,161 @@ func TestHandleBotUploadData(t *testing.T) {
 		require.Equal(t, fileInfo.Id, respFileInfo.Id)
 		require.Equal(t, fileInfo.Name, respFileInfo.Name)
 		require.Equal(t, fileInfo.Size, respFileInfo.Size)
+	})
+}
+
+func TestHandleBotPostRecordings(t *testing.T) {
+	mockAPI := &pluginMocks.MockAPI{}
+	mockMetrics := &serverMocks.MockMetrics{}
+
+	botUserID := model.NewId()
+
+	p := Plugin{
+		MattermostPlugin: plugin.MattermostPlugin{
+			API: mockAPI,
+		},
+		metrics: mockMetrics,
+		botSession: &model.Session{
+			UserId: botUserID,
+		},
+		callsClusterLocks: map[string]*cluster.Mutex{},
+	}
+
+	p.licenseChecker = enterprise.NewLicenseChecker(p.API)
+
+	store, tearDown := NewTestStore(t)
+	t.Cleanup(tearDown)
+	p.store = store
+
+	mockAPI.On("KVSetWithOptions", mock.Anything, mock.Anything, mock.Anything).Return(true, nil)
+	mockMetrics.On("ObserveClusterMutexGrabTime", "mutex_call", mock.AnythingOfType("float64"))
+	mockMetrics.On("ObserveAppHandlersTime", mock.AnythingOfType("string"), mock.AnythingOfType("float64"))
+	mockMetrics.On("ObserveClusterMutexLockedTime", "mutex_call", mock.AnythingOfType("float64"))
+	mockMetrics.On("Handler").Return(nil).Once()
+
+	mockAPI.On("GetConfig").Return(&model.Config{}, nil)
+	mockAPI.On("GetLicense").Return(&model.License{
+		SkuShortName: "enterprise",
+	}, nil)
+
+	// Audit log
+	mockAPI.On("LogDebug", "handleBotPostRecordings",
+		"origin", mock.AnythingOfType("string"), mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything)
+
+	apiRouter := p.newAPIRouter()
+
+	t.Run("retried callback does not create a second post", func(t *testing.T) {
+		defer mockAPI.AssertExpectations(t)
+		defer mockMetrics.AssertExpectations(t)
+
+		channelID := model.NewId()
+		callPostID := model.NewId()
+		jobID := model.NewId()
+		fileID := model.NewId()
+		recPostID := model.NewId()
+
+		createPost(t, store, callPostID, botUserID, channelID)
+		_, err := store.WriterDB().Exec(`UPDATE Posts SET Props = $1 WHERE Id = $2`,
+			fmt.Sprintf(`{"recordings": {"%s": {"file_id": "%s", "post_id": "%s"}}}`, jobID, fileID, recPostID), callPostID)
+		require.NoError(t, err)
+
+		mockAPI.On("LogDebug", "creating cluster mutex for call",
+			"origin", mock.AnythingOfType("string"), "channelID", channelID).Once()
+		mockAPI.On("KVDelete", "mutex_call_"+channelID).Return(nil).Once()
+
+		body, err := json.Marshal(public.RecordingJobInfo{
+			JobID:   jobID,
+			PostID:  callPostID,
+			FileIDs: []string{fileID},
+		})
+		require.NoError(t, err)
+
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", fmt.Sprintf("/bot/calls/%s/recordings", channelID), bytes.NewReader(body))
+		r.Header.Set("Mattermost-User-Id", botUserID)
+
+		apiRouter.ServeHTTP(w, r)
+
+		resp := w.Result()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		mockAPI.AssertNotCalled(t, "CreatePost", mock.Anything)
+	})
+
+	t.Run("retry after failed update reuses existing post", func(t *testing.T) {
+		defer mockAPI.AssertExpectations(t)
+		defer mockMetrics.AssertExpectations(t)
+
+		channelID := model.NewId()
+		callPostID := model.NewId()
+		jobID := model.NewId()
+		fileID := model.NewId()
+
+		createPost(t, store, callPostID, botUserID, channelID)
+		_, err := store.WriterDB().Exec(`UPDATE Posts SET Props = $1 WHERE Id = $2`,
+			fmt.Sprintf(`{"recordings": {"%s": {}}}`, jobID), callPostID)
+		require.NoError(t, err)
+
+		callPost := &model.Post{Id: callPostID, ChannelId: channelID, UserId: botUserID}
+		recPost := &model.Post{
+			Id:        model.NewId(),
+			ChannelId: channelID,
+			UserId:    botUserID,
+			RootId:    callPostID,
+			Type:      callRecordingPostType,
+			FileIds:   []string{fileID},
+		}
+		recPost.AddProp("recording_id", jobID)
+		recPost.AddProp("call_post_id", callPostID)
+
+		threadBefore := model.NewPostList()
+		threadBefore.AddPost(callPost)
+		threadAfter := model.NewPostList()
+		threadAfter.AddPost(callPost)
+		threadAfter.AddPost(recPost)
+
+		mockAPI.On("LogDebug", "creating cluster mutex for call",
+			"origin", mock.AnythingOfType("string"), "channelID", channelID).Once()
+		mockAPI.On("KVDelete", "mutex_call_"+channelID).Return(nil).Twice()
+		mockAPI.On("LogDebug", "handleBotPostRecordings",
+			"origin", mock.AnythingOfType("string"), mock.Anything, mock.Anything, mock.Anything,
+			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+			mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Once()
+
+		mockAPI.On("GetPostThread", callPostID).Return(threadBefore, nil).Once()
+		mockAPI.On("CreatePost", mock.AnythingOfType("*model.Post")).Return(recPost, nil).Once()
+		mockAPI.On("UpdatePost", mock.AnythingOfType("*model.Post")).
+			Return(nil, model.NewAppError("UpdatePost", "app.post.update.app_error", nil, "", http.StatusInternalServerError)).Once()
+		mockAPI.On("GetPostThread", callPostID).Return(threadAfter, nil).Once()
+		mockAPI.On("UpdatePost", mock.MatchedBy(func(post *model.Post) bool {
+			recordings, _ := post.GetProp("recordings").(map[string]any)
+			var rm jobMetadata
+			rm.fromMap(recordings[jobID])
+			return rm.PostID == recPost.Id
+		})).Return(callPost, nil).Once()
+
+		body, err := json.Marshal(public.RecordingJobInfo{
+			JobID:   jobID,
+			PostID:  callPostID,
+			FileIDs: []string{fileID},
+		})
+		require.NoError(t, err)
+
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", fmt.Sprintf("/bot/calls/%s/recordings", channelID), bytes.NewReader(body))
+		r.Header.Set("Mattermost-User-Id", botUserID)
+		apiRouter.ServeHTTP(w, r)
+		require.Equal(t, http.StatusInternalServerError, w.Result().StatusCode)
+
+		w = httptest.NewRecorder()
+		r = httptest.NewRequest("POST", fmt.Sprintf("/bot/calls/%s/recordings", channelID), bytes.NewReader(body))
+		r.Header.Set("Mattermost-User-Id", botUserID)
+		apiRouter.ServeHTTP(w, r)
+		require.Equal(t, http.StatusOK, w.Result().StatusCode)
+
+		mockAPI.AssertNumberOfCalls(t, "CreatePost", 1)
 	})
 }

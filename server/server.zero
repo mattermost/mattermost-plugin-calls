@@ -1,0 +1,16 @@
+server in mattermost/mattermost-plugin-calls
+
+What must hold:
+
+1. Each finished recording or transcription produces exactly one result post in the call thread and one
+   metadata entry on the call post, even when the bot retries its upload callback or two job callbacks for the
+   same call arrive at once.
+2. When a call ends, whether the last participant leaves, the host forcibly ends it, or the call is cleaned up
+   at restart, every active job of that call is marked ended exactly once. A recording that was running is
+   still delivered as exactly one bot post with the file in the call thread.
+
+What we assume:
+
+3. The bot can send status and result callbacks late, more than once, or after the call has ended. It may not
+   yet be connected when a stop event is sent.
+4. Reads from the writer database see all earlier committed writes. Reads from replicas may lag behind.
