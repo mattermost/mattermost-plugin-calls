@@ -4,7 +4,7 @@
 import {act, renderHook} from '@testing-library/react';
 import {animate} from 'motion/react';
 
-import {DRAWER_CLOSE_TRANSITION, DRAWER_OPEN_TRANSITION, isChatDrawerCloseRequest, slideChatDrawerOut, useChatDrawerOpenMotion} from './chat_drawer_motion';
+import {chatDrawerCloseMotion, DRAWER_CLOSE_TRANSITION, DRAWER_OPEN_TRANSITION, isChatDrawerCloseRequest, useChatDrawerOpenMotion} from './chat_drawer_motion';
 
 jest.mock('motion/react', () => ({animate: jest.fn()}));
 
@@ -125,7 +125,7 @@ describe('chat drawer motion', () => {
             const drawer = addDrawer();
             let done = false;
 
-            const closing = slideChatDrawerOut().then(() => {
+            const closing = chatDrawerCloseMotion().then(() => {
                 done = true;
             });
             await Promise.resolve();
@@ -145,7 +145,7 @@ describe('chat drawer motion', () => {
         });
 
         test('resolves right away when there is no drawer', async () => {
-            await slideChatDrawerOut();
+            await chatDrawerCloseMotion();
 
             expect(animateMock).not.toHaveBeenCalled();
         });
@@ -154,7 +154,7 @@ describe('chat drawer motion', () => {
             window.matchMedia = jest.fn().mockReturnValue({matches: true});
             addDrawer();
 
-            await slideChatDrawerOut();
+            await chatDrawerCloseMotion();
 
             expect(animateMock).not.toHaveBeenCalled();
         });

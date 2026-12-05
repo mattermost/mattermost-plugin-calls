@@ -78,7 +78,7 @@ const slideInWhenPresent = () => {
 };
 
 // Core removes the drawer right after it closes, so its styles are left as they end.
-export const slideChatDrawerOut = async () => {
+export const chatDrawerCloseMotion = async () => {
     const drawer = document.getElementById(DRAWER_ID);
     const width = drawer?.offsetWidth ?? 0;
     if (!drawer || prefersReducedMotion() || !width) {

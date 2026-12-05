@@ -16,7 +16,7 @@ import {getScreenStream} from 'src/utils';
 
 import CallHeader from './call_header';
 import {CallSettingsButton} from './call_settings';
-import {slideChatDrawerOut} from './chat_drawer_motion';
+import {chatDrawerCloseMotion} from './chat_drawer_motion';
 import DMVideoStage from './dm_video_stage';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
@@ -30,7 +30,7 @@ jest.mock('src/utils', () => ({
 
 jest.mock('./chat_drawer_motion', () => ({
     ...jest.requireActual('./chat_drawer_motion'),
-    slideChatDrawerOut: jest.fn(),
+    chatDrawerCloseMotion: jest.fn(),
 }));
 
 jest.mock('media-chrome/dist/react', () => ({
@@ -770,7 +770,7 @@ describe('ExpandedView in a direct message video call', () => {
             let finishSlide: () => void;
 
             beforeEach(() => {
-                (slideChatDrawerOut as jest.Mock).mockReset().mockReturnValue(new Promise<void>((resolve) => {
+                (chatDrawerCloseMotion as jest.Mock).mockReset().mockReturnValue(new Promise<void>((resolve) => {
                     finishSlide = resolve;
                 }));
             });
@@ -798,7 +798,7 @@ describe('ExpandedView in a direct message video call', () => {
                 finishSlide();
                 await closing;
 
-                expect(slideChatDrawerOut).toHaveBeenCalledTimes(1);
+                expect(chatDrawerCloseMotion).toHaveBeenCalledTimes(1);
                 expect(closeRhs).toHaveBeenCalledTimes(1);
             });
 
@@ -814,7 +814,7 @@ describe('ExpandedView in a direct message video call', () => {
                     await Promise.resolve();
 
                     expect(ev.defaultPrevented).toBe(true);
-                    expect(slideChatDrawerOut).toHaveBeenCalledTimes(1);
+                    expect(chatDrawerCloseMotion).toHaveBeenCalledTimes(1);
                     expect(closeRhs).not.toHaveBeenCalled();
 
                     finishSlide();
@@ -831,7 +831,7 @@ describe('ExpandedView in a direct message video call', () => {
                     view.interceptChatClose(ev);
 
                     expect(ev.defaultPrevented).toBe(false);
-                    expect(slideChatDrawerOut).not.toHaveBeenCalled();
+                    expect(chatDrawerCloseMotion).not.toHaveBeenCalled();
                 });
 
                 test('leaves the shortcut to core when there is no way to close', () => {
