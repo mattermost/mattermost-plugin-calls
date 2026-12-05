@@ -24,6 +24,7 @@ webhook:
 logging:
   level: info
 # Prometheus metrics at http://localhost:6789/metrics (rooms, participants,
-# tracks, RTT/jitter/loss histograms). See grafana-dashboard-livekit.json.
+# tracks, RTT/jitter/loss histograms). Dashboard: grafana/mattermost-calls-livekit.json
+# in mattermost/mattermost-performance-assets.
 prometheus:
   port: 6789

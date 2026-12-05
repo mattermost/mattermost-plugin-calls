@@ -189,7 +189,7 @@ Note: the chart writes the whole `livekit` block, including the TURN secret, to 
 
 ## Metrics (optional)
 
-`values.yaml` turns on LiveKit's Prometheus metrics on port 6789 (`livekit.prometheus_port`). The pods use the host network, so the port listens on each LiveKit node: keep it closed in the node security group. With the Prometheus Operator, set `serviceMonitor.create: true` to scrape every pod (30s interval); otherwise point Prometheus at the pods with Kubernetes pod or endpoint discovery, never through the load-balanced Service. Import `grafana-dashboard-livekit.json` from the repository root into Grafana for usage (calls, participants, tracks) and media health (RTT, jitter, packet loss, connection quality).
+`values.yaml` turns on LiveKit's Prometheus metrics on port 6789 (`livekit.prometheus_port`). The pods use the host network, so the port listens on each LiveKit node: keep it closed in the node security group. The SIP bridge shares those nodes and serves its own metrics on 6790. With the Prometheus Operator, set `serviceMonitor.create: true` to scrape every pod (30s interval); otherwise point Prometheus at the pods with Kubernetes pod or endpoint discovery, never through the load-balanced Service. Import the [Calls LiveKit dashboard](https://github.com/mattermost/mattermost-performance-assets/blob/master/grafana/mattermost-calls-livekit.json) into Grafana for usage (calls, participants, tracks), media health (RTT, jitter, packet loss, connection quality), joins and server internals.
 
 ## Operations
 
