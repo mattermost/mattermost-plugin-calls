@@ -1753,6 +1753,40 @@ func TestHandleClientMsgVideoStats(t *testing.T) {
 		require.NotContains(t, state.Call.Props.VideoStartAt, connID, "VideoStartAt entry must be cleared on video off")
 		require.False(t, state.sessions[connID].Video, "session video flag must be cleared")
 	})
+
+	t.Run("screen off accumulates ScreenDuration across shares", func(t *testing.T) {
+		defer ResetTestStore(t, p.store)
+
+		channelID, callID, connID, userID := setupCall(t)
+
+		// Simulate a first share that already lasted 10 seconds and a second
+		// share that was started 5 seconds ago.
+		call, err := p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{})
+		require.NoError(t, err)
+		call.Stats.HasUsedScreenShare = true
+		call.Stats.ScreenDuration = 10
+		call.Props.ScreenSharingSessionID = connID
+		call.Props.ScreenStartAt = time.Now().Unix() - 5
+		require.NoError(t, p.store.UpdateCall(call))
+
+		us := &session{
+			userID:         userID,
+			channelID:      channelID,
+			connID:         connID,
+			originalConnID: connID,
+			callID:         callID,
+		}
+
+		err = p.handleClientMsg(us, clientMessage{Type: clientMessageTypeScreenOff}, handlerID)
+		require.NoError(t, err)
+
+		state, err := p.getCallState(channelID, false)
+		require.NoError(t, err)
+		require.NotNil(t, state)
+		require.GreaterOrEqual(t, state.Call.Stats.ScreenDuration, int64(15), "ScreenDuration must include earlier shares")
+		require.Empty(t, state.Call.Props.ScreenSharingSessionID)
+		require.Zero(t, state.Call.Props.ScreenStartAt)
+	})
 }
 
 func TestHandleReconnect(t *testing.T) {

@@ -11,13 +11,16 @@ What must hold:
 3. If the bot hasn't reported started within the start timeout, the job is ended with an error exactly once,
    and only if it's still the call's current job. The paired job and its live-captions job are ended and saved
    too, so none of them stays active.
+4. At most one session in a call shares its screen at a time. When the sharer stops or leaves, sharing is
+   cleared and participants are told once. The call's total screen-share time is the sum of every sharing
+   period, so later shares never overwrite earlier ones.
 
 What we assume:
 
-4. The bot can send status and result callbacks late, more than once, or after the call has ended. It may not
+5. The bot can send status and result callbacks late, more than once, or after the call has ended. It may not
    yet be connected when a stop event is sent.
-5. Reads from the writer database see all earlier committed writes. Reads from replicas may lag behind.
-6. The job service returns a job ID for each job it creates and stops the job's container on its own once the
+6. Reads from the writer database see all earlier committed writes. Reads from replicas may lag behind.
+7. The job service returns a job ID for each job it creates and stops the job's container on its own once the
    maximum duration we pass it has elapsed.
-7. The bot reports started only after it has joined the call, and reports results under the job ID the server
+8. The bot reports started only after it has joined the call, and reports results under the job ID the server
    gave it.
