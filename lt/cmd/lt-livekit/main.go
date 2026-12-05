@@ -99,7 +99,7 @@ func main() {
 	flag.IntVar(&offset, "offset", 0, "User index offset (first user = testuser-<offset>)")
 	flag.StringVar(&duration, "duration", "1m", "How long each user stays in the call")
 	flag.StringVar(&joinDuration, "join-duration", "10s", "Time window over which users stagger their joins")
-	flag.StringVar(&speechFile, "speech-file", "./samples/speech_0.ogg", "OGG/Opus file to stream as audio")
+	flag.StringVar(&speechFile, "speech-file", "./samples/speech_0.ogg", "OGG/Opus file to stream as audio (one Opus packet per Ogg page)")
 	flag.StringVar(&videoFile, "video-file", "", "IVF/VP8 file to stream as video (default: ./samples/video_h.ivf)")
 	flag.StringVar(&videoSource, "video-source", "screen_share", "Video track source: screen_share or camera (camera is DM-only in Calls)")
 	flag.BoolVar(&subscribe, "subscribe", true, "Subscribe to other participants' tracks")
@@ -168,18 +168,21 @@ func main() {
 			}
 
 			cfg := lklt.Config{
-				Username:   username,
-				Password:   userPassword,
-				TeamID:     teamID,
-				ChannelID:  channelID,
-				SiteURL:    siteURL,
-				Duration:   dur,
-				Unmuted:    unmuted,
-				Video:      video,
-				SpeechFile: speechFile,
-				VideoFile:  videoFile,
-				Setup:      setup,
-				Subscribe:  subscribe,
+				Username:      username,
+				Password:      userPassword,
+				TeamID:        teamID,
+				ChannelID:     channelID,
+				SiteURL:       siteURL,
+				Duration:      dur,
+				Unmuted:       unmuted,
+				Video:         video,
+				SpeechFile:    speechFile,
+				VideoFile:     videoFile,
+				Setup:         setup,
+				Subscribe:     subscribe,
+				VideoSource:   videoSource,
+				AdminUsername: adminUsername,
+				AdminPassword: adminPassword,
 			}
 
 			user := lklt.NewUser(cfg, userLogger)

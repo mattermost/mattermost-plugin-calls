@@ -50,14 +50,19 @@ type Config struct {
 	SpeechFile string
 	VideoFile  string
 	Setup      bool
-	Subscribe  bool
+	// AdminUsername/AdminPassword create missing users during setup, so the
+	// server doesn't need open account creation.
+	AdminUsername string
+	AdminPassword string
+	Subscribe     bool
 	// VideoSource is camera or screen_share; Calls allows camera only in DMs.
 	VideoSource string
 }
 
 type User struct {
-	cfg Config
-	log *slog.Logger
+	cfg   Config
+	log   *slog.Logger
+	admin *model.Client4 // logged-in admin client for setup, created on first use
 }
 
 func NewUser(cfg Config, log *slog.Logger) *User {
@@ -109,15 +114,25 @@ func (p *loopingOggProvider) NextSample(_ context.Context) (media.Sample, error)
 			return media.Sample{}, err
 		}
 	}
-	pageData, pageHeader, err := p.ogg.ParseNextPage()
-	if err == io.EOF {
-		if resetErr := p.reset(); resetErr != nil {
-			return media.Sample{}, resetErr
-		}
+	var pageData []byte
+	var pageHeader *oggreader.OggPageHeader
+	for {
+		var err error
 		pageData, pageHeader, err = p.ogg.ParseNextPage()
-	}
-	if err != nil {
-		return media.Sample{}, err
+		if err == io.EOF {
+			if resetErr := p.reset(); resetErr != nil {
+				return media.Sample{}, resetErr
+			}
+			pageData, pageHeader, err = p.ogg.ParseNextPage()
+		}
+		if err != nil {
+			return media.Sample{}, err
+		}
+		// Header pages (OpusTags, including continuation pages) have granule
+		// position 0; audio pages never do. Don't send headers as audio.
+		if pageHeader.GranulePosition != 0 {
+			break
+		}
 	}
 	sampleCount := float64(pageHeader.GranulePosition - p.lastGranule)
 	p.lastGranule = pageHeader.GranulePosition
@@ -145,6 +160,7 @@ type loopingIVFProvider struct {
 	lastTimestamp     uint64
 	keyFrameRequested atomic.Bool
 	onReset           func() // called whenever the video resets to frame 0
+	width, height     int
 }
 
 func newLoopingIVFProvider(filename string) (*loopingIVFProvider, error) {
@@ -171,6 +187,7 @@ func (p *loopingIVFProvider) reset() error {
 		return err
 	}
 	p.ivfTimebase = float64(header.TimebaseNumerator) / float64(header.TimebaseDenominator)
+	p.width, p.height = int(header.Width), int(header.Height)
 	p.lastTimestamp = 0
 	return nil
 }
@@ -216,7 +233,7 @@ func (p *loopingIVFProvider) Close() error {
 	return nil
 }
 
-// Connect logs in to Mattermost, joins the call via WS, connects to the LiveKit room,
+// Connect logs in to Mattermost, creates a call session, connects to the LiveKit room,
 // publishes A/V from files, and disconnects cleanly when done or stopCh is closed.
 func (u *User) Connect(stopCh <-chan struct{}) error {
 	// 1. Log in to Mattermost.
@@ -228,14 +245,7 @@ func (u *User) Connect(stopCh <-chan struct{}) error {
 		if !u.cfg.Setup {
 			return fmt.Errorf("login failed: %w", err)
 		}
-		ctx, cancel = context.WithTimeout(context.Background(), HTTPRequestTimeout)
-		_, _, err = apiClient.CreateUser(ctx, &model.User{
-			Username: u.cfg.Username,
-			Password: u.cfg.Password,
-			Email:    u.cfg.Username + "@example.com",
-		})
-		cancel()
-		if err != nil {
+		if err := u.createUser(); err != nil {
 			return fmt.Errorf("create user failed: %w", err)
 		}
 		ctx, cancel = context.WithTimeout(context.Background(), HTTPRequestTimeout)
@@ -248,20 +258,27 @@ func (u *User) Connect(stopCh <-chan struct{}) error {
 
 	u.log.Debug("logged in")
 	// Small sleep to avoid login race (matches existing lt client behaviour).
-	time.Sleep(time.Second)
+	if !sleepOrStop(time.Second, stopCh) {
+		return nil
+	}
 
-	// 2. Join team and channel if setup is enabled.
+	// 2. Add the user to the team and channel if setup is enabled. The admin
+	// does it, since users can't join invite-only teams or private channels.
 	if u.cfg.Setup {
+		adminClient, err := u.adminClient()
+		if err != nil {
+			return err
+		}
 		if u.cfg.TeamID != "" {
 			ctx, cancel = context.WithTimeout(context.Background(), HTTPRequestTimeout)
-			_, _, err = apiClient.AddTeamMember(ctx, u.cfg.TeamID, user.Id)
+			_, _, err = adminClient.AddTeamMember(ctx, u.cfg.TeamID, user.Id)
 			cancel()
 			if err != nil {
 				u.log.Warn("failed to add team member (may already be a member)", slog.String("err", err.Error()))
 			}
 		}
 		ctx, cancel = context.WithTimeout(context.Background(), HTTPRequestTimeout)
-		_, _, err = apiClient.AddChannelMember(ctx, u.cfg.ChannelID, user.Id)
+		_, _, err = adminClient.AddChannelMember(ctx, u.cfg.ChannelID, user.Id)
 		cancel()
 		if err != nil {
 			u.log.Warn("failed to add channel member (may already be a member)", slog.String("err", err.Error()))
@@ -270,6 +287,9 @@ func (u *User) Connect(stopCh <-chan struct{}) error {
 
 	// 3. Create the call session and get a LiveKit token in one request. The
 	// session is confirmed and later removed via LiveKit webhooks.
+	if stopped(stopCh) {
+		return nil
+	}
 	livekitURL, token, err := u.createLiveKitSession(apiClient)
 	if err != nil {
 		return fmt.Errorf("failed to create livekit session: %w", err)
@@ -288,7 +308,7 @@ func (u *User) Connect(stopCh <-chan struct{}) error {
 
 	u.log.Debug("connected to livekit room")
 
-	// 7. Publish audio track (looping OGG file).
+	// 5. Publish audio track (looping OGG file).
 	var audioProvider *loopingOggProvider
 	if u.cfg.Unmuted {
 		var err error
@@ -298,7 +318,7 @@ func (u *User) Connect(stopCh <-chan struct{}) error {
 		}
 	}
 
-	// 8. Publish video track (looping IVF file).
+	// 6. Publish video track (looping IVF file).
 	// Pass audioProvider so video resets trigger audio resets (A/V sync).
 	if u.cfg.Video {
 		if err := u.publishVideo(room, audioProvider); err != nil {
@@ -306,7 +326,7 @@ func (u *User) Connect(stopCh <-chan struct{}) error {
 		}
 	}
 
-	// 9. Wait for duration or stop signal.
+	// 7. Wait for duration or stop signal.
 	timer := time.NewTimer(u.cfg.Duration)
 	defer timer.Stop()
 	select {
@@ -316,6 +336,62 @@ func (u *User) Connect(stopCh <-chan struct{}) error {
 
 	u.log.Debug("disconnecting")
 	return nil
+}
+
+// createUser creates the account as the admin user. Anonymous sign-up is not used,
+// since most servers disable open account creation.
+func (u *User) createUser() error {
+	adminClient, err := u.adminClient()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), HTTPRequestTimeout)
+	defer cancel()
+	_, _, err = adminClient.CreateUser(ctx, &model.User{
+		Username: u.cfg.Username,
+		Password: u.cfg.Password,
+		Email:    u.cfg.Username + "@example.com",
+	})
+	return err
+}
+
+// adminClient logs in as the admin on first use.
+func (u *User) adminClient() (*model.Client4, error) {
+	if u.admin != nil {
+		return u.admin, nil
+	}
+	if u.cfg.AdminUsername == "" {
+		return nil, fmt.Errorf("setup needs admin credentials (-admin-username, -admin-password)")
+	}
+	c := model.NewAPIv4Client(u.cfg.SiteURL)
+	ctx, cancel := context.WithTimeout(context.Background(), HTTPRequestTimeout)
+	defer cancel()
+	if _, _, err := c.Login(ctx, u.cfg.AdminUsername, u.cfg.AdminPassword); err != nil {
+		return nil, fmt.Errorf("admin login failed: %w", err)
+	}
+	u.admin = c
+	return c, nil
+}
+
+// sleepOrStop waits for d and reports false if stopCh closed first.
+func sleepOrStop(d time.Duration, stopCh <-chan struct{}) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-stopCh:
+		return false
+	}
+}
+
+func stopped(stopCh <-chan struct{}) bool {
+	select {
+	case <-stopCh:
+		return true
+	default:
+		return false
+	}
 }
 
 func (u *User) createLiveKitSession(apiClient *model.Client4) (livekitURL, token string, err error) {
@@ -435,8 +511,8 @@ func (u *User) publishVideo(room *lksdk.Room, audioProvider *loopingOggProvider)
 	if _, err := room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
 		Name:        "video",
 		Source:      source,
-		VideoWidth:  640,
-		VideoHeight: 480,
+		VideoWidth:  provider.width,
+		VideoHeight: provider.height,
 	}); err != nil {
 		return fmt.Errorf("failed to publish video track: %w", err)
 	}
