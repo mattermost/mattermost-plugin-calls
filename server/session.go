@@ -300,6 +300,18 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 	delete(state.sessions, originalConnID)
 	p.LogDebug("session was removed from state", "userID", userID, "connID", connID, "originalConnID", originalConnID)
 
+	// The in-memory sessions may be stale if another node removed a session concurrently
+	// (e.g. the call lock expired), so we check the writer before deciding the call is still ongoing.
+	if len(state.sessions) > 0 {
+		cnt, err := p.store.GetCallSessionsCount(state.Call.ID, db.GetCallSessionOpts{FromWriter: true})
+		if err != nil {
+			p.LogError("failed to get call sessions count", "callID", state.Call.ID, "err", err.Error())
+		} else if cnt == 0 {
+			p.LogDebug("no sessions left in store, clearing stale state", "channelID", channelID, "callID", state.Call.ID)
+			state.sessions = map[string]*public.CallSession{}
+		}
+	}
+
 	// Check if leaving session was screen sharing.
 	if state.Call.Props.ScreenSharingSessionID == originalConnID {
 		state.Call.Props.ScreenSharingSessionID = ""
@@ -493,6 +505,14 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 		}
 
 		defer func() {
+			// Another node may have ended the call concurrently, in which case our
+			// UpdateCall was a no-op and that node owns the call post update.
+			if call, err := p.store.GetCall(state.Call.ID, db.GetCallOpts{FromWriter: true}); err != nil {
+				p.LogError("failed to get call", "err", err.Error(), "callID", state.Call.ID)
+			} else if call.EndAt != state.Call.EndAt {
+				p.LogDebug("call was ended by another request, skipping call post update", "callID", state.Call.ID)
+				return
+			}
 			_, err := p.updateCallPostEnded(state.Call.PostID, participants, reason)
 			if err != nil {
 				p.LogError("failed to update call post ended", "err", err.Error(), "channelID", channelID)

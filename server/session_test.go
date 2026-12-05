@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mattermost/mattermost-plugin-calls/server/cluster"
+	"github.com/mattermost/mattermost-plugin-calls/server/db"
 	"github.com/mattermost/mattermost-plugin-calls/server/enterprise"
 	"github.com/mattermost/mattermost-plugin-calls/server/public"
 
@@ -470,6 +471,73 @@ func TestRemoveUserSessionCallEndReason(t *testing.T) {
 
 		require.NotNil(t, capturedPost)
 		assert.Equal(t, callStatusEnded, capturedPost.GetProp("call_status"))
+	})
+
+	t.Run("stale state: the call ends when another node already removed the other session", func(t *testing.T) {
+		defer mockAPI.AssertExpectations(t)
+		defer mockMetrics.AssertExpectations(t)
+		defer ResetTestStore(t, p.store)
+
+		channelID := model.NewId()
+		state := buildCall(t, channelID, "userA", "userB")
+
+		// userB's session was already removed from the store by another node, but this
+		// node read the state before that happened.
+		state.sessions["connB"] = &public.CallSession{
+			ID:     "connB",
+			CallID: state.Call.ID,
+			UserID: "userB",
+		}
+
+		expectUserLeft(channelID)
+		mockAPI.On("GetConfig").Return(&model.Config{}, nil).Once()
+
+		var capturedPost *model.Post
+		mockAPI.On("UpdatePost", mock.AnythingOfType("*model.Post")).Run(func(args mock.Arguments) {
+			capturedPost = args.Get(0).(*model.Post)
+		}).Return(&model.Post{}, nil).Once()
+
+		require.NoError(t, p.removeUserSession(state, "userA", "connA", "connA", channelID))
+
+		require.NotZero(t, state.Call.EndAt)
+		require.NotNil(t, capturedPost)
+		assert.Equal(t, callStatusEnded, capturedPost.GetProp("call_status"))
+
+		call, err := p.store.GetCall(state.Call.ID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.NotZero(t, call.EndAt)
+	})
+
+	t.Run("stale state: the call is not ended twice when another node already ended it", func(t *testing.T) {
+		defer mockAPI.AssertExpectations(t)
+		defer mockMetrics.AssertExpectations(t)
+		defer ResetTestStore(t, p.store)
+
+		channelID := model.NewId()
+		state := buildCall(t, channelID, "userA", "userB")
+
+		state.sessions["connB"] = &public.CallSession{
+			ID:     "connB",
+			CallID: state.Call.ID,
+			UserID: "userB",
+		}
+
+		// Another node removed userB's session and ended the call while this node
+		// was holding the stale state above.
+		endedCall, err := p.store.GetCall(state.Call.ID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		endedCall.EndAt = time.Now().Add(-time.Minute).UnixMilli()
+		endedCall.Participants = []string{"userA", "userB"}
+		require.NoError(t, p.store.UpdateCall(endedCall))
+
+		// No UpdatePost expected: the node that ended the call owns the post update.
+		expectUserLeft(channelID)
+
+		require.NoError(t, p.removeUserSession(state, "userA", "connA", "connA", channelID))
+
+		call, err := p.store.GetCall(state.Call.ID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.Equal(t, endedCall.EndAt, call.EndAt)
 	})
 }
 
