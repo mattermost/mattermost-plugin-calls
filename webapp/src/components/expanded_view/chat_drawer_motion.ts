@@ -107,7 +107,8 @@ export function useChatDrawerOpenMotion(open: boolean) {
     }, [open]);
 }
 
-export function ChatDrawerMotion({open}: {open: boolean}) {
+// Null bridge so ExpandedView (a class) can run useChatDrawerOpenMotion. Delete when that view is a function.
+export function TemporaryClassChatDrawerOpenMotion({open}: {open: boolean}) {
     useChatDrawerOpenMotion(open);
     return null;
 }
