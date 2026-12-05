@@ -226,13 +226,28 @@ describe('chat drawer motion', () => {
     describe('close requests from core', () => {
         const keydown = (init: KeyboardEventInit) => new KeyboardEvent('keydown', {key: '.', ...init});
 
+        let platformSpy: jest.SpyInstance;
+
+        afterEach(() => {
+            platformSpy.mockRestore();
+        });
+
         test.each([
-            ['Ctrl+.', {ctrlKey: true}, true],
-            ['Cmd+.', {metaKey: true}, true],
-            ['a plain period', {}, false],
-            ['Ctrl+Shift+. (expand)', {ctrlKey: true, shiftKey: true}, false],
-            ['Ctrl+,', {ctrlKey: true, key: ','}, false],
-        ])('%s: %s', (_, init, expected) => {
+            ['Cmd+. on macOS', 'MacIntel', {metaKey: true}, true],
+            ['Ctrl+. on Windows', 'Win32', {ctrlKey: true}, true],
+            ['Ctrl+. on Linux', 'Linux x86_64', {ctrlKey: true}, true],
+            ['Ctrl+. on macOS', 'MacIntel', {ctrlKey: true}, false],
+            ['Cmd+. on Windows', 'Win32', {metaKey: true}, false],
+            ['Cmd+. on Linux', 'Linux x86_64', {metaKey: true}, false],
+            ['Ctrl+Alt+. on Windows', 'Win32', {ctrlKey: true, altKey: true}, false],
+            ['Ctrl+Alt+. on Linux', 'Linux x86_64', {ctrlKey: true, altKey: true}, false],
+            ['a plain period', 'Win32', {}, false],
+            ['Cmd+Shift+. (expand) on macOS', 'MacIntel', {metaKey: true, shiftKey: true}, false],
+            ['Ctrl+Shift+. (expand) on Windows', 'Win32', {ctrlKey: true, shiftKey: true}, false],
+            ['Ctrl+, on Windows', 'Win32', {ctrlKey: true, key: ','}, false],
+        ])('%s', (_, platform, init, expected) => {
+            platformSpy = jest.spyOn(window.navigator, 'platform', 'get').mockReturnValue(platform);
+
             expect(isChatDrawerCloseRequest(keydown(init))).toBe(expected);
         });
 

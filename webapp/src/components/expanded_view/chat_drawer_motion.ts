@@ -3,6 +3,7 @@
 
 import {animate} from 'motion/react';
 import {useLayoutEffect, useRef} from 'react';
+import {isMac} from 'src/shortcuts';
 
 import {prefersReducedMotion} from './self_view/self_view_position';
 
@@ -92,7 +93,8 @@ export const chatDrawerCloseMotion = async () => {
 // Core closes the panel from its own X button and from Ctrl/Cmd+. without asking us first.
 export const isChatDrawerCloseRequest = (ev: Event) => {
     if (ev instanceof KeyboardEvent) {
-        return (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && ev.key === '.';
+        const modifierPressed = isMac() ? ev.metaKey : ev.ctrlKey && !ev.altKey;
+        return modifierPressed && !ev.shiftKey && ev.key === '.';
     }
     return ev.target instanceof Element && Boolean(ev.target.closest(`#${DRAWER_ID} #rhsCloseButton`));
 };
