@@ -1,10 +1,18 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {act, renderHook} from '@testing-library/react';
+import {act, render, renderHook} from '@testing-library/react';
 import {animate} from 'motion/react';
+import {createElement} from 'react';
 
-import {chatDrawerCloseMotion, DRAWER_CLOSE_TRANSITION, DRAWER_OPEN_TRANSITION, isChatDrawerCloseRequest, useChatDrawerOpenMotion} from './chat_drawer_motion';
+import {
+    chatDrawerCloseMotion,
+    DRAWER_CLOSE_TRANSITION,
+    DRAWER_OPEN_TRANSITION,
+    isChatDrawerCloseRequest,
+    TemporaryClassChatDrawerOpenMotion,
+    useChatDrawerOpenMotion,
+} from './chat_drawer_motion';
 
 jest.mock('motion/react', () => ({animate: jest.fn()}));
 
@@ -17,10 +25,10 @@ describe('chat drawer motion', () => {
     let stop: jest.Mock;
     let fadeCount: number;
 
-    const addDrawer = () => {
+    const addDrawer = (width = DRAWER_WIDTH) => {
         const drawer = document.createElement('div');
         drawer.id = 'sidebar-right';
-        Object.defineProperty(drawer, 'offsetWidth', {value: DRAWER_WIDTH});
+        Object.defineProperty(drawer, 'offsetWidth', {value: width});
         document.body.appendChild(drawer);
         return drawer;
     };
@@ -100,6 +108,53 @@ describe('chat drawer motion', () => {
             expect(drawer.style.width).toBe('');
         });
 
+        test('keeps waiting for the drawer while other content renders first', async () => {
+            const {rerender} = renderHook(({open}) => useChatDrawerOpenMotion(open), {initialProps: {open: false}});
+            rerender({open: true});
+
+            await act(async () => {
+                document.body.appendChild(document.createElement('div'));
+                await Promise.resolve();
+            });
+            expect(animateMock).not.toHaveBeenCalled();
+
+            addDrawer();
+            await Promise.resolve();
+
+            expect(animateMock).toHaveBeenCalledTimes(1);
+        });
+
+        test('stops waiting for the drawer when chat closes before it appears', () => {
+            const {rerender} = renderHook(({open}) => useChatDrawerOpenMotion(open), {initialProps: {open: false}});
+            rerender({open: true});
+            rerender({open: false});
+
+            addDrawer();
+
+            return Promise.resolve().then(() => {
+                expect(animateMock).not.toHaveBeenCalled();
+            });
+        });
+
+        test('leaves a drawer with no width alone', () => {
+            const drawer = addDrawer(0);
+            const {rerender} = renderHook(({open}) => useChatDrawerOpenMotion(open), {initialProps: {open: false}});
+
+            rerender({open: true});
+
+            expect(animateMock).not.toHaveBeenCalled();
+            expect(drawer.style.width).toBe('');
+        });
+
+        test('animates the drawer through the class bridge component', () => {
+            const drawer = addDrawer();
+            const {rerender} = render(createElement(TemporaryClassChatDrawerOpenMotion, {open: false}));
+
+            rerender(createElement(TemporaryClassChatDrawerOpenMotion, {open: true}));
+
+            expect(animateMock).toHaveBeenCalledWith(drawer, {width: `${DRAWER_WIDTH}px`}, DRAWER_OPEN_TRANSITION);
+        });
+
         test('does not animate a drawer that was already open on mount', () => {
             addDrawer();
 
@@ -153,6 +208,14 @@ describe('chat drawer motion', () => {
         test('resolves right away under reduced motion', async () => {
             window.matchMedia = jest.fn().mockReturnValue({matches: true});
             addDrawer();
+
+            await chatDrawerCloseMotion();
+
+            expect(animateMock).not.toHaveBeenCalled();
+        });
+
+        test('resolves right away when the drawer has no width', async () => {
+            addDrawer(0);
 
             await chatDrawerCloseMotion();
 
