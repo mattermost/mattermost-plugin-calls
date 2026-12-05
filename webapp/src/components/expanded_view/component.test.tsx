@@ -16,6 +16,7 @@ import {getScreenStream} from 'src/utils';
 
 import CallHeader from './call_header';
 import {CallSettingsButton} from './call_settings';
+import {slideChatDrawerOut} from './chat_drawer_motion';
 import DMVideoStage from './dm_video_stage';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
@@ -25,6 +26,11 @@ import {ReactionButton} from './reaction_button';
 jest.mock('src/utils', () => ({
     ...jest.requireActual('src/utils'),
     getScreenStream: jest.fn(),
+}));
+
+jest.mock('./chat_drawer_motion', () => ({
+    ...jest.requireActual('./chat_drawer_motion'),
+    slideChatDrawerOut: jest.fn(),
 }));
 
 jest.mock('media-chrome/dist/react', () => ({
@@ -757,6 +763,98 @@ describe('ExpandedView in a direct message video call', () => {
 
             expect(input).toHaveFocus();
             expect(jest.getTimerCount()).toBe(0);
+        });
+
+        describe('closing from the button', () => {
+            const openChatProps = {...chatProps, isRhsOpen: true, rhsSelectedThreadID: 'thread-id'};
+            let finishSlide: () => void;
+
+            beforeEach(() => {
+                (slideChatDrawerOut as jest.Mock).mockReset().mockReturnValue(new Promise<void>((resolve) => {
+                    finishSlide = resolve;
+                }));
+            });
+
+            test('closes the chat only after the drawer has slid out', async () => {
+                const closeRhs = jest.fn();
+                const view = makeView({...openChatProps, closeRhs});
+
+                const closing = view.toggleChat();
+                await Promise.resolve();
+                expect(closeRhs).not.toHaveBeenCalled();
+
+                finishSlide();
+                await closing;
+
+                expect(closeRhs).toHaveBeenCalledTimes(1);
+            });
+
+            test('ignores another click while the drawer is sliding out', async () => {
+                const closeRhs = jest.fn();
+                const view = makeView({...openChatProps, closeRhs});
+
+                const closing = view.toggleChat();
+                await view.toggleChat();
+                finishSlide();
+                await closing;
+
+                expect(slideChatDrawerOut).toHaveBeenCalledTimes(1);
+                expect(closeRhs).toHaveBeenCalledTimes(1);
+            });
+
+            describe('core close controls', () => {
+                const ctrlPeriod = () => new KeyboardEvent('keydown', {key: '.', ctrlKey: true, cancelable: true});
+
+                test('slides out first, then closes, for Ctrl+.', async () => {
+                    const closeRhs = jest.fn();
+                    const view = makeView({...openChatProps, closeRhs});
+                    const ev = ctrlPeriod();
+
+                    view.interceptChatClose(ev);
+                    await Promise.resolve();
+
+                    expect(ev.defaultPrevented).toBe(true);
+                    expect(slideChatDrawerOut).toHaveBeenCalledTimes(1);
+                    expect(closeRhs).not.toHaveBeenCalled();
+
+                    finishSlide();
+                    await Promise.resolve();
+                    await Promise.resolve();
+
+                    expect(closeRhs).toHaveBeenCalledTimes(1);
+                });
+
+                test('leaves the shortcut to core when chat is not open', () => {
+                    const view = makeView({...chatProps, closeRhs: jest.fn()});
+                    const ev = ctrlPeriod();
+
+                    view.interceptChatClose(ev);
+
+                    expect(ev.defaultPrevented).toBe(false);
+                    expect(slideChatDrawerOut).not.toHaveBeenCalled();
+                });
+
+                test('leaves the shortcut to core when there is no way to close', () => {
+                    const view = makeView(openChatProps);
+                    const ev = ctrlPeriod();
+
+                    view.interceptChatClose(ev);
+
+                    expect(ev.defaultPrevented).toBe(false);
+                });
+            });
+
+            test('does not close again when chat was closed some other way during the slide', async () => {
+                const closeRhs = jest.fn();
+                const view = makeView({...openChatProps, closeRhs});
+
+                const closing = view.toggleChat();
+                closeChat(view);
+                finishSlide();
+                await closing;
+
+                expect(closeRhs).not.toHaveBeenCalled();
+            });
         });
 
         test('stops looking for the reply box after a second', async () => {
