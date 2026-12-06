@@ -24,7 +24,7 @@ export default function CameraTiles({sessions, profileImages, size, className}: 
                     key={session.session_id}
                     sessionID={session.session_id}
                     size={size}
-                    avatarURL={profileImages[session.user_id]}
+                    avatarURL={profileImages[session.user_id] ?? ''}
                 />
             ))}
         </div>

@@ -43,6 +43,7 @@ export type Props = {
     className?: string;
 
     // Replaces the server's profile picture URL, for pages that can't load it with a session (the recorder).
+    // An empty string means the picture isn't available yet, so no avatar is drawn.
     avatarURL?: string;
 };
 
@@ -209,6 +210,8 @@ export default function VideoTile({
         return formatMessage(message);
     };
 
+    const pictureURL = avatarURL ?? Client4.getProfilePictureUrl(session.user_id, profile?.last_picture_update ?? 0);
+
     const showSpinner = tileState === 'loading' || tileState === 'reconnecting';
     const status = statusText();
     const MuteIcon = isMuted ? MutedIcon : UnmutedIcon;
@@ -246,13 +249,13 @@ export default function VideoTile({
                 </div>
             )}
 
-            {!hasFrames && (
+            {!hasFrames && pictureURL && (
                 <div className='VideoTile__avatar'>
                     <Avatar
                         size={AVATAR_SIZE_PX[size]}
                         fontSize={AVATAR_FONT_SIZE_PX[size]}
                         border={false}
-                        url={avatarURL ?? Client4.getProfilePictureUrl(session.user_id, profile?.last_picture_update ?? 0)}
+                        url={pictureURL}
                         username={profile?.username}
                     />
                 </div>

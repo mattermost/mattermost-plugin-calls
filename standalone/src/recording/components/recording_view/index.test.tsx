@@ -49,15 +49,17 @@ const CHANNEL_ID = 'channel-id';
 type StateOptions = {
     cameraOn?: string[];
     sharing?: string;
+    unmuted?: string[];
+    profileImages?: Record<string, string>;
 };
 
-const buildState = ({cameraOn = [], sharing}: StateOptions = {}) => ({
+const buildState = ({cameraOn = [], sharing, unmuted = ['s1'], profileImages = {u1: 'blob:u1', u2: 'blob:u2'}}: StateOptions = {}) => ({
     [`plugins-${pluginId}`]: {
         ...initialRootState,
         sessions: {
             [CHANNEL_ID]: {
-                s1: {session_id: 's1', user_id: 'u1', unmuted: true, raised_hand: 0},
-                s2: {session_id: 's2', user_id: 'u2', unmuted: false, raised_hand: 0},
+                s1: {session_id: 's1', user_id: 'u1', unmuted: unmuted.includes('s1'), raised_hand: 0},
+                s2: {session_id: 's2', user_id: 'u2', unmuted: unmuted.includes('s2'), raised_hand: 0},
             },
         },
         cameraOnIDs: {[CHANNEL_ID]: Object.fromEntries(cameraOn.map((id) => [id, true]))},
@@ -65,7 +67,7 @@ const buildState = ({cameraOn = [], sharing}: StateOptions = {}) => ({
     },
     [storeKey]: {
         callProfileImages: {
-            [CHANNEL_ID]: {u1: 'blob:u1', u2: 'blob:u2'},
+            [CHANNEL_ID]: profileImages,
         },
     },
     entities: {
@@ -200,5 +202,24 @@ describe('RecordingView', () => {
 
         expect(layoutOf(container)).toBe('cameras');
         expect(tileProps().map((props) => props.sessionID)).toEqual(['s1', 's2']);
+    });
+
+    test('keeps camera tiles in place when people mute and unmute', () => {
+        const {replaceState} = renderView({cameraOn: ['s1'], unmuted: ['s1']});
+        expect(tileProps().map((props) => props.sessionID)).toEqual(['s1', 's2']);
+
+        mockedVideoTile.mockClear();
+        replaceState({cameraOn: ['s1'], unmuted: ['s2']});
+
+        expect(tileProps().map((props) => props.sessionID)).toEqual(['s1', 's2']);
+    });
+
+    test('passes an empty avatar URL until the recorder has loaded the picture', () => {
+        renderView({cameraOn: ['s1'], profileImages: {u1: 'blob:u1'}});
+
+        expect(tileProps()).toEqual([
+            {sessionID: 's1', size: 'large', avatarURL: 'blob:u1'},
+            {sessionID: 's2', size: 'large', avatarURL: ''},
+        ]);
     });
 });

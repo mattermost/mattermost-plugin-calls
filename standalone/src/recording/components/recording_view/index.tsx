@@ -25,7 +25,7 @@ import {screenSharingSessionForCurrentCall} from 'src/state/screen_sharing_ids/s
 import {profilesInCurrentCallMap, sessionsInCurrentCall} from 'src/state/session/selectors';
 
 import CameraTiles from './camera_tiles';
-import {getRecordingLayout} from './recording_layout';
+import {getRecordingLayout, orderCameraTiles} from './recording_layout';
 
 const RecordingView = () => {
     const {formatMessage} = useIntl();
@@ -47,6 +47,7 @@ const RecordingView = () => {
     }
 
     const layout = getRecordingLayout({anyCameraOn, sharing: Boolean(screenSharingSession)});
+    const cameraSessions = orderCameraTiles(sessions, (userID) => getUserDisplayName(profiles[userID]), screenSharingSession?.session_id);
 
     const renderScreenSharingPlayer = () => {
         let profile: UserProfile | null = null;
@@ -132,7 +133,7 @@ const RecordingView = () => {
                 {layout === 'cameras' &&
                 <CameraTiles
                     className='RecordingView__cameraGrid'
-                    sessions={sessions}
+                    sessions={cameraSessions}
                     profileImages={profileImages}
                     size='large'
                 />
@@ -141,7 +142,7 @@ const RecordingView = () => {
                 {layout === 'share-cameras' &&
                 <CameraTiles
                     className='RecordingView__cameraStrip'
-                    sessions={sessions}
+                    sessions={cameraSessions}
                     profileImages={profileImages}
                     size='small'
                 />
