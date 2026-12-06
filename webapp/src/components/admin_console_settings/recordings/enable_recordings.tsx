@@ -10,13 +10,14 @@ import {LabelRow,
     RadioInputLabel,
     rightCol,
 } from 'src/components/admin_console_settings/common';
-import {callsConfig, callsConfigEnvOverrides, isCloud} from 'src/selectors';
+import {callsConfig, callsConfigEnvOverrides, isCloud, isFIPSEnabled} from 'src/selectors';
 import {CustomComponentProps} from 'src/types/mattermost-webapp';
 
 const EnableRecordings = (props: CustomComponentProps) => {
     const {formatMessage} = useIntl();
     const dispatch = useDispatch();
     const cloud = useSelector(isCloud);
+    const fips = useSelector(isFIPSEnabled);
     const config = useSelector(callsConfig);
     const overrides = useSelector(callsConfigEnvOverrides);
     const overridden = 'EnableRecordings' in overrides;
@@ -42,7 +43,7 @@ const EnableRecordings = (props: CustomComponentProps) => {
         value = props.value;
     }
 
-    const disabled = props.disabled || overridden;
+    const disabled = props.disabled || overridden || fips;
 
     if (cloud) {
         return null;
@@ -103,6 +104,15 @@ const EnableRecordings = (props: CustomComponentProps) => {
                 {overridden &&
                 <div className='alert alert-warning'>
                     {formatMessage({defaultMessage: 'This setting has been set through an environment variable. It cannot be changed through the System Console.'})}
+                </div>
+                }
+
+                {fips &&
+                <div
+                    data-testid={props.id + 'fips-warning'}
+                    className='alert alert-warning'
+                >
+                    {formatMessage({defaultMessage: 'Call recordings, transcriptions and live captions aren\'t available when Mattermost runs in FIPS mode.'})}
                 </div>
                 }
             </div>

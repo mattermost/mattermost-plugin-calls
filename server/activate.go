@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"crypto/fips140"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -79,7 +78,7 @@ func (p *Plugin) OnActivate() (retErr error) {
 		return fmt.Errorf("disabled by environment flag")
 	}
 
-	p.LogInfo("FIPS mode status", "fips_mode", fips140.Enabled())
+	p.LogInfo("FIPS mode status", "fips_mode", fipsEnabled())
 
 	bundlePath, err := p.API.GetBundlePath()
 	if err != nil {

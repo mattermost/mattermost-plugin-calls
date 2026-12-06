@@ -116,4 +116,19 @@ describe('CallLiveCaptionsSection', () => {
 
         expect(screen.queryByText('Live captions')).not.toBeInTheDocument();
     });
+
+    test('explains that live captions are unavailable in FIPS mode and hides the settings', () => {
+        renderComponent({
+            'plugins-com.mattermost.calls': {
+                callsConfig: {
+                    EnableRecordings: true,
+                    EnableTranscriptions: true,
+                    FIPSEnabled: true,
+                },
+            },
+        });
+
+        expect(screen.getByText('Displays spoken words as text captions during a call. Live captions aren\'t available when Mattermost runs in FIPS mode')).toBeInTheDocument();
+        expect(screen.queryByTestId('setting1')).not.toBeInTheDocument();
+    });
 });

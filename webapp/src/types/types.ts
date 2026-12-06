@@ -44,6 +44,10 @@ export type CallsConfig = Omit<CommonCallsConfig, V1CallsConfigKeys> & {
 
     // Whether participants in DM calls may turn on their camera.
     EnableDMVideo: boolean;
+
+    // Whether the server runs in FIPS mode, where recordings, transcriptions
+    // and live captions are unavailable.
+    FIPSEnabled: boolean;
 };
 
 export type CallsVersionInfo = Omit<CommonCallsVersionInfo, 'rtcd_version' | 'rtcd_build'>;
@@ -64,6 +68,7 @@ export const CallsConfigDefault: CallsConfig = {
     GroupCallsAllowed: false,
     SIPOutboundAllowed: false,
     EnableSIPOutbound: false,
+    FIPSEnabled: false,
 };
 
 export type ChannelState = {

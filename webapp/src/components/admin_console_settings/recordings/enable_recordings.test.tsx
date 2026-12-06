@@ -190,4 +190,27 @@ describe('EnableRecordings', () => {
 
         expect(screen.queryByText('Enable call recordings')).not.toBeInTheDocument();
     });
+
+    test('is disabled with an explanation in FIPS mode', () => {
+        renderComponent({}, {
+            'plugins-com.mattermost.calls': {
+                callsConfig: {
+                    EnableRecordings: true,
+                    FIPSEnabled: true,
+                },
+                callsConfigEnvOverrides: {},
+            },
+        });
+
+        expect(screen.getByTestId('EnableRecordingstrue')).toBeDisabled();
+        expect(screen.getByTestId('EnableRecordingsfalse')).toBeDisabled();
+        expect(screen.getByTestId('EnableRecordingsfips-warning')).toHaveTextContent('Call recordings, transcriptions and live captions aren\'t available when Mattermost runs in FIPS mode.');
+    });
+
+    test('shows no FIPS warning outside FIPS mode', () => {
+        renderComponent();
+
+        expect(screen.getByTestId('EnableRecordingstrue')).toBeEnabled();
+        expect(screen.queryByTestId('EnableRecordingsfips-warning')).not.toBeInTheDocument();
+    });
 });

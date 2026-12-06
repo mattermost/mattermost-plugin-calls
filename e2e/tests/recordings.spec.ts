@@ -16,7 +16,12 @@ test.beforeEach(async ({page}) => {
 // Tests that mutate the plugin config and so must hold the config lock.
 const configLockTests = ['slash command, popout + buttons', 'live captions'];
 
+// Set by e2e/scripts/run.sh in the FIPS e2e job, where the plugin disables
+// recordings, transcriptions and live captions.
+const fipsMode = process.env.EXPECT_FIPS === 'true';
+
 test.describe('call recordings, transcriptions, live-captions', {tag: '@livekit'}, () => {
+    test.skip(fipsMode, 'recordings, transcriptions and live captions are disabled in FIPS mode');
     test.use({storageState: getUserStoragesForTest()[0]});
 
     test.beforeEach(async () => {
@@ -351,6 +356,26 @@ test.describe('call recordings, transcriptions, live-captions', {tag: '@livekit'
         await page.getByTestId('modal-confirm-button').click();
 
         // Leave call
+        await devPage.leaveCall();
+    });
+});
+
+test.describe('call recordings in FIPS mode', {tag: '@livekit'}, () => {
+    test.skip(!fipsMode, 'only runs in the FIPS e2e job');
+    test.use({storageState: getUserStoragesForTest()[0]});
+
+    test('recording is refused', async ({page}) => {
+        const devPage = new PlaywrightDevPage(page);
+        await devPage.startCall();
+
+        await page.locator('#post_textbox').fill('/call recording start');
+        await page.getByTestId('SendMessageButton').click();
+
+        await expect(page.locator('#calls_generic_error')).toBeVisible();
+        await expect(page.locator('#calls_generic_error')).toContainText('Call recordings aren\'t available when Mattermost runs in FIPS mode.');
+        await expect(page.getByTestId('calls-recording-badge')).toBeHidden();
+
+        await page.keyboard.press('Escape');
         await devPage.leaveCall();
     });
 });

@@ -9,7 +9,7 @@ import {
     SectionTitle,
     UnavailableSubtitle,
 } from 'src/components/admin_console_settings/common';
-import {isCloud, isOnPremNotEnterprise, recordingsEnabled, transcriptionsEnabled} from 'src/selectors';
+import {isCloud, isFIPSEnabled, isOnPremNotEnterprise, recordingsEnabled, transcriptionsEnabled} from 'src/selectors';
 import {untranslatable} from 'src/utils';
 
 export default function CallLiveCaptionsSection(props: {settingsList: React.ReactNode[]}) {
@@ -18,13 +18,20 @@ export default function CallLiveCaptionsSection(props: {settingsList: React.Reac
     const restricted = useSelector(isOnPremNotEnterprise);
     const recordingEnabled = useSelector(recordingsEnabled);
     const transcriptionEnabled = useSelector(transcriptionsEnabled);
+    const fips = useSelector(isFIPSEnabled);
 
     if (restricted || cloud) {
         return null;
     }
 
-    const subtitleMsg = recordingEnabled && transcriptionEnabled ? formatMessage({defaultMessage: 'Displays spoken words as text captions during a call. Recordings and transcriptions must be enabled'}) :
-        formatMessage({defaultMessage: 'Displays spoken words as text captions during a call. To enable live captions, recordings and transcriptions must be enabled first'});
+    let subtitleMsg;
+    if (fips) {
+        subtitleMsg = formatMessage({defaultMessage: 'Displays spoken words as text captions during a call. Live captions aren\'t available when Mattermost runs in FIPS mode'});
+    } else if (recordingEnabled && transcriptionEnabled) {
+        subtitleMsg = formatMessage({defaultMessage: 'Displays spoken words as text captions during a call. Recordings and transcriptions must be enabled'});
+    } else {
+        subtitleMsg = formatMessage({defaultMessage: 'Displays spoken words as text captions during a call. To enable live captions, recordings and transcriptions must be enabled first'});
+    }
 
     const subtitle = recordingEnabled && transcriptionEnabled ? (
         <div className='section-subtitle'>

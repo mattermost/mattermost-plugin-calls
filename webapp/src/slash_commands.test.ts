@@ -3,7 +3,8 @@
 
 import {CommandArgs} from '@mattermost/types/integrations';
 import {defineMessage} from 'react-intl';
-import {displayGenericErrorModal} from 'src/actions';
+import {displayGenericErrorModal, startCallRecording} from 'src/actions';
+import {channelIDForCurrentCall, hostIDForCurrentCall, isFIPSEnabled} from 'src/selectors';
 
 import slashCommandsHandler from './slash_commands';
 
@@ -15,6 +16,9 @@ jest.mock('src/actions', () => ({
 }));
 jest.mock('src/selectors', () => ({
     channelIDForCurrentCall: jest.fn(() => ''),
+    hostIDForCurrentCall: jest.fn(() => ''),
+    isFIPSEnabled: jest.fn(() => false),
+    isRecordingInCurrentCall: jest.fn(() => false),
 }));
 
 const mockedDisplayGenericErrorModal = displayGenericErrorModal as unknown as jest.Mock;
@@ -29,6 +33,41 @@ describe('slashCommandsHandler', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+    });
+
+    describe('recording start', () => {
+        const startRecording = async (fips: boolean) => {
+            (channelIDForCurrentCall as jest.Mock).mockReturnValue('channel-id');
+            (hostIDForCurrentCall as jest.Mock).mockReturnValue('user-id');
+            (isFIPSEnabled as jest.Mock).mockReturnValue(fips);
+
+            const store = {
+                dispatch: jest.fn(),
+                getState: jest.fn(() => ({entities: {users: {currentUserId: 'user-id'}}})),
+            };
+
+            const res = await slashCommandsHandler(store as never, jest.fn(), jest.fn(), '/call recording start', args);
+            return {res, store};
+        };
+
+        test('refuses in FIPS mode', async () => {
+            const {res, store} = await startRecording(true);
+
+            expect(res).toEqual({});
+            expect(startCallRecording).not.toHaveBeenCalled();
+            expect(mockedDisplayGenericErrorModal).toHaveBeenCalledWith(
+                defineMessage({defaultMessage: 'Unable to start recording'}),
+                defineMessage({defaultMessage: 'Call recordings aren\'t available when Mattermost runs in FIPS mode.'}),
+            );
+            expect(store.dispatch).toHaveBeenCalledWith(mockedDisplayGenericErrorModal.mock.results[0].value);
+        });
+
+        test('starts the recording when not in FIPS mode', async () => {
+            await startRecording(false);
+
+            expect(startCallRecording).toHaveBeenCalledWith('channel-id');
+            expect(mockedDisplayGenericErrorModal).not.toHaveBeenCalled();
+        });
     });
 
     describe('dial', () => {

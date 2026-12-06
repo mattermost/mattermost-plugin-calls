@@ -109,4 +109,18 @@ describe('CallTranscriptionsSection', () => {
 
         expect(screen.queryByText('Call transcriptions')).not.toBeInTheDocument();
     });
+
+    test('explains that transcriptions are unavailable in FIPS mode and hides the settings', () => {
+        renderComponent({
+            'plugins-com.mattermost.calls': {
+                callsConfig: {
+                    EnableRecordings: true,
+                    FIPSEnabled: true,
+                },
+            },
+        });
+
+        expect(screen.getByText('Allows calls to be transcribed to text files. Call transcriptions aren\'t available when Mattermost runs in FIPS mode')).toBeInTheDocument();
+        expect(screen.queryByTestId('setting1')).not.toBeInTheDocument();
+    });
 });

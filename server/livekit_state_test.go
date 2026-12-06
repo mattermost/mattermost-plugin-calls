@@ -463,6 +463,7 @@ func TestTranscriptionJobTimeoutChecker(t *testing.T) {
 	// live-captions job that rides along with it. The live-captions row used to
 	// be left open because the update persisted the transcription job twice.
 	t.Run("ends the live captions job too", func(t *testing.T) {
+		setFIPSEnabled(t, false)
 		p, _ := setupStatePlugin(t)
 
 		cfg := p.configuration.Clone()
