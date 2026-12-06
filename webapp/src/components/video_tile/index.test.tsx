@@ -88,7 +88,7 @@ describe('ConnectedVideoTile', () => {
         const track = makeTrack();
         client.cameras.set('s1', {state: CameraState.Ready, track});
 
-        renderTile({size: 'small', hideMuteState: true, hideName: true, hideOverlays: true, className: 'extra'}, buildState({s1: 'poor'}, {[CHANNEL_ID]: 's1'}));
+        renderTile({size: 'small', hideMuteState: true, hideName: true, hideOverlays: true, className: 'extra', avatarURL: 'blob:one'}, buildState({s1: 'poor'}, {[CHANNEL_ID]: 's1'}));
 
         expect(lastProps()).toEqual({
             session: {session_id: 's1', user_id: 'u1', unmuted: true, raised_hand: 0},
@@ -104,6 +104,7 @@ describe('ConnectedVideoTile', () => {
             hideName: true,
             hideOverlays: true,
             className: 'extra',
+            avatarURL: 'blob:one',
         });
     });
 

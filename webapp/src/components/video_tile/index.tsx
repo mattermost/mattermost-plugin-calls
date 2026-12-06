@@ -22,9 +22,10 @@ type Props = {
     hideName?: boolean;
     hideOverlays?: boolean;
     className?: string;
+    avatarURL?: string;
 };
 
-export default function ConnectedVideoTile({sessionID, size, isSelf = false, isSharingScreen: isSharingScreenProp, hideMuteState = false, hideName = false, hideOverlays = false, className}: Props) {
+export default function ConnectedVideoTile({sessionID, size, isSelf = false, isSharingScreen: isSharingScreenProp, hideMuteState = false, hideName = false, hideOverlays = false, className, avatarURL}: Props) {
     const session = useSelector((state: GlobalState) => sessionsInCurrentCallMap(state)?.[sessionID]);
     const profile = useSelector((state: GlobalState) => (session ? getUser(state, session.user_id) : undefined));
     const connectionState = useSelector((state: GlobalState) => connectionStateForSession(state, sessionID));
@@ -51,6 +52,7 @@ export default function ConnectedVideoTile({sessionID, size, isSelf = false, isS
             hideName={hideName}
             hideOverlays={hideOverlays}
             className={className}
+            avatarURL={avatarURL}
         />
     );
 }

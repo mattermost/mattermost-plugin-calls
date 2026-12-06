@@ -166,6 +166,11 @@ describe('VideoTile', () => {
         expect(screen.getByAltText('user profile image')).toHaveAttribute('src', '/api/v4/users/user-1/image');
     });
 
+    test('uses the given avatar URL instead of the server picture', () => {
+        renderTile({avatarURL: 'blob:avatar'});
+        expect(screen.getByAltText('marco profile image')).toHaveAttribute('src', 'blob:avatar');
+    });
+
     test('resumes the paused video once the connection recovers', () => {
         const track = makeTrack();
         const {container, rerender, allProps} = renderTile({cameraState: CameraState.Ready, track, connectionState: 'reconnecting'});
