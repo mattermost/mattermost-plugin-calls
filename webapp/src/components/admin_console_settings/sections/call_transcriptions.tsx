@@ -16,21 +16,16 @@ export default function CallTranscriptionsSection(props: {settingsList: React.Re
     const {formatMessage} = useIntl();
     const cloud = useSelector(isCloud);
     const restricted = useSelector(isOnPremNotEnterprise);
-    const recordingEnabled = useSelector(recordingsEnabled);
     const fips = useSelector(isFIPSEnabled);
+    const recordingEnabled = useSelector(recordingsEnabled);
 
-    if (restricted || cloud) {
+    // The call recordings section explains why these features are off in FIPS mode.
+    if (restricted || cloud || fips) {
         return null;
     }
 
-    let subtitleMsg;
-    if (fips) {
-        subtitleMsg = formatMessage({defaultMessage: 'Allows calls to be transcribed to text files. Call transcriptions aren\'t available when Mattermost runs in FIPS mode'});
-    } else if (recordingEnabled) {
-        subtitleMsg = formatMessage({defaultMessage: 'Allows calls to be transcribed to text files. Recordings must be enabled'});
-    } else {
-        subtitleMsg = formatMessage({defaultMessage: 'Allows calls to be transcribed to text files. To enable call transcriptions, recordings must be enabled first'});
-    }
+    const subtitleMsg = recordingEnabled ? formatMessage({defaultMessage: 'Allows calls to be transcribed to text files. Recordings must be enabled'}) :
+        formatMessage({defaultMessage: 'Allows calls to be transcribed to text files. To enable call transcriptions, recordings must be enabled first'});
 
     const subtitle = recordingEnabled ? (
         <div className='section-subtitle'>
