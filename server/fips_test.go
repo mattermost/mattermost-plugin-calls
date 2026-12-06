@@ -8,6 +8,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -171,4 +172,21 @@ func TestHandleRecordingActionFIPS(t *testing.T) {
 	var res httpResponse
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&res))
 	require.Equal(t, errFIPSRecordingsUnavailable, res.Msg)
+}
+
+func TestOnActivateLogsFIPSMode(t *testing.T) {
+	for _, fips := range []bool{false, true} {
+		setFIPSEnabled(t, fips)
+		t.Setenv("MM_CALLS_DISABLE", "")
+
+		mockAPI := &pluginMocks.MockAPI{}
+		mockAPI.On("LogDebug", "activating", "origin", mock.AnythingOfType("string")).Maybe()
+		mockAPI.On("LogInfo", "FIPS mode status", "origin", mock.AnythingOfType("string"), "fips_mode", fips).Once()
+		// Stop activation right after the FIPS log line.
+		mockAPI.On("GetBundlePath").Return("", errors.New("no bundle")).Once()
+
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}}
+		require.EqualError(t, p.OnActivate(), "failed to get bundle path: no bundle")
+		mockAPI.AssertExpectations(t)
+	}
 }
