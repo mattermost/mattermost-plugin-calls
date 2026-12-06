@@ -13,7 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  COMPOSE_PROJECT_NAME: "${{ github.run_id }}_e2e_1"
   # Control testing parallelism
   PARALLELISM: 1
   MM_SERVER_IMAGE_TAG: release-12.0
