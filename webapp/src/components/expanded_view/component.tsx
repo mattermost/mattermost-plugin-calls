@@ -96,7 +96,7 @@ import styled, {createGlobalStyle, css} from 'styled-components';
 import {MORPH_FADE_MS, MORPH_STEP_MS} from './avatar_morph';
 import CallHeader, {HeaderWarning} from './call_header';
 import {CallSettingsButton} from './call_settings';
-import {chatDrawerCloseMotion, isChatDrawerCloseRequest, TemporaryClassChatDrawerOpenMotion} from './chat_drawer_motion';
+import {chatDrawerCloseMotion, DRAWER_ID, isChatDrawerCloseRequest, TemporaryClassChatDrawerOpenMotion} from './chat_drawer_motion';
 import ControlsButton, {CallThreadIcon, MentionsCounter, UnreadDot} from './controls_button';
 import DMVideoStage from './dm_video_stage';
 import GlobalBanner from './global_banner';
@@ -200,7 +200,7 @@ const OWN_CONNECTION_MESSAGES: Record<Exclude<ConnectionState, 'good'>, MessageD
 // The host webapp renders the reply box asynchronously, so it may take a moment to appear.
 const CHAT_FOCUS_ATTEMPTS = 20;
 const CHAT_FOCUS_INTERVAL_MS = 50;
-const CHAT_INPUT_SELECTOR = '#sidebar-right textarea, #sidebar-right [contenteditable="true"]';
+const CHAT_INPUT_SELECTOR = `#${DRAWER_ID} textarea, #${DRAWER_ID} [contenteditable="true"]`;
 
 const StyledMediaController = styled(MediaController)`
     width: 100%;
@@ -763,7 +763,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
             // Only take focus back when it was in the panel that just closed, or was lost with it.
             const active = document.activeElement;
-            if (!active || active === document.body || document.getElementById('sidebar-right')?.contains(active)) {
+            if (!active || active === document.body || document.getElementById(DRAWER_ID)?.contains(active)) {
                 document.getElementById('calls-popout-chat-button')?.focus();
             }
         }
@@ -1827,9 +1827,6 @@ const ExpandedViewGlobalsStyle = createGlobalStyle<{ callThreadSelected: boolean
         #sidebar-right {
             border: 0;
         }
-
-        // Keeps the drawer from showing a horizontal scrollbar while it is still off the right edge.
-        overflow-x: hidden;
     }
 `;
 

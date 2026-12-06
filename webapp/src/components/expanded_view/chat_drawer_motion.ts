@@ -7,11 +7,10 @@ import {isMac} from 'src/shortcuts';
 
 import {prefersReducedMotion} from './self_view/self_view_position';
 
-const DRAWER_ID = 'sidebar-right';
+export const DRAWER_ID = 'sidebar-right';
 
-// Opening starts gently and finishes quickly; closing starts gently and leaves quickly.
-export const DRAWER_OPEN_TRANSITION = {duration: 0.3, ease: [0.3, 0, 0.8, 0.15]} as const;
-export const DRAWER_CLOSE_TRANSITION = {duration: 0.3, ease: [0.3, 0, 0.8, 0.15]} as const;
+// Starts gently and finishes quickly, whether the drawer is opening or closing.
+export const DRAWER_SLIDE_TRANSITION = {duration: 0.3, ease: [0.3, 0, 0.8, 0.15]} as const;
 
 const noop = (): void => undefined;
 
@@ -29,13 +28,13 @@ const DRAWER_FADE_TRANSITION = {duration: 0.15, ease: 'easeOut'} as const;
 
 const fade = (drawer: HTMLElement, opacity: number) => animate(drawer, {opacity}, DRAWER_FADE_TRANSITION);
 
-const slide = (drawer: HTMLElement, toWidth: number, transition: typeof DRAWER_OPEN_TRANSITION) => {
+const slide = (drawer: HTMLElement, toWidth: number) => {
     // Core animates the drawer's width and, on narrow windows, everything; that would fight this.
     drawer.style.transition = 'none';
     drawer.style.overflow = 'hidden';
     drawer.style.minWidth = '0px';
     drawer.style.maxWidth = 'none';
-    return animate(drawer, {width: `${toWidth}px`}, transition);
+    return animate(drawer, {width: `${toWidth}px`}, DRAWER_SLIDE_TRANSITION);
 };
 
 const slideIn = (drawer: HTMLElement) => {
@@ -46,7 +45,7 @@ const slideIn = (drawer: HTMLElement) => {
 
     drawer.style.width = '0px';
     drawer.style.opacity = '0';
-    const controls = slide(drawer, width, DRAWER_OPEN_TRANSITION);
+    const controls = slide(drawer, width);
     controls.then(() => fade(drawer, 1)).then(() => resetDrawer(drawer));
 
     return () => {
@@ -57,24 +56,24 @@ const slideIn = (drawer: HTMLElement) => {
 
 // The chat panel is rendered by the Mattermost webapp, so it may not exist yet when chat opens.
 const slideInWhenPresent = () => {
-    const drawer = document.getElementById(DRAWER_ID);
-    if (drawer) {
-        return slideIn(drawer);
-    }
-
-    let stop = noop;
-    const observer = new MutationObserver(() => {
-        const found = document.getElementById(DRAWER_ID);
-        if (found) {
+    let stop: typeof noop | undefined;
+    const observer = new MutationObserver(() => tryStart());
+    const tryStart = () => {
+        const drawer = document.getElementById(DRAWER_ID);
+        if (drawer) {
             observer.disconnect();
-            stop = slideIn(found);
+            stop = slideIn(drawer);
         }
-    });
-    observer.observe(document.body, {childList: true, subtree: true});
+    };
+
+    tryStart();
+    if (!stop) {
+        observer.observe(document.body, {childList: true, subtree: true});
+    }
 
     return () => {
         observer.disconnect();
-        stop();
+        stop?.();
     };
 };
 
@@ -87,7 +86,7 @@ export const chatDrawerCloseMotion = async () => {
     }
 
     await fade(drawer, 0);
-    await slide(drawer, 0, DRAWER_CLOSE_TRANSITION);
+    await slide(drawer, 0);
 };
 
 // Core closes the panel from its own X button and from Ctrl/Cmd+. without asking us first.
