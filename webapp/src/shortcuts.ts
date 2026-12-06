@@ -60,7 +60,8 @@ export const reverseKeyMappings = (() => {
     return map;
 })();
 
-export function keyToAction(scope: string, ev: KeyboardEvent) {
+// Looks up the action without claiming the event, for handlers that may still let it through.
+export function actionForKey(scope: string, ev: KeyboardEvent): string | null {
     if (!ev.key || !ev.code) {
         return null;
     }
@@ -74,7 +75,11 @@ export function keyToAction(scope: string, ev: KeyboardEvent) {
 
     // We give precedence to ev.key to potentially support other keyboard
     // layouts but also fallback on checking ev.code if the mapping is not found.
-    const action = keyMappings[scope][mapKey] || keyMappings[scope][mapCode];
+    return keyMappings[scope][mapKey] || keyMappings[scope][mapCode] || null;
+}
+
+export function keyToAction(scope: string, ev: KeyboardEvent) {
+    const action = actionForKey(scope, ev);
 
     if (action) {
         ev.preventDefault();

@@ -56,6 +56,7 @@ import {getOwnSharingText} from 'src/components/share_surface_text';
 import {CallAlertConfigs, DEGRADED_CALL_QUALITY_ALERT_WAIT} from 'src/constants';
 import {logDebug, logErr} from 'src/log';
 import {
+    actionForKey,
     keyToAction,
     LEAVE_CALL,
     MAKE_REACTION,
@@ -460,6 +461,11 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
 
         if (isActiveElementInteractable() && !this.expandedRootRef.current?.contains(document.activeElement)) {
+            return;
+        }
+
+        // Space presses the focused control, so push to talk only takes it when nothing claims it.
+        if (actionForKey('popout', ev) === PUSH_TO_TALK && spaceActivatesActiveElement()) {
             return;
         }
 
@@ -1627,10 +1633,11 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                     overlay={<Tooltip id='calls-popout-leave-button-tooltip'>{leaveCallTooltipText}</Tooltip>}
                                 >
                                     <LeaveCallButton
+                                        as='button'
+                                        type='button'
                                         id='calls-popout-leave-button'
                                         $isActive={false}
                                         onClick={this.onDisconnectClick}
-                                        role='button'
                                         aria-label={leaveCallTooltipText}
                                     >
                                         <LeaveCallIcon style={{fill: 'white', width: '20px', height: '20px'}}/>
@@ -1731,6 +1738,13 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         );
     }
 }
+
+const SPACE_ACTIVATED_ROLES = ['button', 'checkbox', 'switch', 'radio', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'tab'];
+
+export const spaceActivatesActiveElement = () => {
+    const role = document.activeElement?.getAttribute('role');
+    return isActiveElementInteractable() || Boolean(role && SPACE_ACTIVATED_ROLES.includes(role));
+};
 
 export const isActiveElementInteractable = () => {
     const el = document.activeElement;

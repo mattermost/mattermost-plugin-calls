@@ -305,6 +305,61 @@ describe('ExpandedView mic shortcuts', () => {
         view.handleKBShortcuts(pushToTalk());
         expect(callsClient.unmute).toHaveBeenCalledTimes(2);
     });
+
+    describe('with focus inside the call window', () => {
+        const focusInRoot = (view: {expandedRootRef: {current: HTMLElement | null}}, el: HTMLElement) => {
+            const root = document.createElement('div');
+            root.appendChild(el);
+            document.body.appendChild(root);
+            view.expandedRootRef = {current: root};
+            el.tabIndex = 0;
+            el.focus();
+        };
+
+        const withRole = (role: string) => {
+            const el = document.createElement('div');
+            el.setAttribute('role', role);
+            return el;
+        };
+
+        afterEach(() => {
+            document.body.innerHTML = '';
+        });
+
+        test.each([
+            ['a button', () => document.createElement('button')],
+            ['a role=button element', () => withRole('button')],
+            ['a menu radio item', () => withRole('menuitemradio')],
+            ['a radio', () => withRole('radio')],
+        ])('Space presses %s instead of starting push to talk', (_, makeElement) => {
+            const {view, callsClient} = createView('ready', false);
+            focusInRoot(view, makeElement());
+            const ev = new KeyboardEvent('keydown', {key: ' ', code: 'Space', cancelable: true});
+
+            view.handleKBShortcuts(ev);
+
+            expect(callsClient.unmute).not.toHaveBeenCalled();
+            expect(ev.defaultPrevented).toBe(false);
+        });
+
+        test('Space still starts push to talk on an element it does not press, like the self view', () => {
+            const {view, callsClient} = createView('ready', false);
+            focusInRoot(view, withRole('group'));
+
+            view.handleKBShortcuts(pushToTalk());
+
+            expect(callsClient.unmute).toHaveBeenCalledTimes(1);
+        });
+
+        test('the mute shortcut still works with a button focused', () => {
+            const {view, callsClient} = createView('ready', false);
+            focusInRoot(view, document.createElement('button'));
+
+            view.handleKBShortcuts(muteShortcut());
+
+            expect(callsClient.unmute).toHaveBeenCalledTimes(1);
+        });
+    });
 });
 
 describe('ExpandedView in a direct message video call', () => {
@@ -434,6 +489,10 @@ describe('ExpandedView in a direct message video call', () => {
 
         expect(banner.props.bannerText).toBe(CallAlertConfigs.remoteAudioPlaybackBlocked.bannerText);
         expect(banner.props.onClose).toBeUndefined();
+    });
+
+    test('renders Leave as a real button, so it is in the tab order', () => {
+        expect(findElement(makeView().render(), byID('calls-popout-leave-button'))?.props).toMatchObject({as: 'button', type: 'button'});
     });
 
     test('leaves the participant count out of the header in a direct message', () => {
