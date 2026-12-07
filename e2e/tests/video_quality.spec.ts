@@ -65,7 +65,19 @@ test.describe('video quality in direct message calls', {tag: '@livekit'}, () => 
         await caller.page.locator('#share-screen').click();
         await expect(callee.page.locator('#screen-player')).toBeVisible();
 
-        await callee.expectRemoteVideoFrameSize('screen_share', shareSourceSize);
+        try {
+            await callee.expectRemoteVideoFrameSize('screen_share', shareSourceSize);
+        } finally {
+            // Which copy was sent and why tells a stuck subscription (MM-69110) from a sender that cut resolution.
+            await test.info().attach('screen-share-video.json', {
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    sender: await caller.describeLocalVideo('screen_share'),
+                    senderCamera: await caller.describeLocalVideo('camera'),
+                    receiver: await callee.describeRemoteVideo('screen_share'),
+                }, null, 2),
+            });
+        }
         await callee.expectVideoElementSize(callee.page.locator('#screen-player'), shareSourceSize);
 
         const calleePopout = await callee.openPopout();
@@ -79,10 +91,8 @@ test.describe('video quality in direct message calls', {tag: '@livekit'}, () => 
     });
 });
 
-// Replaces the screen picker with a canvas of a known size. Like a real screen it is mostly still:
-// the page is drawn once and only a clock changes, so the encoder keeps sending frames without
-// needing more bandwidth than a busy CI runner has. Repainting the whole frame every tick made
-// LiveKit forward the half-size simulcast layer instead.
+// Replaces the screen picker with a canvas of a known size that keeps changing, so the encoder
+// keeps sending frames.
 async function stubDisplayMedia(page: Page, size: {width: number, height: number}) {
     await page.evaluate(({width, height}) => {
         navigator.mediaDevices.getDisplayMedia = async () => {
@@ -90,28 +100,18 @@ async function stubDisplayMedia(page: Page, size: {width: number, height: number
             canvas.width = width;
             canvas.height = height;
             const ctx2d = canvas.getContext('2d');
-            if (ctx2d) {
-                ctx2d.fillStyle = 'white';
-                ctx2d.fillRect(0, 0, width, height);
-                ctx2d.fillStyle = 'black';
-                ctx2d.font = '24px monospace';
-                for (let y = 40; y < height; y += 40) {
-                    ctx2d.fillText(`line ${y / 40} of a shared document at ${width}x${height}`, 40, y);
-                }
-            }
-            const clock = {x: width - 520, y: 0, width: 520, height: 60};
-            const tick = () => {
+            const draw = () => {
                 if (ctx2d) {
-                    ctx2d.fillStyle = 'navy';
-                    ctx2d.fillRect(clock.x, clock.y, clock.width, clock.height);
+                    ctx2d.fillStyle = `hsl(${Date.now() % 360}, 60%, 50%)`;
+                    ctx2d.fillRect(0, 0, width, height);
                     ctx2d.fillStyle = 'white';
-                    ctx2d.font = '32px monospace';
-                    ctx2d.fillText(new Date().toISOString(), clock.x + 16, clock.y + 42);
+                    ctx2d.font = '48px sans-serif';
+                    ctx2d.fillText(new Date().toISOString(), 40, height / 2);
                 }
+                requestAnimationFrame(draw);
             };
-            tick();
-            setInterval(tick, 1000 / 15);
-            return canvas.captureStream(15);
+            draw();
+            return canvas.captureStream(30);
         };
     }, size);
 }

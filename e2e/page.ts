@@ -544,6 +544,64 @@ export default class PlaywrightDevPage {
         }, source);
     }
 
+    // What this page asks LiveKit for and what arrives, for a failure report.
+    async describeRemoteVideo(source: RemoteVideoSource) {
+        return this.page.evaluate(async (trackSource) => {
+            const callsClient = window.opener?.callsClient ?? window.callsClient;
+            const participants = Array.from(callsClient?.room?.remoteParticipants.values() ?? []) as any[];
+            for (const p of participants) {
+                const pub = p.getTrackPublication(trackSource);
+                const receiver: RTCRtpReceiver | undefined = pub?.videoTrack?.receiver;
+                if (!pub) {
+                    continue;
+                }
+                const inbound = [];
+                if (receiver) {
+                    // eslint-disable-next-line no-await-in-loop
+                    for (const r of (await receiver.getStats()).values()) {
+                        if (r.type === 'inbound-rtp' && r.kind === 'video') {
+                            inbound.push({frameWidth: r.frameWidth, frameHeight: r.frameHeight, framesPerSecond: r.framesPerSecond, bytesReceived: r.bytesReceived});
+                        }
+                    }
+                }
+                return {requestedQuality: pub.videoQuality, subscriptionStatus: pub.subscriptionStatus, dimensions: pub.dimensions, simulcasted: pub.simulcasted, inbound};
+            }
+            return null;
+        }, source);
+    }
+
+    // What this page encodes for its own track, per simulcast layer, with the browser's reason for any cut.
+    async describeLocalVideo(source: RemoteVideoSource) {
+        return this.page.evaluate(async (trackSource) => {
+            const callsClient = window.opener?.callsClient ?? window.callsClient;
+            const pub = callsClient?.room?.localParticipant.getTrackPublication(trackSource);
+            const sender: RTCRtpSender | undefined = pub?.track?.sender;
+            if (!sender) {
+                return null;
+            }
+            const layers = [];
+            let availableOutgoingBitrate;
+            for (const r of (await sender.getStats()).values()) {
+                if (r.type === 'outbound-rtp') {
+                    layers.push({
+                        rid: r.rid,
+                        active: r.active,
+                        frameWidth: r.frameWidth,
+                        frameHeight: r.frameHeight,
+                        framesPerSecond: r.framesPerSecond,
+                        targetBitrate: r.targetBitrate,
+                        qualityLimitationReason: r.qualityLimitationReason,
+                        qualityLimitationDurations: r.qualityLimitationDurations,
+                    });
+                }
+                if (r.type === 'candidate-pair' && r.nominated) {
+                    availableOutgoingBitrate = r.availableOutgoingBitrate;
+                }
+            }
+            return {encodings: sender.getParameters().encodings, layers, availableOutgoingBitrate};
+        }, source);
+    }
+
     // Polls rather than reading once: WebRTC starts below the target size and scales up as bandwidth estimation ramps.
     async expectRemoteVideoFrameSize(source: RemoteVideoSource, min: FrameSize) {
         await expectFrameSize(() => this.getRemoteVideoFrameSize(source), min, `received ${source} video`);
