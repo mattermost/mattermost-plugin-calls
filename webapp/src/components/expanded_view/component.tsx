@@ -1311,8 +1311,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
         const isRecording = isHost && this.props.isRecording;
 
-        const recordTooltipText = isRecording ? formatMessage({defaultMessage: 'Stop recording'}) : formatMessage({defaultMessage: 'Record call'});
-        const RecordIcon = isRecording ? RecordSquareIcon : RecordCircleIcon;
         const ShareIcon = isSharing ? UnshareScreenIcon : ShareScreenIcon;
 
         // A ringing DM call hasn't been answered yet, so hanging up cancels it rather than leaving it.
@@ -1332,7 +1330,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const callName = this.props.connectedDMUser ? getUserDisplayName(this.props.connectedDMUser) : this.props.channelDisplayName;
         const micDevices = getSelectableDevices(this.state.audioInputs);
         const speakerDevices = getSelectableDevices(this.state.audioOutputs);
-        const recordItem = videoMode && isHost && this.props.recordingsEnabled ? {
+        const recordItem = isHost && this.props.recordingsEnabled ? {
             isRecording,
             disabled: this.props.isDMCalling,
             onToggle: () => this.onRecordToggle(),
@@ -1551,23 +1549,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                 isHandRaised={this.isHandRaised()}
                                 hideRaiseHand={isDM}
                             />
-
-                            {!videoMode && isHost && this.props.recordingsEnabled &&
-                                <ControlsButton
-                                    id='calls-popout-record-button'
-                                    ariaLabel={recordTooltipText}
-                                    onToggle={() => this.onRecordToggle()}
-                                    disabled={this.props.isDMCalling}
-                                    tooltipText={recordTooltipText}
-                                    // eslint-disable-next-line no-undefined
-                                    shortcut={reverseKeyMappings.popout[RECORDING_TOGGLE][0]}
-                                    bgColor={isRecording ? 'rgba(var(--dnd-indicator-rgb), 0.16)' : ''}
-                                    bgColorHover={isRecording ? 'rgba(var(--dnd-indicator-rgb), 0.20)' : ''}
-                                    iconFill={isRecording ? 'rgba(var(--dnd-indicator-rgb), 0.80)' : ''}
-                                    iconFillHover={isRecording ? 'var(--dnd-indicator)' : ''}
-                                    icon={<RecordIcon style={{width: '20px', height: '20px'}}/>}
-                                />
-                            }
 
                             {globalRhsSupported && (
                                 <ControlsButton
