@@ -217,14 +217,16 @@ func (p *Plugin) OnDeactivate() error {
 	// calls and the second by the SQL settings' QueryTimeout.
 	p.publisherWg.Wait()
 
-	if err := p.store.Close(); err != nil {
-		p.LogError(err.Error())
-	}
-
+	// cleanUpState ends any calls still active on this node and reads and writes
+	// the store throughout, so it has to run before the store is closed below.
 	if p.isSingleHandler() {
 		if err := p.cleanUpState(); err != nil {
 			p.LogError(err.Error())
 		}
+	}
+
+	if err := p.store.Close(); err != nil {
+		p.LogError(err.Error())
 	}
 
 	if err := p.unregisterCommands(); err != nil {

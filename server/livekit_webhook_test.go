@@ -80,7 +80,7 @@ func TestLiveKitParticipantWebhooks(t *testing.T) {
 			Type: model.ChannelTypeOpen,
 		}, nil).Maybe()
 		for _, method := range []string{"LogDebug", "LogInfo", "LogWarn", "LogError"} {
-			for n := 1; n <= 20; n++ {
+			for n := 1; n <= 24; n++ {
 				args := make([]any, n)
 				for i := range args {
 					args[i] = mock.Anything
@@ -558,7 +558,7 @@ func TestLiveKitTrackWebhooks(t *testing.T) {
 			Type: model.ChannelTypeOpen,
 		}, nil).Maybe()
 		for _, method := range []string{"LogDebug", "LogInfo", "LogWarn", "LogError"} {
-			for n := 1; n <= 20; n++ {
+			for n := 1; n <= 24; n++ {
 				args := make([]any, n)
 				for i := range args {
 					args[i] = mock.Anything

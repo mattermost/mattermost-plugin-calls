@@ -204,6 +204,9 @@ func (p *Plugin) addUserSession(state *callState, callsEnabled *bool, userID, co
 			"channelID", channelID,
 			"userID", userID,
 			"nodeID", p.nodeID)
+		// Log the friendly channel name once, keyed by call ID, so the "call
+		// ended" attendance line needs no channel lookup under the call lock.
+		p.logCallStarted(&state.Call)
 	} else {
 		if err := p.store.UpdateCall(&state.Call); err != nil {
 			return nil, fmt.Errorf("%w: failed to update call: %w", errStoreFailure, err)
@@ -548,6 +551,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 			"nodeID", p.nodeID,
 			"reason", "last_left",
 			"sessionCount", 0)
+		p.logCallAttendance(&state.Call)
 
 		p.publishCallEnd(channelID, state.Call.ID, endReason)
 
