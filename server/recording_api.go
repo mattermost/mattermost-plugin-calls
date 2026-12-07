@@ -176,10 +176,23 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 		if err := p.startTranscribingJob(state, callID, userID, trID); err != nil {
 			p.LogError("failed to start transcribing job", "callID", callID, "err", err.Error())
 			if errors.Is(err, errTranscriptionSuperseded) {
-				// The recording itself didn't fail so we must not relay an error for it.
-				// It may still be active so we need to check that the bot joins.
-				go p.recJobTimeoutChecker(callID, recJobID)
+				// The lock was released in the meantime so we need the latest state. Jobs are
+				// coupled so if our recording is still active we stop it as well.
+				recID := recState.ID
 				recState = nil
+				state, stateErr := p.getCallState(callID, true)
+				if stateErr != nil {
+					p.LogError("failed to get call state", "callID", callID, "err", stateErr.Error())
+				} else if state != nil && state.Recording != nil && state.Recording.ID == recID {
+					// The bot may have already recorded something so we need the metadata
+					// for when it posts the file.
+					if err := p.saveRecordingMetadata(state.Call.PostID, recID, ""); err != nil {
+						p.LogError("failed to save recording metadata", "err", err.Error())
+					}
+					if _, _, err := p.stopRecordingJob(state, callID); err != nil {
+						p.LogError("failed to stop recording job", "callID", callID, "err", err.Error())
+					}
+				}
 				return nil, http.StatusForbidden, fmt.Errorf("failed to start transcribing job: %w", err)
 			}
 			return nil, http.StatusInternalServerError, fmt.Errorf("failed to start transcribing job: %w", err)
