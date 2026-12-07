@@ -190,6 +190,15 @@ export async function acquireLock(lockID: string) {
     throw new Error('timed out acquiring lock');
 }
 
+// Waits for the lock without spending the test's own time on the wait: other specs can hold the
+// config lock for minutes, so the test gets its full timeout from the moment the lock is held.
+export async function acquireLockForTest(lockID: string, testTimeout: number, maxWait = 15 * 60 * 1000) {
+    const started = Date.now();
+    test.setTimeout(maxWait + testTimeout);
+    await acquireLock(lockID);
+    test.setTimeout((Date.now() - started) + testTimeout);
+}
+
 export function releaseLock(lockID: string) {
     // Release lock
     fs.rmdirSync(`/tmp/${lockID}`);

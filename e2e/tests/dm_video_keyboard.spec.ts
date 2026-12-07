@@ -5,7 +5,7 @@ import {expect, Locator, Page, test} from '@playwright/test';
 
 import {apiSetEnableDMVideo} from '../config';
 import PlaywrightDevPage from '../page';
-import {acquireLock, getUsernamesForTest, getUserStoragesForTest, newUserPageInBrowser, releaseLock} from '../utils';
+import {acquireLockForTest, getUsernamesForTest, getUserStoragesForTest, newUserPageInBrowser, releaseLock} from '../utils';
 
 const userStorages = getUserStoragesForTest();
 const usernames = getUsernamesForTest();
@@ -16,8 +16,7 @@ test.describe('video calls in direct messages with the keyboard only', {tag: '@l
     let lockHeld = false;
 
     test.beforeEach(async () => {
-        test.setTimeout(200000);
-        await acquireLock('calls-config-lock');
+        await acquireLockForTest('calls-config-lock', 200000);
         lockHeld = true;
         await apiSetEnableDMVideo(true);
     });

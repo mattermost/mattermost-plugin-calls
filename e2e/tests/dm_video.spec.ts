@@ -6,7 +6,7 @@ import {expect, Page, test} from '@playwright/test';
 import {apiSetEnableDMVideo} from '../config';
 import PlaywrightDevPage from '../page';
 import {
-    acquireLock,
+    acquireLockForTest,
     endDMCall,
     getUsernamesForTest,
     getUserStoragesForTest,
@@ -29,8 +29,7 @@ test.describe('video calls in direct messages', {tag: '@livekit'}, () => {
     let lockHeld = false;
 
     test.beforeEach(async () => {
-        test.setTimeout(200000);
-        await acquireLock('calls-config-lock');
+        await acquireLockForTest('calls-config-lock', 200000);
         lockHeld = true;
         await apiSetEnableDMVideo(true);
     });
