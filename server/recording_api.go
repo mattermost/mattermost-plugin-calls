@@ -189,6 +189,8 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 				// coupled so if our recording is still active we stop it as well.
 				recID := recState.ID
 				recState = nil
+				// Stopping it can fail so we still need to check that the bot joins.
+				go p.recJobTimeoutChecker(callID, recJobID)
 				state, stateErr := p.getCallState(callID, true)
 				if stateErr != nil {
 					p.LogError("failed to get call state", "callID", callID, "err", stateErr.Error())
