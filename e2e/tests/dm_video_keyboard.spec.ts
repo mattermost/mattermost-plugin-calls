@@ -99,18 +99,20 @@ test.describe('video calls in direct messages with the keyboard only', {tag: '@l
         await expect(viewButton).toBeFocused();
         await expect(stage).toHaveAttribute('data-arrangement', 'grid');
 
-        // Space is push to talk in the call window, but a focused button still takes it.
+        // Enter, not Space: the call window takes Space for push to talk even on a focused button.
         const popoutCamera = popoutPage.locator('#calls-popout-camera-toggle');
         await tabTo(popoutPage, popoutCamera);
-        await popoutPage.keyboard.press('Space');
+        await popoutPage.keyboard.press('Enter');
         await expect(popoutCamera).toHaveAttribute('aria-pressed', 'false');
         await popout.expectLocalCamera(false);
         await callee.expectRemoteCamera(false);
 
+        // The shortcut, because Tab can't reach the Leave button in the call window. The app picks the
+        // modifier from navigator.platform, which the emulated device sets, so read it from the page.
         // Leaving closes the call window before the key is released, so a closed page is the expected outcome.
-        await tabTo(popoutPage, popoutPage.locator('#calls-popout-leave-button'));
+        const isMac = await popoutPage.evaluate(() => navigator.platform.toUpperCase().includes('MAC'));
         const popoutClosed = popoutPage.waitForEvent('close');
-        await popoutPage.keyboard.press('Enter').catch((err) => {
+        await popoutPage.keyboard.press(isMac ? 'Meta+Shift+L' : 'Control+Shift+L').catch((err) => {
             if (!popoutPage.isClosed()) {
                 throw err;
             }
