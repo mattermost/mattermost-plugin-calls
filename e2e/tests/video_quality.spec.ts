@@ -61,31 +61,26 @@ test.describe('video quality in direct message calls', {tag: '@livekit'}, () => 
     test('screen share keeps its full resolution in the widget and the call window', async ({page, browser}) => {
         const {caller, callee} = await startDMCall(page, browser);
 
-        // Share before the camera is on: a CI runner's sender has about 2.5 Mbps, and with a camera
-        // as well Chrome drops the full-size simulcast layer for lack of bandwidth. That is the
-        // sender's link, not the viewer, so it would hide what this test is for.
+        // Camera and share together on a CI runner's limited upload (about 2.5 Mbps): the share has
+        // priority, so it keeps its full size and the camera gives way.
+        await caller.toggleCamera();
         await stubDisplayMedia(caller.page, shareSourceSize);
         await caller.page.locator('#share-screen').click();
         await expect(callee.page.locator('#screen-player')).toBeVisible();
 
-        const calleePopout = await withVideoReport(caller, callee, 'screen_share', async () => {
+        await withVideoReport(caller, callee, 'screen_share', async () => {
             await callee.expectRemoteVideoQualityHigh('screen_share');
             await callee.expectRemoteVideoFrameSize('screen_share', shareSourceSize);
             await callee.expectVideoElementSize(callee.page.locator('#screen-player'), shareSourceSize);
 
-            const popout = await callee.openPopout();
-            await popout.expectRemoteVideoQualityHigh('screen_share');
-            await popout.expectRemoteVideoFrameSize('screen_share', shareSourceSize);
-            await popout.expectVideoElementSize(popout.page.locator('#screen-player'), shareSourceSize);
-            return popout;
+            const calleePopout = await callee.openPopout();
+            await calleePopout.expectRemoteVideoQualityHigh('screen_share');
+            await calleePopout.expectRemoteVideoFrameSize('screen_share', shareSourceSize);
+            await calleePopout.expectVideoElementSize(calleePopout.page.locator('#screen-player'), shareSourceSize);
         });
 
-        // With the camera on too, both views still ask for the full-size share (MM-69110), and the
-        // camera keeps its own 720p.
-        await caller.toggleCamera();
-        await callee.expectRemoteVideoFrameSize('camera', camera720p);
-        await callee.expectRemoteVideoQualityHigh('screen_share');
-        await calleePopout.expectRemoteVideoQualityHigh('screen_share');
+        // The camera may soften while the share runs, but keeps arriving.
+        await callee.expectRemoteCamera(true);
 
         await endDMCall(caller, callee);
     });

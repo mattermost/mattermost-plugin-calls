@@ -12,8 +12,10 @@ import {
     ParticipantKind,
     Room,
     RoomEvent,
+    ScreenSharePresets,
     Track,
     TrackEvent,
+    VideoPresets,
 } from 'livekit-client';
 import RestClient from 'src/clients/rest';
 import {AudioInputPermissionsErr} from 'src/components/error_modal/error_messages';
@@ -3827,11 +3829,19 @@ describe('CallClient', () => {
             }));
         });
 
-        test('publishes the camera as a single 720p stream without simulcast', () => {
+        test('publishes the camera as a single 720p stream without simulcast, at low priority', () => {
             expect(CAMERA_PUBLISH_OPTIONS).toEqual({
                 simulcast: false,
-                videoEncoding: expect.objectContaining({maxBitrate: expect.any(Number)}),
+                videoEncoding: {...VideoPresets.h720.encoding, priority: 'low'},
             });
+        });
+
+        test('publishes screen share at 1080p 15fps with priority over the camera', () => {
+            expect(Room).toHaveBeenCalledWith(expect.objectContaining({
+                publishDefaults: expect.objectContaining({
+                    screenShareEncoding: {...ScreenSharePresets.h1080fps15.encoding, priority: 'high'},
+                }),
+            }));
         });
 
         test('captures nothing from the camera on connect, and reports it as off', async () => {
