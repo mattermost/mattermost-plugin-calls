@@ -564,10 +564,36 @@ export default class PlaywrightDevPage {
                         }
                     }
                 }
-                return {requestedQuality: pub.videoQuality, subscriptionStatus: pub.subscriptionStatus, dimensions: pub.dimensions, simulcasted: pub.simulcasted, inbound};
+                return {
+                    requestedQuality: pub.videoQuality,
+                    adaptiveStream: pub.videoTrack?.isAdaptiveStream ?? null,
+                    adaptiveStreamDimensions: pub.videoDimensionsAdaptiveStream ?? null,
+                    requestedDimensions: pub.requestedVideoDimensions ?? null,
+                    subscriptionStatus: pub.subscriptionStatus,
+                    dimensions: pub.dimensions,
+                    simulcasted: pub.simulcasted,
+                    inbound,
+                };
             }
             return null;
         }, source);
+    }
+
+    // MM-69110: adaptiveStream sized the request from the widget's small preview and pinned the viewer
+    // to the lowest simulcast layer. videoQuality alone reads HIGH even then, so check that no size
+    // caps the request either. VideoQuality.HIGH is 2.
+    async expectRemoteVideoQualityHigh(source: RemoteVideoSource) {
+        await expect.poll(async () => {
+            const remote = await this.describeRemoteVideo(source);
+            return remote && {
+                requestedQuality: remote.requestedQuality,
+                adaptiveStream: remote.adaptiveStream,
+                adaptiveStreamDimensions: remote.adaptiveStreamDimensions,
+                requestedDimensions: remote.requestedDimensions,
+            };
+        }, {
+            message: `${source} video is not requested at full size`,
+        }).toEqual({requestedQuality: 2, adaptiveStream: false, adaptiveStreamDimensions: null, requestedDimensions: null});
     }
 
     // What this page encodes for its own track, per simulcast layer, with the browser's reason for any cut.

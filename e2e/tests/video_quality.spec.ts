@@ -4,6 +4,7 @@
 import {expect, Page, test} from '@playwright/test';
 
 import {apiSetEnableDMVideo} from '../config';
+import PlaywrightDevPage, {RemoteVideoSource} from '../page';
 import {acquireLock, endDMCall, getUsernamesForTest, getUserStoragesForTest, releaseLock, startDMCall} from '../utils';
 
 const userStorages = getUserStoragesForTest();
@@ -59,37 +60,53 @@ test.describe('video quality in direct message calls', {tag: '@livekit'}, () => 
 
     test('screen share keeps its full resolution in the widget and the call window', async ({page, browser}) => {
         const {caller, callee} = await startDMCall(page, browser);
-        await caller.toggleCamera();
 
+        // Share before the camera is on: a CI runner's sender has about 2.5 Mbps, and with a camera
+        // as well Chrome drops the full-size simulcast layer for lack of bandwidth. That is the
+        // sender's link, not the viewer, so it would hide what this test is for.
         await stubDisplayMedia(caller.page, shareSourceSize);
         await caller.page.locator('#share-screen').click();
         await expect(callee.page.locator('#screen-player')).toBeVisible();
 
-        try {
+        const calleePopout = await withVideoReport(caller, callee, 'screen_share', async () => {
+            await callee.expectRemoteVideoQualityHigh('screen_share');
             await callee.expectRemoteVideoFrameSize('screen_share', shareSourceSize);
-        } finally {
-            // Which copy was sent and why tells a stuck subscription (MM-69110) from a sender that cut resolution.
-            await test.info().attach('screen-share-video.json', {
-                contentType: 'application/json',
-                body: JSON.stringify({
-                    sender: await caller.describeLocalVideo('screen_share'),
-                    senderCamera: await caller.describeLocalVideo('camera'),
-                    receiver: await callee.describeRemoteVideo('screen_share'),
-                }, null, 2),
-            });
-        }
-        await callee.expectVideoElementSize(callee.page.locator('#screen-player'), shareSourceSize);
+            await callee.expectVideoElementSize(callee.page.locator('#screen-player'), shareSourceSize);
 
-        const calleePopout = await callee.openPopout();
-        await calleePopout.expectRemoteVideoFrameSize('screen_share', shareSourceSize);
-        await calleePopout.expectVideoElementSize(calleePopout.page.locator('#screen-player'), shareSourceSize);
+            const popout = await callee.openPopout();
+            await popout.expectRemoteVideoQualityHigh('screen_share');
+            await popout.expectRemoteVideoFrameSize('screen_share', shareSourceSize);
+            await popout.expectVideoElementSize(popout.page.locator('#screen-player'), shareSourceSize);
+            return popout;
+        });
 
-        // The camera keeps its own 720p next to the share.
+        // With the camera on too, both views still ask for the full-size share (MM-69110), and the
+        // camera keeps its own 720p.
+        await caller.toggleCamera();
         await callee.expectRemoteVideoFrameSize('camera', camera720p);
+        await callee.expectRemoteVideoQualityHigh('screen_share');
+        await calleePopout.expectRemoteVideoQualityHigh('screen_share');
 
         await endDMCall(caller, callee);
     });
 });
+
+// Attaches what the sender encodes and what the viewer asks for and gets, so a failure says whether
+// the viewer is stuck on a low layer (MM-69110) or the sender cut resolution, and why.
+async function withVideoReport<T>(sender: PlaywrightDevPage, viewer: PlaywrightDevPage, source: RemoteVideoSource, check: () => Promise<T>): Promise<T> {
+    try {
+        return await check();
+    } finally {
+        await test.info().attach(`${source}-video.json`, {
+            contentType: 'application/json',
+            body: JSON.stringify({
+                sender: await sender.describeLocalVideo(source),
+                senderCamera: await sender.describeLocalVideo('camera'),
+                receiver: await viewer.describeRemoteVideo(source),
+            }, null, 2),
+        });
+    }
+}
 
 // Replaces the screen picker with a canvas of a known size that keeps changing, so the encoder
 // keeps sending frames.
