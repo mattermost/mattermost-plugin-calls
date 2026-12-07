@@ -177,6 +177,8 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 			p.LogError("failed to start transcribing job", "callID", callID, "err", err.Error())
 			if errors.Is(err, errTranscriptionSuperseded) {
 				// The recording itself didn't fail so we must not relay an error for it.
+				// It may still be active so we need to check that the bot joins.
+				go p.recJobTimeoutChecker(callID, recJobID)
 				recState = nil
 				return nil, http.StatusForbidden, fmt.Errorf("failed to start transcribing job: %w", err)
 			}
