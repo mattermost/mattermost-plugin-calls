@@ -32,7 +32,9 @@ func assertGobEncodable(t *testing.T, payload map[string]any) {
 	assert.NoError(t, gob.NewEncoder(io.Discard).Encode(payload), "websocket payload must be gob-encodable")
 }
 
-func TestHandleTranscriptionJobTimeout(t *testing.T) {
+func setupTranscriptionTimeoutPlugin(t *testing.T, liveCaptions bool) (*Plugin, *[]map[string]any) {
+	t.Helper()
+
 	mockAPI := &pluginMocks.MockAPI{}
 	mockMetrics := &serverMocks.MockMetrics{}
 
@@ -49,6 +51,7 @@ func TestHandleTranscriptionJobTimeout(t *testing.T) {
 	cfg.SetDefaults()
 	cfg.EnableRecordings = model.NewPointer(true)
 	cfg.EnableTranscriptions = model.NewPointer(true)
+	cfg.EnableLiveCaptions = model.NewPointer(liveCaptions)
 	p.configuration = cfg
 
 	mockMetrics.On("IncStoreOp", mock.Anything).Maybe()
@@ -73,14 +76,20 @@ func TestHandleTranscriptionJobTimeout(t *testing.T) {
 	// encode (e.g. a named type such as public.JobType inside an interface)
 	// leaves a partial request on the connection and shuts it down for good
 	// (MM-72745).
-	var published []map[string]any
+	published := &[]map[string]any{}
 	mockAPI.On("PublishWebSocketEvent", wsEventCallJobState, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		payload := args.Get(1).(map[string]any)
 		assertGobEncodable(t, payload)
-		published = append(published, payload)
+		*published = append(*published, payload)
 	})
 
-	channelID := model.NewId()
+	return p, published
+}
+
+func createTimedOutTranscription(t *testing.T, p *Plugin, jobTypes ...public.JobType) (channelID, jobID string) {
+	t.Helper()
+
+	channelID = model.NewId()
 	call := &public.Call{
 		ID:        model.NewId(),
 		CreateAt:  time.Now().UnixMilli(),
@@ -90,25 +99,50 @@ func TestHandleTranscriptionJobTimeout(t *testing.T) {
 	}
 	require.NoError(t, p.store.CreateCall(call))
 
-	jobID := model.NewId()
-	require.NoError(t, p.store.CreateCallJob(&public.CallJob{
-		ID:        model.NewId(),
-		CallID:    call.ID,
-		Type:      public.JobTypeTranscribing,
-		CreatorID: model.NewId(),
-		InitAt:    time.Now().UnixMilli(),
-		Props:     public.CallJobProps{JobID: jobID},
-	}))
+	jobID = model.NewId()
+	for _, jobType := range jobTypes {
+		require.NoError(t, p.store.CreateCallJob(&public.CallJob{
+			ID:        model.NewId(),
+			CallID:    call.ID,
+			Type:      jobType,
+			CreatorID: model.NewId(),
+			InitAt:    time.Now().UnixMilli(),
+			Props:     public.CallJobProps{JobID: jobID},
+		}))
+	}
 
-	p.handleTranscriptionJobTimeout(channelID, jobID)
+	return channelID, jobID
+}
 
-	require.Len(t, published, 1)
-	jobState, ok := published[0]["jobState"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, string(public.JobTypeTranscribing), jobState["type"])
-	require.Equal(t, "failed to start transcriber job: timed out waiting for bot to join call", jobState["err"])
+func TestHandleTranscriptionJobTimeout(t *testing.T) {
+	t.Run("ends the transcription job and notifies clients", func(t *testing.T) {
+		p, published := setupTranscriptionTimeoutPlugin(t, false)
+		channelID, jobID := createTimedOutTranscription(t, p, public.JobTypeTranscribing)
 
-	state, err := p.getCallState(channelID, true)
-	require.NoError(t, err)
-	require.Nil(t, state.Transcription, "the transcription job should no longer be active")
+		p.handleTranscriptionJobTimeout(channelID, jobID)
+
+		require.Len(t, *published, 1)
+		jobState, ok := (*published)[0]["jobState"].(map[string]any)
+		require.True(t, ok)
+		require.Equal(t, string(public.JobTypeTranscribing), jobState["type"])
+		require.Equal(t, "failed to start transcriber job: timed out waiting for bot to join call", jobState["err"])
+
+		state, err := p.getCallState(channelID, true)
+		require.NoError(t, err)
+		require.Nil(t, state.Transcription, "the transcription job should no longer be active")
+	})
+
+	// A transcriber that never joins ends both the transcription job and the
+	// live captions job that rides along with it.
+	t.Run("ends the live captions job too", func(t *testing.T) {
+		p, _ := setupTranscriptionTimeoutPlugin(t, true)
+		channelID, jobID := createTimedOutTranscription(t, p, public.JobTypeTranscribing, public.JobTypeCaptioning)
+
+		p.handleTranscriptionJobTimeout(channelID, jobID)
+
+		state, err := p.getCallState(channelID, true)
+		require.NoError(t, err)
+		require.Nil(t, state.Transcription, "the transcription job should no longer be active")
+		require.Nil(t, state.LiveCaptions, "the live captions job should no longer be active")
+	})
 }
