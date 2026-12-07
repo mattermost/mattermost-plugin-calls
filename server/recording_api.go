@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -174,6 +175,11 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 		p.LogDebug("transcriptions enabled, starting job", "callID", callID)
 		if err := p.startTranscribingJob(state, callID, userID, trID); err != nil {
 			p.LogError("failed to start transcribing job", "callID", callID, "err", err.Error())
+			if errors.Is(err, errTranscriptionSuperseded) {
+				// The recording itself didn't fail so we must not relay an error for it.
+				recState = nil
+				return nil, http.StatusForbidden, fmt.Errorf("failed to start transcribing job: %w", err)
+			}
 			return nil, http.StatusInternalServerError, fmt.Errorf("failed to start transcribing job: %w", err)
 		}
 	}

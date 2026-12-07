@@ -626,6 +626,39 @@ func TestAddUserSession(t *testing.T) {
 		require.Equal(t, retState, retState2)
 	})
 
+	t.Run("stale state: joining fails when another node already ended the call", func(t *testing.T) {
+		defer mockAPI.AssertExpectations(t)
+		defer mockMetrics.AssertExpectations(t)
+		defer ResetTestStore(t, p.store)
+
+		mockAPI.On("GetConfig").Return(&model.Config{}, nil).Once()
+		mockAPI.On("GetLicense").Return(&model.License{
+			SkuShortName: "professional",
+		}, nil).Once()
+
+		mockMetrics.On("IncWebSocketEvent", "out", wsEventCallHostChanged).Once()
+		mockAPI.On("PublishWebSocketEvent", wsEventCallHostChanged, mock.Anything,
+			&model.WebsocketBroadcast{UserId: "userA", ChannelId: "channelID", ReliableClusterSend: true}).Once()
+
+		// Start call
+		state, err := p.addUserSession(nil, model.NewPointer(true), "userA", "connA", "channelID", "", model.ChannelTypeOpen)
+		require.NoError(t, err)
+		require.NotNil(t, state)
+
+		// Another node ends the call while this node is holding the state above.
+		endedCall, err := p.store.GetCall(state.Call.ID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		endedCall.EndAt = time.Now().UnixMilli()
+		require.NoError(t, p.store.UpdateCall(endedCall))
+
+		_, err = p.addUserSession(state, model.NewPointer(true), "userB", "connB", "channelID", "", model.ChannelTypeOpen)
+		require.EqualError(t, err, "call has ended")
+
+		sessions, err := p.store.GetCallSessions(state.Call.ID, db.GetCallSessionOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.NotContains(t, sessions, "connB")
+	})
+
 	t.Run("allow calls in DMs only when unlicensed", func(t *testing.T) {
 		defer mockAPI.AssertExpectations(t)
 		defer mockMetrics.AssertExpectations(t)

@@ -235,6 +235,16 @@ func (p *Plugin) addUserSession(state *callState, callsEnabled *bool, userID, co
 		if err := p.store.UpdateCall(&state.Call); err != nil {
 			return nil, fmt.Errorf("failed to update call: %w", err)
 		}
+
+		// The call may have been ended by another node after we read the state, in which
+		// case the update above was a no-op and the session must not be added.
+		call, err := p.store.GetCall(state.Call.ID, db.GetCallOpts{FromWriter: true})
+		if err != nil {
+			return nil, fmt.Errorf("failed to get call: %w", err)
+		}
+		if call.EndAt > 0 {
+			return nil, fmt.Errorf("call has ended")
+		}
 	}
 	if err := p.store.CreateCallSession(state.sessions[connID]); err != nil {
 		return nil, fmt.Errorf("failed to create call session: %w", err)
@@ -509,7 +519,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 			// UpdateCall was a no-op and that node owns the call post update.
 			if call, err := p.store.GetCall(state.Call.ID, db.GetCallOpts{FromWriter: true}); err != nil {
 				p.LogError("failed to get call", "err", err.Error(), "callID", state.Call.ID)
-			} else if call.EndAt != state.Call.EndAt {
+			} else if call.EndAt != 0 && call.EndAt != state.Call.EndAt {
 				p.LogDebug("call was ended by another request, skipping call post update", "callID", state.Call.ID)
 				return
 			}

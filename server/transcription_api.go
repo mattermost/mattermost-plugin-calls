@@ -16,6 +16,8 @@ import (
 
 const transcriptionJobStartTimeout = time.Minute
 
+var errTranscriptionSuperseded = fmt.Errorf("transcription was stopped before job could start")
+
 func (p *Plugin) transcriptionJobTimeoutChecker(callID, jobID string) {
 	time.Sleep(transcriptionJobStartTimeout)
 
@@ -187,7 +189,7 @@ func (p *Plugin) startTranscribingJob(state *callState, callID, userID, trID str
 			}
 		}
 		trState = nil
-		return fmt.Errorf("transcription was stopped before job could start")
+		return errTranscriptionSuperseded
 	}
 
 	trState, err = state.getTranscription()

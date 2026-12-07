@@ -636,7 +636,7 @@ func TestHandleBotPostRecordings(t *testing.T) {
 			recordings, _ := post.GetProp("recordings").(map[string]any)
 			var rm jobMetadata
 			rm.fromMap(recordings[jobID])
-			return rm.PostID == recPost.Id
+			return rm.PostID == recPost.Id && rm.FileID == fileID
 		})).Return(callPost, nil).Once()
 
 		body, err := json.Marshal(public.RecordingJobInfo{
@@ -651,6 +651,14 @@ func TestHandleBotPostRecordings(t *testing.T) {
 		r.Header.Set("Mattermost-User-Id", botUserID)
 		apiRouter.ServeHTTP(w, r)
 		require.Equal(t, http.StatusInternalServerError, w.Result().StatusCode)
+
+		// The retry uploads the recording again, resulting in a new file.
+		body, err = json.Marshal(public.RecordingJobInfo{
+			JobID:   jobID,
+			PostID:  callPostID,
+			FileIDs: []string{model.NewId()},
+		})
+		require.NoError(t, err)
 
 		w = httptest.NewRecorder()
 		r = httptest.NewRequest("POST", fmt.Sprintf("/bot/calls/%s/recordings", channelID), bytes.NewReader(body))

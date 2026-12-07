@@ -294,6 +294,10 @@ func (p *Plugin) handleBotPostRecordings(w http.ResponseWriter, r *http.Request)
 		var rm jobMetadata
 		rm.fromMap(recordings[info.JobID])
 		rm.FileID = info.FileIDs[0]
+		// A retry may come with a new upload, so we keep the file attached to the post.
+		if len(recPost.FileIds) > 0 {
+			rm.FileID = recPost.FileIds[0]
+		}
 		rm.PostID = recPost.Id
 		recordings[info.JobID] = rm.toMap()
 		post.AddProp("recordings", recordings)
