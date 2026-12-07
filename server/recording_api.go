@@ -194,6 +194,10 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 				state, stateErr := p.getCallState(callID, true)
 				if stateErr != nil {
 					p.LogError("failed to get call state", "callID", callID, "err", stateErr.Error())
+					// The recording is marked as ended when the bot leaves the call.
+					if err := p.getJobService().StopJob(callID, recID, p.getBotID(), ""); err != nil {
+						p.LogError("failed to stop recording job", "callID", callID, "err", err.Error())
+					}
 				} else if state != nil && state.Recording != nil && state.Recording.ID == recID {
 					if _, _, err := p.stopRecordingJob(state, callID); err != nil {
 						p.LogError("failed to stop recording job", "callID", callID, "err", err.Error())
