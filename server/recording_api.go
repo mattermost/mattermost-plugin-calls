@@ -172,6 +172,15 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 	var trID string
 	if cfg := p.getConfiguration(); cfg.transcriptionsEnabled() {
 		trID = model.NewId()
+	}
+
+	// Starting the transcription releases the lock, so we save the metadata first in case
+	// the recording is stopped and its file posted in the meantime.
+	if err := p.saveRecordingMetadata(state.Call.PostID, recState.ID, trID); err != nil {
+		p.LogError("failed to save recording metadata", "err", err.Error())
+	}
+
+	if trID != "" {
 		p.LogDebug("transcriptions enabled, starting job", "callID", callID)
 		if err := p.startTranscribingJob(state, callID, userID, trID); err != nil {
 			p.LogError("failed to start transcribing job", "callID", callID, "err", err.Error())
@@ -184,11 +193,6 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 				if stateErr != nil {
 					p.LogError("failed to get call state", "callID", callID, "err", stateErr.Error())
 				} else if state != nil && state.Recording != nil && state.Recording.ID == recID {
-					// The bot may have already recorded something so we need the metadata
-					// for when it posts the file.
-					if err := p.saveRecordingMetadata(state.Call.PostID, recID, ""); err != nil {
-						p.LogError("failed to save recording metadata", "err", err.Error())
-					}
 					if _, _, err := p.stopRecordingJob(state, callID); err != nil {
 						p.LogError("failed to stop recording job", "callID", callID, "err", err.Error())
 					}
@@ -197,10 +201,6 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 			}
 			return nil, http.StatusInternalServerError, fmt.Errorf("failed to start transcribing job: %w", err)
 		}
-	}
-
-	if err := p.saveRecordingMetadata(state.Call.PostID, recState.ID, trID); err != nil {
-		p.LogError("failed to save recording metadata", "err", err.Error())
 	}
 
 	p.publishWebSocketEvent(wsEventCallJobState, map[string]interface{}{
