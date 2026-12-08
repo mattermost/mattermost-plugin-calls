@@ -28,6 +28,12 @@ const DRAWER_FADE_TRANSITION = {duration: 0.15, ease: 'easeOut'} as const;
 
 const fade = (drawer: HTMLElement, opacity: number) => animate(drawer, {opacity}, DRAWER_FADE_TRANSITION);
 
+// motion never settles an animation another one interrupts, so the close must not wait on it forever.
+export const CHAT_DRAWER_CLOSE_TIMEOUT_MS = ((DRAWER_FADE_TRANSITION.duration + DRAWER_SLIDE_TRANSITION.duration) * 1000) + 200;
+
+// Set while the drawer slides in, so a close can take over from wherever it has got to.
+let stopOpening: (() => void) | undefined;
+
 const slide = (drawer: HTMLElement, toWidth: number) => {
     // Core animates the drawer's width and, on narrow windows, everything; that would fight this.
     drawer.style.transition = 'none';
@@ -45,11 +51,32 @@ const slideIn = (drawer: HTMLElement) => {
 
     drawer.style.width = '0px';
     drawer.style.opacity = '0';
-    const controls = slide(drawer, width);
-    controls.then(() => fade(drawer, 1)).then(() => resetDrawer(drawer));
+    let current = slide(drawer, width);
+    let stopped = false;
+    const stopMotion = () => {
+        stopped = true;
+        current.stop();
+        if (stopOpening === stopMotion) {
+            stopOpening = undefined;
+        }
+    };
+    stopOpening = stopMotion;
+
+    current.then(() => {
+        if (stopped) {
+            return undefined;
+        }
+        current = fade(drawer, 1);
+        return current.then(() => {
+            if (!stopped) {
+                stopMotion();
+                resetDrawer(drawer);
+            }
+        });
+    });
 
     return () => {
-        controls.stop();
+        stopMotion();
         resetDrawer(drawer);
     };
 };
@@ -77,16 +104,30 @@ const slideInWhenPresent = () => {
     };
 };
 
+const slideOut = async (drawer: HTMLElement) => {
+    await fade(drawer, 0);
+    await slide(drawer, 0);
+};
+
 // Core removes the drawer right after it closes, so its styles are left as they end.
 export const chatDrawerCloseMotion = async () => {
+    stopOpening?.();
+
     const drawer = document.getElementById(DRAWER_ID);
     const width = drawer?.offsetWidth ?? 0;
     if (!drawer || prefersReducedMotion() || !width) {
         return;
     }
 
-    await fade(drawer, 0);
-    await slide(drawer, 0);
+    let timer: number | undefined;
+    const timeout = new Promise<void>((resolve) => {
+        timer = window.setTimeout(resolve, CHAT_DRAWER_CLOSE_TIMEOUT_MS);
+    });
+    try {
+        await Promise.race([slideOut(drawer), timeout]);
+    } finally {
+        window.clearTimeout(timer);
+    }
 };
 
 // Core closes the panel from its own X button and from Ctrl/Cmd+. without asking us first.

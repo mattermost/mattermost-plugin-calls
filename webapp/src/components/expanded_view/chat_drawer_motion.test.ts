@@ -6,6 +6,7 @@ import {animate} from 'motion/react';
 import {createElement} from 'react';
 
 import {
+    CHAT_DRAWER_CLOSE_TIMEOUT_MS,
     chatDrawerCloseMotion,
     DRAWER_ID,
     DRAWER_SLIDE_TRANSITION,
@@ -24,6 +25,7 @@ describe('chat drawer motion', () => {
     let resolveAnimation: () => void;
     let stop: jest.Mock;
     let fadeCount: number;
+    let animations: Array<{to: Record<string, string | number>, resolve: () => void}>;
 
     const addDrawer = (width = DRAWER_WIDTH) => {
         const drawer = document.createElement('div');
@@ -43,12 +45,14 @@ describe('chat drawer motion', () => {
         window.matchMedia = jest.fn().mockReturnValue({matches: false});
         stop = jest.fn();
         fadeCount = 0;
+        animations = [];
         animateMock.mockImplementation((_el: HTMLElement, to: Record<string, string>) => {
             if ('opacity' in to) {
                 fadeCount++;
             }
             const finished = new Promise<void>((resolve) => {
                 resolveAnimation = resolve;
+                animations.push({to, resolve});
             });
             return {then: finished.then.bind(finished), stop};
         });
@@ -179,6 +183,48 @@ describe('chat drawer motion', () => {
             await closing;
 
             expect(done).toBe(true);
+        });
+
+        test('does not fade the drawer back in when it closes before the slide in ends', async () => {
+            const drawer = addDrawer();
+            openChat();
+            const slideIn = animations[0];
+
+            const closing = chatDrawerCloseMotion();
+            await Promise.resolve();
+            slideIn.resolve();
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(stop).toHaveBeenCalled();
+            expect(animateMock).not.toHaveBeenCalledWith(drawer, {opacity: 1}, expect.anything());
+
+            animations.at(-1)?.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+            animations.at(-1)?.resolve();
+            await expect(closing).resolves.toBeUndefined();
+        });
+
+        test('finishes closing even when its animation never ends', async () => {
+            jest.useFakeTimers();
+            try {
+                addDrawer();
+                let done = false;
+
+                const closing = chatDrawerCloseMotion().then(() => {
+                    done = true;
+                });
+                await jest.advanceTimersByTimeAsync(CHAT_DRAWER_CLOSE_TIMEOUT_MS - 1);
+                expect(done).toBe(false);
+
+                await jest.advanceTimersByTimeAsync(1);
+                await closing;
+                expect(done).toBe(true);
+            } finally {
+                jest.useRealTimers();
+            }
         });
 
         test('resolves right away when there is no drawer', async () => {
