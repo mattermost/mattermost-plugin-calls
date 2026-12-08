@@ -3,7 +3,7 @@
 # what opts the plugin into FIPS builds in the delivery-platform release pipeline.
 
 # Go FIPS toolchain image. Its Go version must satisfy the go directive in
-# go.mod. To bump: set the new tag without a digest, let the dist-fips CI job
+# go.mod. To bump: set the new tag without a digest, let the build-fips CI job
 # pull it, then pin the digest CI resolves. Listing tags needs CI's Chainguard
 # credentials; temporarily add this recipe line to server-fips:
 #   CREDS=$$(printf 'cgr.dev' | docker-credential-cgr get); \

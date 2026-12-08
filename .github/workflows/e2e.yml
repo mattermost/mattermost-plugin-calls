@@ -13,7 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  COMPOSE_PROJECT_NAME: "${{ github.run_id }}_playwright_1"
   # Control testing parallelism
   PARALLELISM: 1
   MM_SERVER_IMAGE_TAG: release-12.0
@@ -104,18 +103,18 @@ jobs:
           RANGE=$(( ${{ env.PARALLELISM }}+1 ))
           echo PARALLELISM=$(jq -n "{ run_id: [range(1;${RANGE})]}") > ${GITHUB_OUTPUT}
 
-  e2e-playwright-test:
+  e2e-test:
     runs-on: ubuntu-22.04
     needs:
       - build-mattermost-plugin-calls
       - generate-matrix
     env:
-      COMPOSE_PROJECT_NAME: playwright_tests
-      DOCKER_NETWORK: playwright_tests
-      CONTAINER_SERVER: playwright_tests_server
-      CONTAINER_PROXY: playwright_tests_proxy
-      CONTAINER_LIVEKIT: playwright_tests_livekit
-      CONTAINER_OFFLOADER: playwright_tests_offloader
+      COMPOSE_PROJECT_NAME: e2e_tests
+      DOCKER_NETWORK: e2e_tests
+      CONTAINER_SERVER: e2e_tests_server
+      CONTAINER_PROXY: e2e_tests_proxy
+      CONTAINER_LIVEKIT: e2e_tests_livekit
+      CONTAINER_OFFLOADER: e2e_tests_offloader
       IMAGE_CALLS_OFFLOADER: mattermost/calls-offloader:v0.9.6
       IMAGE_CURL: curlimages/curl:8.7.1
       # LiveKit credentials match e2e/docker/livekit.yaml.
@@ -223,7 +222,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
         with:
-          name: e2e-playwright-results-${{ matrix.run_id }}
+          name: e2e-results-${{ matrix.run_id }}
           path: ${{ github.workspace }}/results
           compression-level: 0
           retention-days: 1
@@ -232,12 +231,12 @@ jobs:
         if: ${{ always() && fromJson(steps.test.outputs.FAILURES || '0') > 0 }}
         uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
         with:
-          name: e2e-playwright-logs-${{ matrix.run_id }}
+          name: e2e-logs-${{ matrix.run_id }}
           path: ${{ github.workspace }}/logs
           compression-level: 0
           retention-days: 5
 
-  e2e-playwright-test-fips:
+  e2e-test-fips:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-22.04
     needs:
@@ -252,12 +251,12 @@ jobs:
       IMAGE_LIVEKIT: cgr.dev/mattermost.com/livekit-server-fips:1.13.10@sha256:c83df4199335ada8f05e3fb0505dcc9211318b77de026b15f4682c4017a13a06
       IMAGE_LIVEKIT_SIP: cgr.dev/mattermost.com/livekit-sip-fips:1.20.0@sha256:c4f0084fac602adcbae01056fa075c0abe6eeab84d4b79d91df497f6fdfc1d0c
       IMAGE_REDIS: cgr.dev/mattermost.com/redis-fips:8.10.2@sha256:ebac161fd532aa2065c8722399d5a60a6b807dc70f0999bea752802ffe059c1d
-      COMPOSE_PROJECT_NAME: playwright_tests
-      DOCKER_NETWORK: playwright_tests
-      CONTAINER_SERVER: playwright_tests_server
-      CONTAINER_PROXY: playwright_tests_proxy
-      CONTAINER_LIVEKIT: playwright_tests_livekit
-      CONTAINER_OFFLOADER: playwright_tests_offloader
+      COMPOSE_PROJECT_NAME: e2e_tests
+      DOCKER_NETWORK: e2e_tests
+      CONTAINER_SERVER: e2e_tests_server
+      CONTAINER_PROXY: e2e_tests_proxy
+      CONTAINER_LIVEKIT: e2e_tests_livekit
+      CONTAINER_OFFLOADER: e2e_tests_offloader
       IMAGE_CALLS_OFFLOADER: mattermost/calls-offloader:v0.9.6
       IMAGE_CURL: curlimages/curl:8.7.1
       # LiveKit credentials match e2e/docker/livekit.yaml.
@@ -365,12 +364,12 @@ jobs:
           ${{ github.workspace }}/e2e/scripts/run.sh
 
       # Artifact names must not match generate-e2e-report.yml's
-      # e2e-playwright-results-* pattern, or these results land in the main report.
+      # e2e-results-* pattern, or these results land in the main report.
       - name: e2e/persist-report-results
         if: always()
         uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
         with:
-          name: e2e-fips-playwright-results-${{ matrix.run_id }}
+          name: e2e-fips-results-${{ matrix.run_id }}
           path: ${{ github.workspace }}/results
           compression-level: 0
           retention-days: 1
@@ -379,7 +378,7 @@ jobs:
         if: ${{ always() && fromJson(steps.test.outputs.FAILURES || '0') > 0 }}
         uses: actions/upload-artifact@26f96dfa697d77e81fd5907df203aa23a56210a8 # v4.3.0
         with:
-          name: e2e-fips-playwright-logs-${{ matrix.run_id }}
+          name: e2e-fips-logs-${{ matrix.run_id }}
           path: ${{ github.workspace }}/logs
           compression-level: 0
           retention-days: 5
