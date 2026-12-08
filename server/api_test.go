@@ -4,7 +4,6 @@
 package main
 
 import (
-	"crypto/fips140"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,19 +13,22 @@ import (
 )
 
 func TestHandleGetVersion(t *testing.T) {
-	p := &Plugin{}
+	for _, fips := range []bool{false, true} {
+		setFIPSEnabled(t, fips)
+		p := &Plugin{}
 
-	w := httptest.NewRecorder()
-	p.handleGetVersion(w, httptest.NewRequest(http.MethodGet, "/version", nil))
+		w := httptest.NewRecorder()
+		p.handleGetVersion(w, httptest.NewRequest(http.MethodGet, "/version", nil))
 
-	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, "application/json", w.Header().Get("Content-Type"))
+		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, "application/json", w.Header().Get("Content-Type"))
 
-	var info map[string]any
-	require.NoError(t, json.NewDecoder(w.Body).Decode(&info))
-	require.Equal(t, map[string]any{
-		"version": manifest.Version,
-		"build":   buildHash,
-		"fips":    fips140.Enabled(),
-	}, info)
+		var info map[string]any
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&info))
+		require.Equal(t, map[string]any{
+			"version": manifest.Version,
+			"build":   buildHash,
+			"fips":    fips,
+		}, info)
+	}
 }

@@ -268,6 +268,12 @@ func (p *Plugin) handleRecordingAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if fipsEnabled() {
+		res.Err = errFIPSRecordingsUnavailable
+		res.Code = http.StatusForbidden
+		return
+	}
+
 	if cfg := p.getConfiguration(); !cfg.recordingsEnabled() {
 		res.Err = "Recordings are not enabled"
 		res.Code = http.StatusForbidden

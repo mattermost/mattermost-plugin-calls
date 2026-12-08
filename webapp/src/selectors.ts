@@ -391,14 +391,19 @@ export const allowScreenSharing = (state: GlobalState) =>
 export const dmVideoEnabled = (state: GlobalState) =>
     callsConfig(state).EnableDMVideo;
 
+export const isFIPSEnabled = (state: GlobalState): boolean =>
+    Boolean(callsConfig(state).FIPSEnabled);
+
+// The FIPS check mirrors the server: the admin console writes the stored
+// settings into callsConfig, so they can be true even in FIPS mode.
 export const recordingsEnabled = (state: GlobalState) =>
-    callsConfig(state).EnableRecordings;
+    !isFIPSEnabled(state) && callsConfig(state).EnableRecordings;
 
 export const transcriptionsEnabled = (state: GlobalState) =>
-    callsConfig(state).EnableTranscriptions;
+    !isFIPSEnabled(state) && callsConfig(state).EnableTranscriptions;
 
 export const liveCaptionsEnabled = (state: GlobalState) =>
-    callsConfig(state).EnableLiveCaptions;
+    !isFIPSEnabled(state) && callsConfig(state).EnableLiveCaptions;
 
 export const recordingMaxDuration = (state: GlobalState) =>
     callsConfig(state).MaxRecordingDuration;

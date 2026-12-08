@@ -22,7 +22,7 @@ import {
 } from 'src/components/admin_console_settings/recordings/modals';
 import {PrimaryButton} from 'src/components/buttons';
 import {HorizontalSpacer, VerticalSpacer} from 'src/components/shared';
-import {adminStats, isCloud, isOnPremNotEnterprise} from 'src/selectors';
+import {adminStats, isCloud, isFIPSEnabled, isOnPremNotEnterprise} from 'src/selectors';
 import {untranslatable} from 'src/utils';
 import {modals} from 'src/webapp_globals';
 
@@ -31,6 +31,7 @@ export default function CallRecordingsSection(props: {settingsList: React.ReactN
     const dispatch = useDispatch();
     const restricted = useSelector(isOnPremNotEnterprise);
     const cloud = useSelector(isCloud);
+    const fips = useSelector(isFIPSEnabled);
     const stats = useSelector(adminStats);
 
     const requestLicense = async () => {
@@ -124,6 +125,30 @@ export default function CallRecordingsSection(props: {settingsList: React.ReactN
                                     />
                                 </FooterText>
                             </Footer>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (fips) {
+        return (
+            <div
+                className='config-section'
+                data-testid={'calls-recordings-fips-section'}
+            >
+                <div className='admin-console__wrapper'>
+                    <div className='admin-console__content'>
+                        <div className='section-body'>
+                            <Title>
+                                <FormattedMessage defaultMessage={'Call recordings, transcriptions and live captions are unavailable'}/>
+                                <EnterprisePill>{untranslatable('Enterprise')}</EnterprisePill>
+                            </Title>
+                            <VerticalSpacer $size={8}/>
+                            <Text>
+                                <FormattedMessage defaultMessage={'These features aren\'t available when Mattermost runs in FIPS mode.'}/>
+                            </Text>
                         </div>
                     </div>
                 </div>

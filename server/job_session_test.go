@@ -21,6 +21,7 @@ func TestStartJobSessionFailure(t *testing.T) {
 	setup := func(t *testing.T) (*Plugin, *callState) {
 		t.Helper()
 
+		setFIPSEnabled(t, false)
 		p, mockAPI := setupStatePlugin(t)
 		p.botSession = &model.Session{UserId: model.NewId()}
 

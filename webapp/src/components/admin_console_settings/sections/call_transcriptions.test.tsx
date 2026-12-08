@@ -109,4 +109,18 @@ describe('CallTranscriptionsSection', () => {
 
         expect(screen.queryByText('Call transcriptions')).not.toBeInTheDocument();
     });
+
+    test('renders nothing in FIPS mode', () => {
+        renderComponent({
+            'plugins-com.mattermost.calls': {
+                callsConfig: {
+                    EnableRecordings: true,
+                    FIPSEnabled: true,
+                },
+            },
+        });
+
+        expect(screen.queryByText('Call transcriptions')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('setting1')).not.toBeInTheDocument();
+    });
 });

@@ -92,4 +92,41 @@ describe('CallRecordingsSection', () => {
 
         expect(screen.queryByText('Call recordings')).not.toBeInTheDocument();
     });
+
+    test('shows only the FIPS notice in FIPS mode', () => {
+        renderComponent({
+            'plugins-com.mattermost.calls': {
+                callsConfig: {
+                    FIPSEnabled: true,
+                },
+            },
+        });
+
+        expect(screen.getByTestId('calls-recordings-fips-section')).toBeInTheDocument();
+        expect(screen.getByText('Call recordings, transcriptions and live captions are unavailable')).toBeInTheDocument();
+        expect(screen.getByText('These features aren\'t available when Mattermost runs in FIPS mode.')).toBeInTheDocument();
+        expect(screen.queryByTestId('setting1')).not.toBeInTheDocument();
+        expect(screen.queryByText('Try free for 30 days')).not.toBeInTheDocument();
+    });
+
+    test('keeps the upsell for a non-Enterprise licence in FIPS mode', () => {
+        renderComponent({
+            'plugins-com.mattermost.calls': {
+                callsConfig: {
+                    FIPSEnabled: true,
+                },
+            },
+            entities: {
+                general: {
+                    license: {},
+                },
+                admin: {
+                    analytics: {},
+                },
+            },
+        });
+
+        expect(screen.getByText('Get access to call recordings, transcriptions, and live captions')).toBeInTheDocument();
+        expect(screen.queryByTestId('calls-recordings-fips-section')).not.toBeInTheDocument();
+    });
 });

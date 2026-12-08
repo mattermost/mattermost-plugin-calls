@@ -507,6 +507,7 @@ func TestMintLiveKitTokenBotDataGrant(t *testing.T) {
 
 	mint := func(t *testing.T, liveCaptions bool) *auth.ClaimGrants {
 		t.Helper()
+		setFIPSEnabled(t, false)
 
 		mockAPI := &pluginMocks.MockAPI{}
 		mockAPI.On("GetUser", botID).Return(&model.User{Id: botID}, nil)
