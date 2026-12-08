@@ -417,13 +417,18 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 			enabled     bool
 			channelType model.ChannelType
 			callType    string
+			unlicensed  bool
 			expected    bool
 		}{
-			{"setting on, DM", true, model.ChannelTypeDirect, "", true},
-			{"setting on, DM phone call", true, model.ChannelTypeDirect, callTypePhone, false},
-			{"setting on, group message", true, model.ChannelTypeGroup, "", false},
-			{"setting on, channel", true, model.ChannelTypeOpen, "", false},
-			{"setting off, DM", false, model.ChannelTypeDirect, "", false},
+			{"setting on, DM", true, model.ChannelTypeDirect, "", false, true},
+			{"setting on, DM phone call", true, model.ChannelTypeDirect, callTypePhone, false, false},
+			{"setting on, group message", true, model.ChannelTypeGroup, "", false, false},
+			{"setting on, channel", true, model.ChannelTypeOpen, "", false, false},
+			{"setting off, DM", false, model.ChannelTypeDirect, "", false, false},
+			// Video needs no licence.
+			{"setting on, DM, unlicensed", true, model.ChannelTypeDirect, "", true, true},
+			{"setting on, channel, unlicensed", true, model.ChannelTypeOpen, "", true, false},
+			{"setting off, DM, unlicensed", false, model.ChannelTypeDirect, "", true, false},
 		}
 
 		for _, tc := range tcs {
@@ -440,6 +445,10 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 
 				setLiveKitConfig(p)
 				p.configuration.EnableDMVideo = model.NewPointer(tc.enabled)
+				if tc.unlicensed {
+					mockAPI.ExpectedCalls = filterCalls(mockAPI.ExpectedCalls, "GetLicense")
+					mockAPI.On("GetLicense").Return((*model.License)(nil))
+				}
 
 				createPost(t, p.store, postID, userID, channelID)
 				require.NoError(t, p.store.CreateCall(&public.Call{

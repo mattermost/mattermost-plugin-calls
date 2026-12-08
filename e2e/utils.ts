@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 /* eslint-disable no-process-env */
-import {APIRequestContext, chromium, Page, test} from '@playwright/test';
+import {APIRequestContext, Browser, chromium, expect, Page, test} from '@playwright/test';
 import * as fs from 'fs';
 
 import {baseURL, channelPrefix, defaultTeam, userPrefix} from './constants';
@@ -46,6 +46,31 @@ export async function newUserPage(userState: string) {
     const browser = await chromium.launch();
     const context = await browser.newContext({storageState: userState});
     return new PlaywrightDevPage(await context.newPage());
+}
+
+// Unlike newUserPage, this keeps the test browser's launch args, so the page has the fake camera and microphone.
+export async function newUserPageInBrowser(browser: Browser, userState: string) {
+    const context = await browser.newContext({storageState: userState});
+    return new PlaywrightDevPage(await context.newPage());
+}
+
+// The caller (page) rings the test's second user from their direct message, and the callee answers
+// from the incoming call notification.
+export async function startDMCall(page: Page, browser: Browser) {
+    const caller = new PlaywrightDevPage(page);
+    const callee = await newUserPageInBrowser(browser, getUserStoragesForTest()[1]);
+    await callee.goto();
+    await caller.gotoDM(getUsernamesForTest()[1]);
+    await caller.startCall();
+    await callee.answerIncomingCall();
+    return {caller, callee};
+}
+
+// A 1:1 call ends for both people when either one leaves.
+export async function endDMCall(caller: PlaywrightDevPage, callee: PlaywrightDevPage) {
+    await caller.leaveCall();
+    await expect(callee.page.locator('#calls-widget')).toBeHidden();
+    await callee.page.context().close();
 }
 
 export async function startCall(userState: string) {
@@ -163,6 +188,15 @@ export async function acquireLock(lockID: string) {
     }
 
     throw new Error('timed out acquiring lock');
+}
+
+// Waits for the lock without spending the test's own time on the wait: other specs can hold the
+// config lock for minutes, so the test gets its full timeout from the moment the lock is held.
+export async function acquireLockForTest(lockID: string, testTimeout: number, maxWait = 15 * 60 * 1000) {
+    const started = Date.now();
+    test.setTimeout(maxWait + testTimeout);
+    await acquireLock(lockID);
+    test.setTimeout((Date.now() - started) + testTimeout);
 }
 
 export function releaseLock(lockID: string) {

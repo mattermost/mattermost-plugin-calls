@@ -1,11 +1,32 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {errors, expect, Page} from '@playwright/test';
+import {errors, expect, Locator, Page} from '@playwright/test';
 
 import {apiGetGroupChannel} from './channels';
 import {baseURL, defaultTeam, pluginID} from './constants';
 import {getChannelNamesForTest, getHTTPHeaders} from './utils';
+
+export type CallSurface = 'widget' | 'popout';
+
+export type RemoteVideoSource = 'camera' | 'screen_share';
+
+export type FrameSize = {
+    width: number;
+    height: number;
+};
+
+async function expectFrameSize(read: () => Promise<FrameSize>, min: FrameSize, what: string) {
+    let last: FrameSize = {width: 0, height: 0};
+    await expect.poll(async () => {
+        last = await read();
+        return last.height;
+    }, {
+        message: `${what} never reached ${min.height} lines`,
+        timeout: 30000,
+    }).toBeGreaterThanOrEqual(min.height);
+    expect(last.width, `${what} is ${last.width}x${last.height}`).toBeGreaterThanOrEqual(min.width);
+}
 
 // eslint-disable-next-line no-shadow
 export enum HostControlAction {
@@ -94,6 +115,16 @@ export default class PlaywrightDevPage {
         await this.page.waitForFunction(() => window.callsClient && window.callsClient.isConnected && !window.callsClient.isDisconnected);
 
         // See startCall() — wait for WS hydration before returning (MM-69019).
+        await this.page.waitForFunction(() => window.e2eCallStateLoaded?.());
+        await expect(this.page.locator('#calls-widget')).toBeVisible();
+    }
+
+    // Answers from the incoming call notification, the way the callee joins a ringing direct message call.
+    async answerIncomingCall() {
+        const notification = this.page.getByTestId('call-incoming');
+        await expect(notification).toBeVisible();
+        await notification.getByRole('button', {name: 'Join'}).click();
+        await this.page.waitForFunction(() => window.callsClient && window.callsClient.isConnected && !window.callsClient.isDisconnected);
         await this.page.waitForFunction(() => window.e2eCallStateLoaded?.());
         await expect(this.page.locator('#calls-widget')).toBeVisible();
     }
@@ -452,6 +483,163 @@ export default class PlaywrightDevPage {
             const player = document.querySelector<HTMLVideoElement>('#screen-player');
             return Boolean(player && !player.paused && player.videoWidth > 0 && player.currentTime > 0);
         });
+    }
+
+    // surface is the widget or the expanded call window, which have their own camera controls.
+    async toggleCamera(surface: CallSurface = 'widget') {
+        const toggle = this.page.locator(`#calls-${surface}-camera-toggle`);
+        await expect(toggle).toBeEnabled();
+        const wasOn = (await toggle.getAttribute('aria-pressed')) === 'true';
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-pressed', String(!wasOn));
+        await this.expectLocalCamera(!wasOn);
+    }
+
+    // Reads the client from the opener in the expanded call window, which shares the widget's connection.
+    async expectLocalCamera(on: boolean) {
+        await this.page.waitForFunction((expected) => {
+            const callsClient = window.opener?.callsClient ?? window.callsClient;
+            const publication = callsClient?.room?.localParticipant.getTrackPublication('camera');
+            const published = Boolean(publication?.videoTrack) && !publication.isMuted;
+            return callsClient?.isCameraEnabled() === expected && published === expected;
+        }, on);
+    }
+
+    async expectRemoteCamera(on: boolean) {
+        await this.page.waitForFunction((expected) => {
+            const callsClient = window.opener?.callsClient ?? window.callsClient;
+            const participants = Array.from(callsClient?.room?.remoteParticipants.values() ?? []) as any[];
+            const live = participants.some((p) => {
+                const publication = p.getTrackPublication('camera');
+                return Boolean(publication?.isSubscribed && publication.videoTrack) && !publication.isMuted;
+            });
+            return live === expected;
+        }, on);
+    }
+
+    // Tiles are named "<name>: <statuses>", and your own "<name> (you): <statuses>".
+    widgetVideoTileOf(username: string, isSelf = false) {
+        const name = isSelf ? `${username} \\(you\\)` : username;
+        return this.page.getByTestId('calls-widget-media-area').getByRole('img', {name: new RegExp(`^${name}:`)});
+    }
+
+    // The frame size the receiver decodes, from WebRTC stats. 0x0 until the first frame arrives.
+    async getRemoteVideoFrameSize(source: RemoteVideoSource): Promise<FrameSize> {
+        return this.page.evaluate(async (trackSource) => {
+            const callsClient = window.opener?.callsClient ?? window.callsClient;
+            const participants = Array.from(callsClient?.room?.remoteParticipants.values() ?? []) as any[];
+            for (const p of participants) {
+                const receiver: RTCRtpReceiver | undefined = p.getTrackPublication(trackSource)?.videoTrack?.receiver;
+                if (receiver) {
+                    // eslint-disable-next-line no-await-in-loop
+                    const stats = await receiver.getStats();
+                    for (const report of stats.values()) {
+                        if (report.type === 'inbound-rtp' && report.kind === 'video') {
+                            return {width: report.frameWidth ?? 0, height: report.frameHeight ?? 0};
+                        }
+                    }
+                }
+            }
+            return {width: 0, height: 0};
+        }, source);
+    }
+
+    // What this page asks LiveKit for and what arrives, for a failure report.
+    async describeRemoteVideo(source: RemoteVideoSource) {
+        return this.page.evaluate(async (trackSource) => {
+            const callsClient = window.opener?.callsClient ?? window.callsClient;
+            const participants = Array.from(callsClient?.room?.remoteParticipants.values() ?? []) as any[];
+            for (const p of participants) {
+                const pub = p.getTrackPublication(trackSource);
+                const receiver: RTCRtpReceiver | undefined = pub?.videoTrack?.receiver;
+                if (!pub) {
+                    continue;
+                }
+                const inbound = [];
+                if (receiver) {
+                    // eslint-disable-next-line no-await-in-loop
+                    for (const r of (await receiver.getStats()).values()) {
+                        if (r.type === 'inbound-rtp' && r.kind === 'video') {
+                            inbound.push({frameWidth: r.frameWidth, frameHeight: r.frameHeight, framesPerSecond: r.framesPerSecond, bytesReceived: r.bytesReceived});
+                        }
+                    }
+                }
+                return {
+                    requestedQuality: pub.videoQuality,
+                    adaptiveStream: pub.videoTrack?.isAdaptiveStream ?? null,
+                    adaptiveStreamDimensions: pub.videoDimensionsAdaptiveStream ?? null,
+                    requestedDimensions: pub.requestedVideoDimensions ?? null,
+                    subscriptionStatus: pub.subscriptionStatus,
+                    dimensions: pub.dimensions,
+                    simulcasted: pub.simulcasted,
+                    inbound,
+                };
+            }
+            return null;
+        }, source);
+    }
+
+    // MM-69110: adaptiveStream sized the request from the widget's small preview and pinned the viewer
+    // to the lowest simulcast layer. videoQuality alone reads HIGH even then, so check that no size
+    // caps the request either. VideoQuality.HIGH is 2.
+    async expectRemoteVideoQualityHigh(source: RemoteVideoSource) {
+        await expect.poll(async () => {
+            const remote = await this.describeRemoteVideo(source);
+            return remote && {
+                requestedQuality: remote.requestedQuality,
+                adaptiveStream: remote.adaptiveStream,
+                adaptiveStreamDimensions: remote.adaptiveStreamDimensions,
+                requestedDimensions: remote.requestedDimensions,
+            };
+        }, {
+            message: `${source} video is not requested at full size`,
+        }).toEqual({requestedQuality: 2, adaptiveStream: false, adaptiveStreamDimensions: null, requestedDimensions: null});
+    }
+
+    // What this page encodes for its own track, per simulcast layer, with the browser's reason for any cut.
+    async describeLocalVideo(source: RemoteVideoSource) {
+        return this.page.evaluate(async (trackSource) => {
+            const callsClient = window.opener?.callsClient ?? window.callsClient;
+            const pub = callsClient?.room?.localParticipant.getTrackPublication(trackSource);
+            const sender: RTCRtpSender | undefined = pub?.track?.sender;
+            if (!sender) {
+                return null;
+            }
+            const layers = [];
+            let availableOutgoingBitrate;
+            for (const r of (await sender.getStats()).values()) {
+                if (r.type === 'outbound-rtp') {
+                    layers.push({
+                        rid: r.rid,
+                        active: r.active,
+                        frameWidth: r.frameWidth,
+                        frameHeight: r.frameHeight,
+                        framesPerSecond: r.framesPerSecond,
+                        targetBitrate: r.targetBitrate,
+                        qualityLimitationReason: r.qualityLimitationReason,
+                        qualityLimitationDurations: r.qualityLimitationDurations,
+                    });
+                }
+                if (r.type === 'candidate-pair' && r.nominated) {
+                    availableOutgoingBitrate = r.availableOutgoingBitrate;
+                }
+            }
+            return {encodings: sender.getParameters().encodings, layers, availableOutgoingBitrate};
+        }, source);
+    }
+
+    // Polls rather than reading once: WebRTC starts below the target size and scales up as bandwidth estimation ramps.
+    async expectRemoteVideoFrameSize(source: RemoteVideoSource, min: FrameSize) {
+        await expectFrameSize(() => this.getRemoteVideoFrameSize(source), min, `received ${source} video`);
+    }
+
+    async expectVideoElementSize(video: Locator, min: FrameSize) {
+        await expect(video).toBeVisible();
+        await expectFrameSize(
+            () => video.evaluate((el: HTMLVideoElement) => ({width: el.videoWidth, height: el.videoHeight})),
+            min,
+            'rendered video',
+        );
     }
 
     async openRHSOnPopout() {
