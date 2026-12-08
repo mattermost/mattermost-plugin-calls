@@ -3,7 +3,7 @@ name: E2E Report Generation
 on:
   workflow_run:
     workflows:
-      - "E2E Testing"
+      - "e2e"
     types:
       - completed
 
