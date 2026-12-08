@@ -132,6 +132,7 @@ test.describe('popout window', {tag: '@livekit'}, () => {
         await expect(popOut.locator('#calls-expanded-view')).toBeVisible();
 
         // start recording
+        await popOut.locator('#calls-popout-settings-button').click();
         await expect(popOut.locator('#calls-popout-record-button')).toBeVisible();
         await popOut.locator('#calls-popout-record-button').click();
 
@@ -162,6 +163,7 @@ test.describe('popout window', {tag: '@livekit'}, () => {
         await expect(popOut2.getByTestId('banner-recording')).toBeHidden();
 
         // stop recording
+        await popOut2.locator('#calls-popout-settings-button').click();
         await popOut2.locator('#calls-popout-record-button').click();
 
         // stop recording confirmation
@@ -201,6 +203,7 @@ test.describe('popout window', {tag: '@livekit'}, () => {
         await expect(popOut.locator('#calls-expanded-view')).toBeVisible();
 
         // start recording
+        await popOut.locator('#calls-popout-settings-button').click();
         await expect(popOut.locator('#calls-popout-record-button')).toBeVisible();
         await popOut.locator('#calls-popout-record-button').click();
 
@@ -231,6 +234,7 @@ test.describe('popout window', {tag: '@livekit'}, () => {
         await expect(popOut2.getByTestId('banner-recording')).toBeHidden();
 
         // stop recording
+        await popOut2.locator('#calls-popout-settings-button').click();
         await popOut2.locator('#calls-popout-record-button').click();
 
         // stop recording confirmation

@@ -443,8 +443,12 @@ describe('ExpandedView in a direct message video call', () => {
         expect(header?.props.participantCount).toBeUndefined();
     });
 
-    test('moves recording into the More menu', () => {
-        const tree = makeView().render();
+    test.each([
+        ['video calls', {}],
+        ['audio-only calls', {dmVideoEnabled: false}],
+        ['group calls', {channel: {id: 'channel-id', type: 'O', name: 'town-square'}}],
+    ])('offers recording only from the More menu in %s', (_, props) => {
+        const tree = makeView(props).render();
 
         expect(findElement(tree, byID('calls-popout-record-button'))).toBeNull();
         expect(findElement(tree, (el) => el.type === CallSettingsButton)?.props.recordItem).toMatchObject({isRecording: false, disabled: false});
@@ -458,7 +462,6 @@ describe('ExpandedView in a direct message video call', () => {
             toggleId: 'calls-popout-mute-button',
             toggleTestId: 'calls-popout-muted',
         });
-        expect(findElement(tree, byID('calls-popout-record-button'))).not.toBeNull();
         expect(findElement(tree, (el) => el.type === ParticipantsGrid)?.props.morphAvatars).toBe(false);
     });
 

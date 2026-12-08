@@ -447,6 +447,7 @@ ifneq ($(HAS_SERVER),)
 endif
 ifneq ($(HAS_WEBAPP),)
 	cd webapp && $(NPM) run test-ci;
+	cd standalone && $(NPM) run test-ci;
 endif
 else
 test: setup-go-work apply webapp/node_modules standalone/node_modules gotestsum
@@ -455,6 +456,7 @@ ifneq ($(HAS_SERVER),)
 endif
 ifneq ($(HAS_WEBAPP),)
 	cd webapp && $(NPM) run test;
+	cd standalone && $(NPM) run test;
 endif
 ifneq ($(wildcard ./build/sync/plan/.),)
 	cd ./build/sync && $(GOBIN)/gotestsum -- -v $(GO_TEST_FLAGS) ./...

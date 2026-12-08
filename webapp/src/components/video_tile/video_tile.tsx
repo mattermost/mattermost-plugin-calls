@@ -41,6 +41,10 @@ export type Props = {
     hideName?: boolean;
     hideOverlays?: boolean;
     className?: string;
+
+    // Replaces the server's profile picture URL, for pages that can't load it with a session (the recorder).
+    // An empty string means the picture isn't available yet, so no avatar is drawn.
+    avatarURL?: string;
 };
 
 export const AVATAR_SIZE_PX: Record<VideoTileSize, number> = {
@@ -130,6 +134,7 @@ export default function VideoTile({
     hideName = false,
     hideOverlays = false,
     className,
+    avatarURL,
 }: Props) {
     const {formatMessage} = useIntl();
     const videoWrapperRef = useRef<HTMLDivElement>(null);
@@ -205,6 +210,8 @@ export default function VideoTile({
         return formatMessage(message);
     };
 
+    const pictureURL = avatarURL ?? Client4.getProfilePictureUrl(session.user_id, profile?.last_picture_update ?? 0);
+
     const showSpinner = tileState === 'loading' || tileState === 'reconnecting';
     const status = statusText();
     const MuteIcon = isMuted ? MutedIcon : UnmutedIcon;
@@ -242,13 +249,13 @@ export default function VideoTile({
                 </div>
             )}
 
-            {!hasFrames && (
+            {!hasFrames && pictureURL && (
                 <div className='VideoTile__avatar'>
                     <Avatar
                         size={AVATAR_SIZE_PX[size]}
                         fontSize={AVATAR_FONT_SIZE_PX[size]}
                         border={false}
-                        url={Client4.getProfilePictureUrl(session.user_id, profile?.last_picture_update ?? 0)}
+                        url={pictureURL}
                         username={profile?.username}
                     />
                 </div>

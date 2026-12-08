@@ -169,6 +169,7 @@ test.describe('call recordings, transcriptions, live-captions', {tag: '@livekit'
         await expect(popOut.locator('#calls-expanded-view')).toBeVisible();
 
         // start recording with button
+        await popOut.locator('#calls-popout-settings-button').click();
         await popOut.locator('#calls-popout-record-button').click();
 
         // verify we get the badge
@@ -217,6 +218,7 @@ test.describe('call recordings, transcriptions, live-captions', {tag: '@livekit'
         await expect(popOut.locator('#calls-expanded-view')).toBeVisible();
 
         // start recording with button
+        await popOut.locator('#calls-popout-settings-button').click();
         await popOut.locator('#calls-popout-record-button').click();
 
         // verify we get the badge
@@ -245,6 +247,7 @@ test.describe('call recordings, transcriptions, live-captions', {tag: '@livekit'
         await expect(popOut.locator('[class^="Caption-"]')).toContainText('This is a test transcription sample', {ignoreCase: true});
 
         // stop recording
+        await popOut.locator('#calls-popout-settings-button').click();
         await popOut.locator('#calls-popout-record-button').click();
 
         // stop recording confirmation

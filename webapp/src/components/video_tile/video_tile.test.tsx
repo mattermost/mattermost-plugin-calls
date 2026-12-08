@@ -166,6 +166,17 @@ describe('VideoTile', () => {
         expect(screen.getByAltText('user profile image')).toHaveAttribute('src', '/api/v4/users/user-1/image');
     });
 
+    test('uses the given avatar URL instead of the server picture', () => {
+        renderTile({avatarURL: 'blob:avatar'});
+        expect(screen.getByAltText('marco profile image')).toHaveAttribute('src', 'blob:avatar');
+    });
+
+    test('draws no avatar while an empty avatar URL says the picture is not available yet', () => {
+        renderTile({avatarURL: ''});
+        expect(screen.queryByAltText('marco profile image')).not.toBeInTheDocument();
+        expect(screen.getByRole('img', {name: 'Marco Rinaldi: camera off, muted'})).toBeInTheDocument();
+    });
+
     test('resumes the paused video once the connection recovers', () => {
         const track = makeTrack();
         const {container, rerender, allProps} = renderTile({cameraState: CameraState.Ready, track, connectionState: 'reconnecting'});
