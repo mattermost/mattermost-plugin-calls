@@ -634,6 +634,14 @@
   "overrides": [
     {
       "files": [
+        "src/utils_no_window.test.ts"
+      ],
+      "rules": {
+        "header/header": 0
+      }
+    },
+    {
+      "files": [
         "**/*.tsx",
         "**/*.ts"
       ],
