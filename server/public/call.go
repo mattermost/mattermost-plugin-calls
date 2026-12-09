@@ -95,7 +95,8 @@ type CallProps struct {
 
 type CallStats struct {
 	ScreenDuration int64 `json:"screen_duration,omitempty"`
-	// VideoDuration is cumulative participant-seconds of video. Written from camera track events.
+	// VideoDuration is cumulative participant-seconds a camera track is published,
+	// including while it is muted. Written from camera track events.
 	VideoDuration int64 `json:"video_duration,omitempty"`
 	// HasUsedVideo is set once any participant enables video. Written from camera track events.
 	HasUsedVideo bool `json:"has_used_video,omitempty"`
