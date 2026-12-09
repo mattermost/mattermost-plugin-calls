@@ -651,7 +651,7 @@ func TestLiveKitTrackWebhooks(t *testing.T) {
 		require.Zero(t, call.Props.ScreenStartAt)
 	})
 
-	t.Run("camera and microphone tracks are ignored", func(t *testing.T) {
+	t.Run("microphone tracks are ignored", func(t *testing.T) {
 		p := setupPlugin(t)
 		defer ResetTestStore(t, p.store)
 
@@ -659,12 +659,100 @@ func TestLiveKitTrackWebhooks(t *testing.T) {
 		callWithSession(t, p, channelID, userID, sessionID)
 		identity := composeLivekitIdentity(userID, sessionID)
 
-		send(t, p, trackEvent("track_published", channelID, identity, livekit.TrackSource_CAMERA))
 		send(t, p, trackEvent("track_published", channelID, identity, livekit.TrackSource_MICROPHONE))
 
 		call, err := p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
 		require.NoError(t, err)
 		require.Empty(t, call.Props.ScreenSharingSessionID)
+		require.False(t, call.Stats.HasUsedVideo)
+		require.Empty(t, call.Props.VideoStartAt)
+	})
+
+	t.Run("camera publish and unpublish persist video stats", func(t *testing.T) {
+		p := setupPlugin(t)
+		defer ResetTestStore(t, p.store)
+
+		channelID, userID, sessionID := model.NewId(), model.NewId(), model.NewId()
+		callWithSession(t, p, channelID, userID, sessionID)
+		identity := composeLivekitIdentity(userID, sessionID)
+		sid := "PA_" + sessionID
+
+		send(t, p, trackEventSID("track_published", channelID, identity, sid, livekit.TrackSource_CAMERA))
+
+		call, err := p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.True(t, call.Stats.HasUsedVideo)
+		require.Contains(t, call.Props.VideoStartAt, sessionID)
+
+		// Backdate the start so the banked duration is measurable.
+		call.Props.VideoStartAt[sessionID] -= 30
+		require.NoError(t, p.store.UpdateCall(call))
+
+		send(t, p, trackEventSID("track_unpublished", channelID, identity, sid, livekit.TrackSource_CAMERA))
+
+		call, err = p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.True(t, call.Stats.HasUsedVideo)
+		require.Empty(t, call.Props.VideoStartAt)
+		require.GreaterOrEqual(t, call.Stats.VideoDuration, int64(30))
+	})
+
+	t.Run("stale camera unpublish keeps the open interval", func(t *testing.T) {
+		p := setupPlugin(t)
+		defer ResetTestStore(t, p.store)
+
+		channelID, userID, sessionID := model.NewId(), model.NewId(), model.NewId()
+		callWithSession(t, p, channelID, userID, sessionID)
+		identity := composeLivekitIdentity(userID, sessionID)
+
+		send(t, p, trackEventSID("track_published", channelID, identity, "PA_"+sessionID, livekit.TrackSource_CAMERA))
+		send(t, p, trackEventSID("track_unpublished", channelID, identity, "PA_old", livekit.TrackSource_CAMERA))
+
+		call, err := p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.Contains(t, call.Props.VideoStartAt, sessionID)
+		require.Zero(t, call.Stats.VideoDuration)
+	})
+
+	t.Run("participant leaving banks an open camera interval", func(t *testing.T) {
+		p := setupPlugin(t)
+		defer ResetTestStore(t, p.store)
+
+		channelID, userID, sessionID := model.NewId(), model.NewId(), model.NewId()
+		callWithSession(t, p, channelID, userID, sessionID)
+		otherUserID, otherSessionID := model.NewId(), model.NewId()
+		call, err := p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.NoError(t, p.store.CreateCallSession(&public.CallSession{
+			ID:          otherSessionID,
+			CallID:      call.ID,
+			UserID:      otherUserID,
+			JoinAt:      time.Now().UnixMilli(),
+			ConfirmedAt: time.Now().UnixMilli(),
+			SID:         "PA_" + otherSessionID,
+		}))
+		identity := composeLivekitIdentity(userID, sessionID)
+
+		send(t, p, trackEventSID("track_published", channelID, identity, "PA_"+sessionID, livekit.TrackSource_CAMERA))
+		call, err = p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		call.Props.VideoStartAt[sessionID] -= 20
+		require.NoError(t, p.store.UpdateCall(call))
+
+		send(t, p, &livekit.WebhookEvent{
+			Event: "participant_left",
+			Room:  &livekit.Room{Name: channelID},
+			Participant: &livekit.ParticipantInfo{
+				Sid:      "PA_" + sessionID,
+				Identity: identity,
+				Kind:     livekit.ParticipantInfo_STANDARD,
+			},
+		})
+
+		call, err = p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.Empty(t, call.Props.VideoStartAt)
+		require.GreaterOrEqual(t, call.Stats.VideoDuration, int64(20))
 	})
 
 	t.Run("stale unpublish does not clear the current sharer", func(t *testing.T) {

@@ -87,14 +87,54 @@ type CallProps struct {
 	// what triggers the dial, so the phone leg never exists before the caller is
 	// in the room, and no other session can trigger it.
 	DialSessionID string `json:"dial_session_id,omitempty"`
+
+	// VideoStartAt maps a session ID to the unix time (seconds) its camera went
+	// live. It exists only to derive Stats.VideoDuration.
+	VideoStartAt map[string]int64 `json:"video_start_at,omitempty"`
 }
 
 type CallStats struct {
 	ScreenDuration int64 `json:"screen_duration,omitempty"`
-	// VideoDuration is cumulative participant-seconds of video. Not written on v2 yet.
+	// VideoDuration is cumulative participant-seconds of video. Written from camera track events.
 	VideoDuration int64 `json:"video_duration,omitempty"`
-	// HasUsedVideo is set once any participant enables video. Not written on v2 yet.
+	// HasUsedVideo is set once any participant enables video. Written from camera track events.
 	HasUsedVideo bool `json:"has_used_video,omitempty"`
 	// HasUsedScreenShare is set once any participant shares their screen.
 	HasUsedScreenShare bool `json:"has_used_screen_share,omitempty"`
+}
+
+// StartVideo records that a session's camera went live. It reports whether the
+// call changed; a repeated publish keeps the original start.
+func (c *Call) StartVideo(sessionID string, now int64) bool {
+	c.Stats.HasUsedVideo = true
+	if _, ok := c.Props.VideoStartAt[sessionID]; ok {
+		return false
+	}
+	if c.Props.VideoStartAt == nil {
+		c.Props.VideoStartAt = map[string]int64{}
+	}
+	c.Props.VideoStartAt[sessionID] = now
+	return true
+}
+
+// BankVideo adds a session's open camera interval to Stats.VideoDuration. It
+// reports whether there was one.
+func (c *Call) BankVideo(sessionID string, now int64) bool {
+	startAt, ok := c.Props.VideoStartAt[sessionID]
+	if !ok {
+		return false
+	}
+	if now > startAt {
+		c.Stats.VideoDuration += now - startAt
+	}
+	delete(c.Props.VideoStartAt, sessionID)
+	return true
+}
+
+// BankAllVideo closes every open camera interval, as when the call ends.
+func (c *Call) BankAllVideo(now int64) {
+	for sessionID := range c.Props.VideoStartAt {
+		c.BankVideo(sessionID, now)
+	}
+	c.Props.VideoStartAt = nil
 }

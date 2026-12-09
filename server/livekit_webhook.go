@@ -284,6 +284,12 @@ func (p *Plugin) removeParticipantSession(channelID, userID, sessionID, sid stri
 		p.clearScreenSharingState(state, channelID, sessionID, userID)
 	}
 
+	if state.Call.BankVideo(sessionID, time.Now().Unix()) {
+		if err := p.store.UpdateCall(&state.Call); err != nil {
+			p.LogError("removeParticipantSession: failed to update call", "channelID", channelID, "err", err.Error())
+		}
+	}
+
 	if state.Call.GetHostID() == userID && len(state.sessions) > 0 {
 		if newHostID := state.getHostID(p.getBotID()); newHostID != userID {
 			p.setCallHost(state, channelID, newHostID)
@@ -441,6 +447,7 @@ func (p *Plugin) handleLiveKitRoomFinished(event *livekit.WebhookEvent) {
 // leave path so the call post, stats and channel-wide event stay consistent.
 // Caller must hold the call lock.
 func (p *Plugin) endEmptyCall(state *callState, channelID, reason string) {
+	state.Call.BankAllVideo(time.Now().Unix())
 	if state.Call.Props.ScreenStartAt > 0 {
 		state.Call.Stats.ScreenDuration += secondsSinceTimestamp(state.Call.Props.ScreenStartAt)
 	}
@@ -498,11 +505,15 @@ func (p *Plugin) endEmptyCall(state *callState, channelID, reason string) {
 // and screen_sharing_session_id in CallStateClient both come out; the prop and
 // the duration accounting stay. See MM-69502 PR 7.
 //
-// Camera tracks are not mirrored: the server keeps no camera video state.
+// Camera tracks are tracked only for usage stats: Props.VideoStartAt records when
+// each session's camera went live so Stats.VideoDuration can accumulate
+// participant-seconds. Clients read camera state from LiveKit, not from here.
 
 // handleLiveKitTrackPublished records a participant's screen share.
 func (p *Plugin) handleLiveKitTrackPublished(event *livekit.WebhookEvent) {
-	channelID, sessionID, userID, _, ok := p.screenShareTrackEvent(event, "handleLiveKitTrackPublished")
+	p.handleLiveKitCameraPublished(event)
+
+	channelID, sessionID, userID, _, ok := p.trackEvent(event, livekit.TrackSource_SCREEN_SHARE, "handleLiveKitTrackPublished")
 	if !ok {
 		return
 	}
@@ -571,7 +582,9 @@ func (p *Plugin) handleLiveKitTrackPublished(event *livekit.WebhookEvent) {
 
 // handleLiveKitTrackUnpublished clears a participant's screen share.
 func (p *Plugin) handleLiveKitTrackUnpublished(event *livekit.WebhookEvent) {
-	channelID, sessionID, userID, sid, ok := p.screenShareTrackEvent(event, "handleLiveKitTrackUnpublished")
+	p.handleLiveKitCameraUnpublished(event)
+
+	channelID, sessionID, userID, sid, ok := p.trackEvent(event, livekit.TrackSource_SCREEN_SHARE, "handleLiveKitTrackUnpublished")
 	if !ok {
 		return
 	}
@@ -618,6 +631,70 @@ func (p *Plugin) handleLiveKitTrackUnpublished(event *livekit.WebhookEvent) {
 	}
 }
 
+// handleLiveKitCameraPublished marks the start of a session's camera video for
+// the usage stats.
+func (p *Plugin) handleLiveKitCameraPublished(event *livekit.WebhookEvent) {
+	channelID, sessionID, _, _, ok := p.trackEvent(event, livekit.TrackSource_CAMERA, "handleLiveKitCameraPublished")
+	if !ok {
+		return
+	}
+
+	state, err := p.lockCallReturnState(channelID)
+	if err != nil {
+		p.LogError("handleLiveKitCameraPublished: failed to lock call", "channelID", channelID, "err", err.Error())
+		return
+	}
+	defer p.unlockCall(channelID)
+
+	if state == nil || state.Call.EndAt > 0 {
+		return
+	}
+
+	wasUsed := state.Call.Stats.HasUsedVideo
+	if !state.Call.StartVideo(sessionID, time.Now().Unix()) && wasUsed {
+		return
+	}
+
+	if err := p.store.UpdateCall(&state.Call); err != nil {
+		p.LogError("handleLiveKitCameraPublished: failed to update call", "channelID", channelID, "err", err.Error())
+	}
+}
+
+// handleLiveKitCameraUnpublished banks a session's camera interval into
+// Stats.VideoDuration.
+func (p *Plugin) handleLiveKitCameraUnpublished(event *livekit.WebhookEvent) {
+	channelID, sessionID, _, sid, ok := p.trackEvent(event, livekit.TrackSource_CAMERA, "handleLiveKitCameraUnpublished")
+	if !ok {
+		return
+	}
+
+	state, err := p.lockCallReturnState(channelID)
+	if err != nil {
+		p.LogError("handleLiveKitCameraUnpublished: failed to lock call", "channelID", channelID, "err", err.Error())
+		return
+	}
+	defer p.unlockCall(channelID)
+
+	if state == nil || state.Call.EndAt > 0 {
+		return
+	}
+
+	// Same stale-connection guard as the screen share unpublish: a reconnect
+	// republishes the camera under a new SID, and the old connection's trailing
+	// unpublish must not close the new interval.
+	if session := state.sessions[sessionID]; session != nil && session.SID != sid {
+		return
+	}
+
+	if !state.Call.BankVideo(sessionID, time.Now().Unix()) {
+		return
+	}
+
+	if err := p.store.UpdateCall(&state.Call); err != nil {
+		p.LogError("handleLiveKitCameraUnpublished: failed to update call", "channelID", channelID, "err", err.Error())
+	}
+}
+
 // clearScreenSharingState clears the sharing prop, banks the screen-share
 // duration and tells observers. Caller must hold the call lock and is
 // responsible for persisting the call.
@@ -652,18 +729,18 @@ func (p *Plugin) clearScreenSharingState(state *callState, channelID, sessionID,
 	}, &WebSocketBroadcast{ChannelID: channelID, ReliableClusterSend: true})
 }
 
-// screenShareTrackEvent filters a track event down to screen shares published by
-// a human participant, returning the call and session it belongs to.
-func (p *Plugin) screenShareTrackEvent(event *livekit.WebhookEvent, logPrefix string) (channelID, sessionID, userID, sid string, ok bool) {
+// trackEvent filters a track event down to tracks of the given source published
+// by a human participant, returning the call and session it belongs to.
+func (p *Plugin) trackEvent(event *livekit.WebhookEvent, source livekit.TrackSource, logPrefix string) (channelID, sessionID, userID, sid string, ok bool) {
 	track := event.GetTrack()
 	if track == nil {
 		return "", "", "", "", false
 	}
 
-	// Camera and microphone tracks fire the same events; only screen shares carry
-	// state the server needs to mirror. ScreenShareAudio is ignored: it always
+	// Every track source fires the same events. Screen shares and cameras are the
+	// only ones the server tracks; ScreenShareAudio is ignored because it always
 	// accompanies the video track, which is what we key the prop on.
-	if track.Source != livekit.TrackSource_SCREEN_SHARE {
+	if track.Source != source {
 		return "", "", "", "", false
 	}
 

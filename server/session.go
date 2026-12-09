@@ -527,6 +527,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 
 	// Call has ended
 	if len(state.sessions) == 0 {
+		state.Call.BankAllVideo(time.Now().Unix())
 		if state.Call.Props.ScreenStartAt > 0 {
 			state.Call.Stats.ScreenDuration += secondsSinceTimestamp(state.Call.Props.ScreenStartAt)
 		}
