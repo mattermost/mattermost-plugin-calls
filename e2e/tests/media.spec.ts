@@ -382,6 +382,9 @@ test.describe('sending voice', {tag: '@livekit'}, () => {
     // MM-69653: every join is a new LiveKit identity with a new mic track. The
     // listener must play the new one and drop the <audio> of sessions that left.
     test('remote audio plays after speaker rapidly leaves and re-joins', async ({page, browser}) => {
+        // Three full leave/re-join cycles take ~2.3m on CI, too close to the 2.5m default.
+        test.setTimeout(240 * 1000);
+
         let speaker = new PlaywrightDevPage(page);
         const [listener, _] = await Promise.all([
             startCall(userStorages[1]),

@@ -91,11 +91,12 @@ import {
 } from 'src/utils';
 import {serverDismissedAt} from 'src/utils/clock_skew';
 import {CallAlertID, CAMERA_ALERT_IDS, CAMERA_ERROR_ALERT_IDS, isVideoMode, showCameras} from 'src/video_mode';
-import styled, {createGlobalStyle, css, keyframes} from 'styled-components';
+import styled, {createGlobalStyle, css} from 'styled-components';
 
 import {MORPH_FADE_MS, MORPH_STEP_MS} from './avatar_morph';
 import CallHeader, {HeaderWarning} from './call_header';
 import {CallSettingsButton} from './call_settings';
+import {chatDrawerCloseMotion, DRAWER_ID, isChatDrawerCloseRequest, TemporaryClassChatDrawerOpenMotion} from './chat_drawer_motion';
 import ControlsButton, {CallThreadIcon, MentionsCounter, UnreadDot} from './controls_button';
 import DMVideoStage from './dm_video_stage';
 import GlobalBanner from './global_banner';
@@ -199,7 +200,7 @@ const OWN_CONNECTION_MESSAGES: Record<Exclude<ConnectionState, 'good'>, MessageD
 // The host webapp renders the reply box asynchronously, so it may take a moment to appear.
 const CHAT_FOCUS_ATTEMPTS = 20;
 const CHAT_FOCUS_INTERVAL_MS = 50;
-const CHAT_INPUT_SELECTOR = '#sidebar-right textarea, #sidebar-right [contenteditable="true"]';
+const CHAT_INPUT_SELECTOR = `#${DRAWER_ID} textarea, #${DRAWER_ID} [contenteditable="true"]`;
 
 const StyledMediaController = styled(MediaController)`
     width: 100%;
@@ -238,6 +239,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     private callClientUnsubscribers: Array<() => void> = [];
     private chatFocusTimer?: number;
     private chatOpenedFromButton = false;
+    private chatClosing = false;
 
     static contextType = window.ProductApi.WebSocketProvider;
     declare context: React.ContextType<typeof window.ProductApi.WebSocketProvider>;
@@ -616,7 +618,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
         const input = document.querySelector<HTMLElement>(CHAT_INPUT_SELECTOR);
         if (input) {
-            input.focus();
+            input.focus({preventScroll: true});
             return;
         }
         if (attempt < CHAT_FOCUS_ATTEMPTS) {
@@ -761,7 +763,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
             // Only take focus back when it was in the panel that just closed, or was lost with it.
             const active = document.activeElement;
-            if (!active || active === document.body || document.getElementById('sidebar-right')?.contains(active)) {
+            if (!active || active === document.body || document.getElementById(DRAWER_ID)?.contains(active)) {
                 document.getElementById('calls-popout-chat-button')?.focus();
             }
         }
@@ -800,6 +802,10 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         window.addEventListener('keydown', this.handleKBShortcuts, true);
         window.addEventListener('keyup', this.handleKeyUp, true);
         window.addEventListener('blur', this.handleBlur, true);
+
+        // slide the chat drawer out when core's own close controls are used
+        window.addEventListener('keydown', this.interceptChatClose, true);
+        window.addEventListener('click', this.interceptChatClose, true);
 
         // onClient registers a CallClient listener and records its teardown so
         // componentWillUnmount can detach it. The CallClient lives in the opener
@@ -957,10 +963,33 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         });
     }
 
-    toggleChat = async () => {
-        if (this.props.isRhsOpen && this.props.rhsSelectedThreadID === this.props.threadID) {
-            // close rhs
+    closeChat = async () => {
+        if (this.chatClosing) {
+            return;
+        }
+        this.chatClosing = true;
+        try {
+            await chatDrawerCloseMotion();
+        } finally {
+            this.chatClosing = false;
+        }
+        if (this.isChatOpen()) {
             this.props.closeRhs?.();
+        }
+    };
+
+    interceptChatClose = (ev: Event) => {
+        if (!this.props.closeRhs || !this.isChatOpen() || !isChatDrawerCloseRequest(ev)) {
+            return;
+        }
+        ev.preventDefault();
+        ev.stopPropagation();
+        void this.closeChat();
+    };
+
+    toggleChat = async () => {
+        if (this.isChatOpen()) {
+            await this.closeChat();
         } else if (this.props.channelTeam && this.props.channelTeam.id !== this.props.currentTeamID) {
             // go to call thread in channels
             this.props.history.push(`/${this.props.channelTeam.name}/pl/${this.props.threadID}`);
@@ -975,6 +1004,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         window.removeEventListener('keydown', this.handleKBShortcuts, true);
         window.removeEventListener('keyup', this.handleKeyUp, true);
         window.removeEventListener('blur', this.handleBlur, true);
+        window.removeEventListener('keydown', this.interceptChatClose, true);
+        window.removeEventListener('click', this.interceptChatClose, true);
         this.#unlockNavigation?.();
 
         this.callClientUnsubscribers.forEach((unsubscribe) => unsubscribe());
@@ -1665,9 +1696,12 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                     </ul>
                 }
                 {globalRhsSupported &&
-                    <ExpandedViewGlobalsStyle
-                        callThreadSelected={this.props.rhsSelectedThreadID === this.props.threadID}
-                    />
+                    <>
+                        <ExpandedViewGlobalsStyle
+                            callThreadSelected={this.props.rhsSelectedThreadID === this.props.threadID}
+                        />
+                        <TemporaryClassChatDrawerOpenMotion open={this.isChatOpen()}/>
+                    </>
                 }
 
                 <ReactionOverlay>
@@ -1735,17 +1769,6 @@ const UnreadIndicator = ({mentions}: { mentions?: number }) => {
     );
 };
 
-// Plays each time the chat thread is shown, since the panel is display: none until then.
-const chatDrawerIn = keyframes`
-    from {
-        transform: translateX(100%);
-    }
-
-    to {
-        transform: translateX(0);
-    }
-`;
-
 const ExpandedViewGlobalsStyle = createGlobalStyle<{ callThreadSelected: boolean }>`
     body.app__body #root {
         > #global-header,
@@ -1772,6 +1795,9 @@ const ExpandedViewGlobalsStyle = createGlobalStyle<{ callThreadSelected: boolean
             border: 0;
             width: 100%;
             height: 100%;
+
+            // The drawer is transparent while it slides, so this frame would otherwise show the sidebar color.
+            background: var(--calls-bg);
         }
 
         #sidebar-right #sbrSearchFormContainer {
@@ -1800,16 +1826,6 @@ const ExpandedViewGlobalsStyle = createGlobalStyle<{ callThreadSelected: boolean
 
         #sidebar-right {
             border: 0;
-            animation: ${chatDrawerIn} var(--duration-quick, 150ms) var(--ease-entrance, ease-out);
-        }
-
-        // Keeps the drawer from showing a horizontal scrollbar while it is still off the right edge.
-        overflow-x: hidden;
-
-        @media (prefers-reduced-motion: reduce) {
-            #sidebar-right {
-                animation: none;
-            }
         }
     }
 `;
