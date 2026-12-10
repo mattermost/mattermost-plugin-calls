@@ -296,8 +296,7 @@ func (s *Store) GetRecordingJobsByDay() (map[string]int64, error) {
 	return s.getByDay(getByDayQueryBase(now).From(tableJobs).Where(sq.Eq{"type": public.JobTypeRecording}), now)
 }
 
-// Video stats are read from the call's stats JSON. Nothing writes them on v2
-// yet (1:1 video isn't implemented), so these report 0 until it is.
+// Video stats are read from the call's stats JSON.
 const videoDurationPath = "(stats->>'video_duration')::bigint"
 
 func (s *Store) GetAvgVideoDuration() (int64, error) {
