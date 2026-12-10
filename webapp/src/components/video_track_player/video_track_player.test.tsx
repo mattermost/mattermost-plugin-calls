@@ -68,6 +68,37 @@ describe('VideoTrackPlayer', () => {
         expect(track.detach).toHaveBeenCalledWith(video);
     });
 
+    test.each(['loadedmetadata', 'resize'])('reports the frame size on %s', (eventName) => {
+        const onDimensions = jest.fn();
+        const {container} = render(
+            <VideoTrackPlayer
+                track={asTrack(makeTrack())}
+                onDimensions={onDimensions}
+            />,
+        );
+        const video = getVideo(container);
+        Object.defineProperty(video, 'videoWidth', {value: 720, configurable: true});
+        Object.defineProperty(video, 'videoHeight', {value: 1280, configurable: true});
+
+        fireEvent(video, new Event(eventName));
+
+        expect(onDimensions).toHaveBeenCalledWith(720, 1280);
+    });
+
+    test('does not report a frame size before the video has one', () => {
+        const onDimensions = jest.fn();
+        const {container} = render(
+            <VideoTrackPlayer
+                track={asTrack(makeTrack())}
+                onDimensions={onDimensions}
+            />,
+        );
+
+        fireEvent(getVideo(container), new Event('resize'));
+
+        expect(onDimensions).not.toHaveBeenCalled();
+    });
+
     test('does not attach again when re-rendered with the same track', () => {
         const track = makeTrack();
         const onPlaying = jest.fn();

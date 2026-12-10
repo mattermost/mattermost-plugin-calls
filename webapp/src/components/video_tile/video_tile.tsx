@@ -9,7 +9,7 @@ import {UserProfile} from '@mattermost/types/users';
 import classNames from 'classnames';
 import type {VideoTrack} from 'livekit-client';
 import {Client4} from 'mattermost-redux/client';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {RefObject, useEffect, useRef, useState} from 'react';
 import {Overlay, Tooltip} from 'react-bootstrap';
 import {defineMessage, MessageDescriptor, useIntl} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
@@ -22,6 +22,7 @@ import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {getUserDisplayName} from 'src/utils';
 
 import TileReaction, {TILE_REACTION_MS} from './tile_reaction';
+import {getVideoObjectFit, Size} from './video_object_fit';
 
 export type VideoTileSize = 'stage' | 'large' | 'small';
 
@@ -81,6 +82,36 @@ function useTileReaction(reaction: UserSessionState['reaction']) {
     return shown;
 }
 
+// Only the stage tile changes shape freely; the other sizes are a fixed 16:9 and always fill.
+function useStageTileSize(ref: RefObject<HTMLDivElement>, enabled: boolean) {
+    const [size, setSize] = useState<Size | null>(null);
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!enabled || !el) {
+            setSize(null);
+            return undefined;
+        }
+        const measure = () => {
+            const width = el.clientWidth;
+            const height = el.clientHeight;
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+            setSize((prev) => (prev && prev.width === width && prev.height === height ? prev : {width, height}));
+        };
+        measure();
+        if (typeof ResizeObserver === 'undefined') {
+            return undefined;
+        }
+        const observer = new ResizeObserver(measure);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [ref, enabled]);
+
+    return size;
+}
+
 const TILE_STATES: Record<CameraState, (hasFrames: boolean, connectionState: ConnectionState) => VideoTileState> = {
     [CameraState.Off]: () => 'off',
     [CameraState.Loading]: () => 'loading',
@@ -137,10 +168,21 @@ export default function VideoTile({
     avatarURL,
 }: Props) {
     const {formatMessage} = useIntl();
+    const tileRef = useRef<HTMLDivElement>(null);
     const videoWrapperRef = useRef<HTMLDivElement>(null);
     const poorBadgeRef = useRef<HTMLDivElement>(null);
     const [playingTrack, setPlayingTrack] = useState<VideoTrack | null>(null);
     const [showPoorTooltip, setShowPoorTooltip] = useState(false);
+    const [videoSize, setVideoSize] = useState<Size | null>(null);
+    const isStage = size === 'stage';
+    const stageTileSize = useStageTileSize(tileRef, isStage);
+    const fitContain = isStage && getVideoObjectFit(videoSize, stageTileSize) === 'contain';
+
+    const handleVideoPlaying = () => setPlayingTrack(track);
+
+    const handleVideoDimensions = (width: number, height: number) => {
+        setVideoSize((prev) => (prev && prev.width === width && prev.height === height ? prev : {width, height}));
+    };
 
     const showVideo = cameraState === CameraState.Ready && Boolean(track);
     const hasFrames = showVideo && playingTrack === track;
@@ -226,7 +268,9 @@ export default function VideoTile({
         <div
             className={classNames('VideoTile', `VideoTile--${size}`, `VideoTile--${tileState}`, {
                 'VideoTile--speaking': showSpeaking,
+                'VideoTile--fitContain': fitContain,
             }, className)}
+            ref={tileRef}
             role='img'
             aria-label={ariaLabel}
             data-testid='video-tile'
@@ -242,7 +286,8 @@ export default function VideoTile({
                 >
                     <VideoTrackPlayer
                         track={track}
-                        onPlaying={() => setPlayingTrack(track)}
+                        onPlaying={handleVideoPlaying}
+                        onDimensions={handleVideoDimensions}
                         muted={true}
                         playsInline={true}
                     />

@@ -58,10 +58,6 @@
     height: 100%;
     aspect-ratio: auto;
 
-    .VideoTile__video video {
-      object-fit: contain;
-    }
-
     .VideoTile__label {
       bottom: 12px;
       left: 12px;
@@ -110,6 +106,10 @@
       height: 100%;
       object-fit: cover;
     }
+  }
+
+  &.VideoTile--fitContain .VideoTile__video video {
+    object-fit: contain;
   }
 
   .VideoTile__video--visible {

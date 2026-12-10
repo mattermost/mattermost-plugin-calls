@@ -452,4 +452,76 @@ describe('VideoTile', () => {
 
         expect(track.attach).toHaveBeenCalledWith(container.querySelector('video'));
     });
+
+    describe('fitting the video to the tile', () => {
+        const originalResizeObserver = window.ResizeObserver;
+        let tileSize = {width: 0, height: 0};
+        let resizeCallbacks: Array<() => void> = [];
+
+        const resizeTile = (width: number, height: number) => {
+            tileSize = {width, height};
+            act(() => resizeCallbacks.forEach((callback) => callback()));
+        };
+
+        const sendFrames = (container: HTMLElement, width: number, height: number) => {
+            const video = container.querySelector('video') as HTMLVideoElement;
+            Object.defineProperty(video, 'videoWidth', {value: width, configurable: true});
+            Object.defineProperty(video, 'videoHeight', {value: height, configurable: true});
+            fireEvent(video, new Event('resize'));
+        };
+
+        const isContained = (container: HTMLElement) => container.querySelector('.VideoTile')?.classList.contains('VideoTile--fitContain');
+
+        beforeEach(() => {
+            tileSize = {width: 1280, height: 720};
+            resizeCallbacks = [];
+            jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => tileSize.width);
+            jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => tileSize.height);
+            window.ResizeObserver = class {
+                constructor(callback: () => void) {
+                    resizeCallbacks.push(callback);
+                }
+                observe = jest.fn();
+                disconnect = jest.fn();
+            } as unknown as typeof ResizeObserver;
+        });
+
+        afterEach(() => {
+            window.ResizeObserver = originalResizeObserver;
+        });
+
+        test('fills a stage tile with a landscape camera', () => {
+            const {container} = renderTile({size: 'stage', cameraState: CameraState.Ready, track: makeTrack()});
+
+            sendFrames(container, 1280, 720);
+
+            expect(isContained(container)).toBe(false);
+        });
+
+        test('shows the whole frame of a portrait camera on a stage tile', () => {
+            const {container} = renderTile({size: 'stage', cameraState: CameraState.Ready, track: makeTrack()});
+
+            sendFrames(container, 720, 1280);
+
+            expect(isContained(container)).toBe(true);
+        });
+
+        test('switches to the whole frame when the tile becomes too narrow for the camera', () => {
+            const {container} = renderTile({size: 'stage', cameraState: CameraState.Ready, track: makeTrack()});
+            sendFrames(container, 1280, 720);
+            expect(isContained(container)).toBe(false);
+
+            resizeTile(400, 720);
+
+            expect(isContained(container)).toBe(true);
+        });
+
+        test.each<Props['size']>(['large', 'small'])('always fills a %s tile, even with a portrait camera', (size) => {
+            const {container} = renderTile({size, cameraState: CameraState.Ready, track: makeTrack()});
+
+            sendFrames(container, 720, 1280);
+
+            expect(isContained(container)).toBe(false);
+        });
+    });
 });
