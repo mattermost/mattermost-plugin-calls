@@ -109,10 +109,11 @@
   }
 }
 
-// The call window's dark controls bar, sized like its other 44px buttons.
+// The call window's dark controls bar: a 36px toggle and a 20px chevron, as tall as its other 40px buttons.
 .DeviceControl.DeviceControl--popout {
   position: relative;
-  border-radius: 8px;
+  height: 40px;
+  border-radius: var(--radius-s);
   background: rgba(var(--button-color-rgb), 0.08);
   color: rgba(var(--button-color-rgb), 0.56);
 
@@ -129,8 +130,10 @@
   }
 
   .DeviceControl__toggle {
-    padding: 12px;
-    border-radius: 8px 0 0 8px;
+    box-sizing: border-box;
+    width: 36px;
+    padding: 0;
+    border-radius: var(--radius-s) 0 0 var(--radius-s);
 
     svg {
       width: 20px;
@@ -144,8 +147,8 @@
   }
 
   .DeviceControl__chevron {
-    width: 24px;
-    border-radius: 0 8px 8px 0;
+    width: 20px;
+    border-radius: 0 var(--radius-s) var(--radius-s) 0;
   }
 
   &.DeviceControl--active {

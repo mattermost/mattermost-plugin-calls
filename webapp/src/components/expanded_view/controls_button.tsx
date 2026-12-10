@@ -144,8 +144,11 @@ const ButtonContainer = styled.button<ButtonContainerProps>`
     justify-content: center;
     gap: 6px;
     margin: ${({$margin}) => $margin || '0'};
-    border-radius: 8px;
-    padding: 12px;
+    box-sizing: border-box;
+    min-width: 40px;
+    height: 40px;
+    border-radius: var(--radius-s);
+    padding: 0 10px;
     border: none;
     background: ${({$bgColor}) => $bgColor || 'rgba(var(--button-color-rgb), 0.08)'};
     color: ${({$fill}) => $fill || 'rgba(var(--button-color-rgb), 0.56)'};

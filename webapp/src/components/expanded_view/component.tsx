@@ -1933,14 +1933,16 @@ const LiveCaptionsOverlay = styled.div`
 const LeaveCallButton = styled(DotMenuButton)`
     display: inline-flex;
     border: none;
-    border-radius: 8px;
-    padding: 12px;
+    box-sizing: border-box;
+    min-width: 40px;
+    height: 40px;
+    border-radius: var(--radius-s);
+    padding: 0 10px;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     background: var(--dnd-indicator);
     width: unset;
-    height: unset;
 
     &:hover {
         background: linear-gradient(0deg, var(--error-text), var(--error-text)), linear-gradient(0deg, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.08));
