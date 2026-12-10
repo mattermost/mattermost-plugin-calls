@@ -21,6 +21,7 @@ import DMVideoStage from './dm_video_stage';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
 import {ReactionButton} from './reaction_button';
+import ReactionRiseMotion from './reaction_rise_motion';
 
 // media-chrome ships ESM that jest doesn't transform; the helper under test doesn't use it.
 jest.mock('src/utils', () => ({
@@ -458,6 +459,23 @@ describe('ExpandedView in a direct message video call', () => {
 
         expect(findElement(tree, byID('calls-popout-record-button'))).toBeNull();
         expect(findElement(tree, (el) => el.type === CallSettingsButton)?.props.recordItem).toMatchObject({isRecording: false, disabled: false});
+    });
+
+    test.each([
+        ['both cameras off', {}],
+        ['a camera on', {isCameraOn: true}],
+        ['video calls off', {dmVideoEnabled: false}],
+        ['a channel call', {channel: {id: 'channel-id', type: 'O', name: 'town-square'}}],
+    ])('floats our own reactions from the reactions button with %s', (_, props) => {
+        const tree = makeView(props).render();
+
+        expect(findElement(tree, (el) => el.type === ReactionRiseMotion)?.props).toEqual({sessionIDs: ['session-id']});
+    });
+
+    test('has no reaction rise motion before our session is known', () => {
+        const tree = makeView({currentSession: undefined}).render();
+
+        expect(findElement(tree, (el) => el.type === ReactionRiseMotion)).toBeNull();
     });
 
     test('keeps the audio layout when video calls are off', () => {

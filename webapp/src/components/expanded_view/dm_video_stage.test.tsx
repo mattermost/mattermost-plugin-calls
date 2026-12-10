@@ -145,23 +145,6 @@ describe('DMVideoStage', () => {
         ]);
     });
 
-    test('floats the reaction burst for our own reactions only, never for the other person', () => {
-        const reaction = (sessionID: string, timestamp: number): Reaction => ({
-            user_id: `${sessionID}-user`,
-            session_id: sessionID,
-            timestamp,
-            displayName: sessionID,
-            emoji: {name: 'smile', unified: '1F604'},
-        });
-        const {rerender} = renderStage('other-session');
-
-        rerender(makeStageElement('other-session', {}, {other: reaction('other-session', 1)}));
-        expect(screen.queryByTestId('calls-reaction-burst')).not.toBeInTheDocument();
-
-        rerender(makeStageElement('other-session', {}, {other: reaction('other-session', 1), self: reaction('self-session', 2)}));
-        expect(screen.getByTestId('calls-reaction-burst')).toBeInTheDocument();
-    });
-
     test('shows the person being called as a camera-off tile filling the stage, with our self view, while ringing', () => {
         mockedDMCallingState.mockReturnValue({isDM: true, isDMCalling: true, dmCalleeID: 'other-user'});
 

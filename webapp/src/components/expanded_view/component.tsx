@@ -104,6 +104,7 @@ import MediaPresence from './media_presence';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
 import {ReactionButton, ReactionButtonRef} from './reaction_button';
+import ReactionRiseMotion from './reaction_rise_motion';
 import RecordingInfoPrompt from './recording_info_prompt';
 import {RemoveConfirmation} from './remove_confirmation';
 import {prefersReducedMotion} from './self_view/self_view_position';
@@ -1485,6 +1486,16 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                         <LiveCaptionsOverlay>
                             <LiveCaptionsStream/>
                         </LiveCaptionsOverlay>
+                    }
+                    {this.props.currentSession &&
+                    <div className='ExpandedView__reactionRiseAnchor'>
+                        <LazyMotion
+                            features={domAnimation}
+                            strict={true}
+                        >
+                            <ReactionRiseMotion sessionIDs={[this.props.currentSession.session_id]}/>
+                        </LazyMotion>
+                    </div>
                     }
                     <div
                         id='calls-expanded-view-controls'

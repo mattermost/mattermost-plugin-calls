@@ -31,6 +31,13 @@
         flex-direction: column;
     }
 
+    // Pins the reaction rise motion to the top of the controls bar, painted over the media above it.
+    .ExpandedView__reactionRiseAnchor {
+        position: relative;
+        z-index: 1;
+        height: 0;
+    }
+
     .ExpandedView__mediaPresence {
         display: flex;
         min-width: 0;
