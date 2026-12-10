@@ -8,9 +8,10 @@ export type Size = {
     height: number;
 };
 
-// The smallest share of the frame that may stay visible when filling the tile.
-// A 16:9 camera in the side layout's roughly 1.28:1 tile keeps about 72%.
-const MIN_VISIBLE_FRACTION = 0.7;
+// The smallest share of the frame that may stay visible when filling the tile. Low enough
+// that a landscape camera fills nearly any tile, even a square one (about 56%), while a
+// portrait phone in a landscape tile (about 32%) still shows its whole frame.
+const MIN_VISIBLE_FRACTION = 0.5;
 
 const isMeasured = (size: Size | null): size is Size => Boolean(size && size.width > 0 && size.height > 0);
 
