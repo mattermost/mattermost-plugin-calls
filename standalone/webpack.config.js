@@ -4,6 +4,8 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 
 const exec = require('child_process').exec;
+const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 
 const HtmlWebpackPlugin = require('html-webpack-plugin');
@@ -21,6 +23,41 @@ if (NPM_TARGET === 'debug' || NPM_TARGET === 'debug:watch') {
     contentSecurity += ' \'unsafe-eval\'';
 }
 
+// widget.html loads its bundle through an inline loader script that retries failed loads
+// (src/widget/loader.js, MM-72749). The CSP allows that script by its hash, which replaces this
+// placeholder. The hash must be taken from the bytes that are finally emitted: webpack's own
+// minimizer also minifies HTML assets, inline scripts included (PROCESS_ASSETS_STAGE_OPTIMIZE_SIZE),
+// so this runs at a later stage.
+const widgetLoaderHashPlaceholder = 'calls-widget-loader-hash';
+
+class WidgetLoaderCSPPlugin {
+    apply(compiler) {
+        const {Compilation, sources} = compiler.webpack;
+
+        compiler.hooks.thisCompilation.tap('WidgetLoaderCSPPlugin', (compilation) => {
+            compilation.hooks.processAssets.tap({
+                name: 'WidgetLoaderCSPPlugin',
+                stage: Compilation.PROCESS_ASSETS_STAGE_SUMMARIZE,
+            }, () => {
+                const asset = compilation.getAsset('widget.html');
+                if (!asset) {
+                    return;
+                }
+
+                const html = asset.source.source().toString();
+                const match = (/<script data-calls-loader[^>]*>([\s\S]*?)<\/script>/).exec(html);
+                if (!match || !html.includes(widgetLoaderHashPlaceholder)) {
+                    compilation.errors.push(new Error('WidgetLoaderCSPPlugin: loader script or CSP placeholder not found in widget.html'));
+                    return;
+                }
+
+                const hash = crypto.createHash('sha256').update(match[1], 'utf8').digest('base64');
+                compilation.updateAsset('widget.html', new sources.RawSource(html.replace(widgetLoaderHashPlaceholder, `sha256-${hash}`)));
+            });
+        });
+    }
+}
+
 const plugins = [
     new webpack.ProvidePlugin({
         process: 'process/browser.js',
@@ -30,12 +67,16 @@ const plugins = [
         template: path.join(__dirname, '/src/widget/index.html'),
         filename: 'widget.html',
         publicPath: '',
-        inject: 'head',
+        inject: false,
+        templateParameters: {
+            loaderSource: fs.readFileSync(path.join(__dirname, '/src/widget/loader.js'), 'utf8'),
+        },
         meta: {
-            'Content-Security-Policy': {'http-equiv': 'Content-Security-Policy', content: contentSecurity},
+            'Content-Security-Policy': {'http-equiv': 'Content-Security-Policy', content: `${contentSecurity} '${widgetLoaderHashPlaceholder}'`},
         },
         chunks: ['widget'],
     }),
+    new WidgetLoaderCSPPlugin(),
     new HtmlWebpackPlugin({
         title: 'Calls Recording',
         template: path.join(__dirname, '/src/recording/index.html'),
