@@ -195,7 +195,7 @@ func (p *Plugin) handleClientMessageTypeScreen(us *session, msg clientMessage, h
 		}
 		state.Call.Props.ScreenSharingSessionID = ""
 		if state.Call.Props.ScreenStartAt > 0 {
-			state.Call.Stats.ScreenDuration = secondsSinceTimestamp(state.Call.Props.ScreenStartAt)
+			state.Call.Stats.ScreenDuration += secondsSinceTimestamp(state.Call.Props.ScreenStartAt)
 			state.Call.Props.ScreenStartAt = 0
 		}
 	}

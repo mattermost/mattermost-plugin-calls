@@ -81,7 +81,10 @@ func (s *Store) UpdateCall(call *public.Call) error {
 		Set("Participants", s.newJSONValueWrapper(call.Participants)).
 		Set("Stats", s.newJSONValueWrapper(call.Stats)).
 		Set("Props", s.newJSONValueWrapper(call.Props)).
-		Where(sq.Eq{"ID": call.ID})
+		Where(sq.Eq{"ID": call.ID}).
+		// Once a call has ended, a write from a stale copy must neither reopen it
+		// nor overwrite the end data written by whoever ended it.
+		Where(sq.Or{sq.Eq{"EndAt": 0}, sq.Eq{"EndAt": call.EndAt}})
 
 	q, args, err := qb.ToSql()
 	if err != nil {
