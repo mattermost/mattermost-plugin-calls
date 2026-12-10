@@ -1924,7 +1924,9 @@ const CloseViewButton = styled.button`
 
 const ReactionOverlay = styled.div`
     position: absolute;
-    bottom: 96px;
+
+    // Clears the controls bar and the name label in a video tile's bottom-left corner.
+    bottom: 112px;
     display: flex;
     flex-direction: column;
     gap: 12px;
