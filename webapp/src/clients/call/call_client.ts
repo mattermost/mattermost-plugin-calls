@@ -885,6 +885,7 @@ export default class CallClient extends EventEmitter {
             }
             await room.localParticipant.setCameraEnabled(true, deviceId ? {deviceId: {exact: deviceId}} : undefined, CAMERA_PUBLISH_OPTIONS);
             logDebug('CallClient: camera enabled', {deviceId});
+            this.logCameraCapture('enableCamera', deviceId, devices);
         } catch (err) {
             this.localCameraOffRequested = true;
             this.emitCameraError('enabling camera failed', err);
@@ -923,9 +924,26 @@ export default class CallClient extends EventEmitter {
                 label: device.label,
             }));
             logDebug('CallClient: camera device set', {deviceId: device.deviceId, label: device.label});
+            this.logCameraCapture('setVideoInputDevice', device.deviceId);
         } catch (err) {
             this.emitCameraError('switching camera device failed', err);
         }
+    }
+
+    // Temporary diagnostics: what the browser actually opened versus what was requested.
+    private logCameraCapture(source: string, requestedDeviceId?: string, inventory?: MediaDeviceInfo[]) {
+        const track = this.room?.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack;
+        const settings = track?.getSettings();
+        logDebug('CallClient: camera capture diag', {
+            source,
+            requestedDeviceId,
+            requestedMatchesActual: requestedDeviceId ? requestedDeviceId === settings?.deviceId : undefined,
+            actualDeviceId: settings?.deviceId,
+            actualLabel: track?.label,
+            trackState: track?.readyState,
+            stored: window.localStorage.getItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY),
+            inventory: inventory?.map((d) => ({deviceId: d.deviceId, label: d.label})),
+        });
     }
 
     private emitCameraError(message: string, err: unknown) {
@@ -2091,6 +2109,10 @@ export default class CallClient extends EventEmitter {
      * speaker LiveKit is using, and broadcasts the new inventory so picker UIs refresh.
      */
     private async handleMediaDevicesChanged() {
+        void LiveKitRoom.getLocalDevices('videoinput', false).then((cams) => {
+            this.logCameraCapture('devicechange', undefined, cams);
+        }).catch((err) => logWarn('CallClient: camera inventory lookup failed', err));
+
         const prevInputCount = this.audioDevices.inputs.length;
         await this.enumerateDevices();
 
