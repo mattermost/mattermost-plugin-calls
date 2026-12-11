@@ -173,6 +173,9 @@ gomod-check:
 	@echo Checking go mod files consistency
 	go mod tidy -v && git --no-pager diff --exit-code go.mod go.sum || (echo "Please run \"go mod tidy\" and commit the changes in go.mod and go.sum." && exit 1)
 
+# The last mmgotool whose go.mod accepts the Go version in .go-version; @latest tracks the server's Go.
+MMGOTOOL_VERSION ?= v0.0.0-20261116130346-83b0f0782ee0
+
 ## Check i18 files
 .PHONY: i18n-check
 i18n-check:
@@ -180,7 +183,7 @@ i18n-check:
 	cd webapp && $(NPM) run extract && git --no-pager diff --exit-code i18n/en.json || (echo "Missing translations. Please run \"make i18n-extract\" and commit the changes." && exit 1)
 	cd standalone && $(NPM) run extract && git --no-pager diff --exit-code i18n/en.json || (echo "Missing translations. Please run \"make i18n-extract\" and commit the changes." && exit 1)
 
-	$(GO) install github.com/mattermost/mattermost/tools/mmgotool@latest
+	$(GO) install github.com/mattermost/mattermost/tools/mmgotool@$(MMGOTOOL_VERSION)
 	mkdir -p server/i18n
 	cd server && $(GOBIN)/mmgotool i18n clean-empty --portal-dir="" --check
 	cd server && $(GOBIN)/mmgotool i18n check-empty-src --portal-dir=""
@@ -485,7 +488,7 @@ i18n-extract:
 	cd webapp && $(NPM) run extract
 	cd standalone && $(NPM) run extract
 
-	$(GO) install github.com/mattermost/mattermost/tools/mmgotool@latest
+	$(GO) install github.com/mattermost/mattermost/tools/mmgotool@$(MMGOTOOL_VERSION)
 	cd server && $(GOBIN)/mmgotool i18n extract --portal-dir="" --skip-dynamic
 
 ## Disable the plugin.
