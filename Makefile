@@ -175,6 +175,9 @@ gomod-check:
 	@echo Checking go mod files consistency
 	go mod tidy -v && git --no-pager diff --exit-code go.mod go.sum || (echo "Please run \"go mod tidy\" and commit the changes in go.mod and go.sum." && exit 1)
 
+# The last mmgotool whose go.mod accepts the Go version in .go-version; @latest tracks the server's Go.
+MMGOTOOL_VERSION ?= v0.0.0-20261116130346-83b0f0782ee0
+
 ## Check i18 files
 .PHONY: i18n-check
 i18n-check:

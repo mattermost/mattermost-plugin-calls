@@ -322,6 +322,7 @@ func (s *jobService) RunJob(jobType job.Type, callID, postID, jobID, authToken s
 		jobCfg.Runner = recorderJobRunner
 		jobCfg.MaxDurationSec = int64(*cfg.MaxRecordingDuration * 60)
 		jobCfg.InputData = baseRecorderCfg.ToMap()
+		jobCfg.InputData["plugin_id"] = manifest.Id
 
 		applyEnvOverrides(jobCfg.InputData, "MM_CALLS_RECORDER_")
 	case job.TypeTranscribing:
@@ -362,6 +363,7 @@ func (s *jobService) RunJob(jobType job.Type, callID, postID, jobID, authToken s
 		// transcribe a 1 hour long call).
 		jobCfg.MaxDurationSec = int64(*cfg.MaxRecordingDuration*60) * 2
 		jobCfg.InputData = transcriberConfig.ToMap()
+		jobCfg.InputData["plugin_id"] = manifest.Id
 
 		applyEnvOverrides(jobCfg.InputData, "MM_CALLS_TRANSCRIBER_")
 	}
