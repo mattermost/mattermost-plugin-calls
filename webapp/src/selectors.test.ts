@@ -5,7 +5,7 @@ import {Channel, ChannelType} from '@mattermost/types/channels';
 import {GlobalState} from '@mattermost/types/store';
 
 import {pluginId} from './manifest';
-import {hasPermissionsToEnableCalls} from './selectors';
+import {hasPermissionsToEnableCalls, isRecordingInCurrentCall} from './selectors';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -55,5 +55,25 @@ describe('hasPermissionsToEnableCalls', () => {
     it('returns true in a DM', () => {
         const channel = makeChannel('D');
         expect(hasPermissionsToEnableCalls(makeState({channel}), CHANNEL_ID)).toBe(true);
+    });
+});
+
+describe('isRecordingInCurrentCall', () => {
+    const stateWithRecording = (recording?: Record<string, unknown>) => ({
+        [`plugins-${pluginId}`]: {
+            clientStateReducer: {channelID: CHANNEL_ID},
+            recordings: recording ? {[CHANNEL_ID]: {type: 'recording', ...recording}} : {},
+        },
+    } as unknown as GlobalState);
+
+    test.each([
+        ['there is no recording', undefined, false],
+        ['the recording is starting', {init_at: 1, start_at: 0, end_at: 0, err: ''}, true],
+        ['the recording is running', {init_at: 1, start_at: 2, end_at: 0, err: ''}, true],
+        ['the recording has stopped', {init_at: 1, start_at: 2, end_at: 3, err: ''}, false],
+        ['the recording failed to start', {init_at: 1, start_at: 0, end_at: 3, err: 'boom'}, false],
+        ['the recording failed before its end arrived', {init_at: 1, start_at: 0, end_at: 0, err: 'boom'}, false],
+    ])('when %s, returns %s', (_, recording, expected) => {
+        expect(isRecordingInCurrentCall(stateWithRecording(recording))).toBe(expected);
     });
 });

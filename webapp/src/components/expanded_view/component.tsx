@@ -104,6 +104,7 @@ import MediaPresence from './media_presence';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
 import {ReactionButton, ReactionButtonRef} from './reaction_button';
+import ReactionRiseMotion from './reaction_rise_motion';
 import RecordingInfoPrompt from './recording_info_prompt';
 import {RemoveConfirmation} from './remove_confirmation';
 import {prefersReducedMotion} from './self_view/self_view_position';
@@ -1052,6 +1053,13 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     };
 
     dismissAlert = (alertID: string) => {
+        // A failed share isn't a lasting state: browsers report a cancelled picker the same way as
+        // a denial, so dismissing it also clears the share button's badge, in both windows.
+        if (alertID === 'missingScreenPermissions') {
+            this.setMissingScreenPermissions(false, true);
+            return;
+        }
+
         this.setState((prevState) => ({
             alerts: {
                 ...prevState.alerts,
@@ -1486,6 +1494,16 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                             <LiveCaptionsStream/>
                         </LiveCaptionsOverlay>
                     }
+                    {this.props.currentSession &&
+                    <div className='ExpandedView__reactionRiseAnchor'>
+                        <LazyMotion
+                            features={domAnimation}
+                            strict={true}
+                        >
+                            <ReactionRiseMotion sessionIDs={[this.props.currentSession.session_id]}/>
+                        </LazyMotion>
+                    </div>
+                    }
                     <div
                         id='calls-expanded-view-controls'
                         style={this.style.controls}
@@ -1913,7 +1931,9 @@ const CloseViewButton = styled.button`
 
 const ReactionOverlay = styled.div`
     position: absolute;
-    bottom: 96px;
+
+    // Clears the controls bar and the name label in a video tile's bottom-left corner.
+    bottom: 112px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -1933,14 +1953,16 @@ const LiveCaptionsOverlay = styled.div`
 const LeaveCallButton = styled(DotMenuButton)`
     display: inline-flex;
     border: none;
-    border-radius: 8px;
-    padding: 12px;
+    box-sizing: border-box;
+    min-width: 40px;
+    height: 40px;
+    border-radius: var(--radius-s);
+    padding: 0 10px;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     background: var(--dnd-indicator);
     width: unset;
-    height: unset;
 
     &:hover {
         background: linear-gradient(0deg, var(--error-text), var(--error-text)), linear-gradient(0deg, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.08));

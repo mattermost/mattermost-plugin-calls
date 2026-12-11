@@ -325,8 +325,9 @@ export const isRecordingInCurrentCall: (state: GlobalState) => boolean =
 
             // Toggle wise (start/stop) we don't care whether the recording job is actually running.
             // We should be able to stop a recording even during the initialization phase.
+            // A job that failed isn't running, even if its end hasn't arrived yet.
 
-            return recording.init_at > recording.end_at;
+            return recording.init_at > recording.end_at && !recording.err;
         },
     );
 

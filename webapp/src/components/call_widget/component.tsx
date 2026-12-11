@@ -812,10 +812,8 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             return;
         }
 
-        const recording = this.props.callRecording;
-        const isRecording = (recording?.start_at ?? 0) > (recording?.end_at ?? 0);
-
-        if (isRecording) {
+        // The same check as the menu label, so the item always does what it says.
+        if (this.props.isRecording) {
             if (this.props.global) {
                 if (window.desktopAPI?.openStopRecordingModal) {
                     logDebug('desktopAPI.openStopRecordingModal');
@@ -1216,7 +1214,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
 
         const RecordIcon = this.props.isRecording ? RecordSquareIcon : RecordCircleIcon;
 
-        const recordingActionLabel = this.props.isRecording ? formatMessage({defaultMessage: 'Stop recording'}) : formatMessage({defaultMessage: 'Record call'});
+        const recordingActionLabel = this.props.isRecording ? formatMessage({defaultMessage: 'Stop recording'}) : formatMessage({defaultMessage: 'Start recording'});
 
         // There's nothing to record until the callee picks up, so the action stays
         // disabled while a DM or phone call is still ringing.
@@ -1537,6 +1535,13 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             let onClose;
             if (alertConfig.dismissable) {
                 onClose = () => {
+                    // A failed share isn't a lasting state: browsers report a cancelled picker the same way
+                    // as a denial, so dismissing it also clears the share button's badge, in both windows.
+                    if (alertID === 'missingScreenPermissions') {
+                        this.setMissingScreenPermissions(false, true);
+                        return;
+                    }
+
                     this.setState({
                         alerts: {
                             ...this.state.alerts,

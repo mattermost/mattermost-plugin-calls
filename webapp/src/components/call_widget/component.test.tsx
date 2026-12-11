@@ -1172,6 +1172,31 @@ describe('camera video and device controls', () => {
         await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
     });
 
+    test('dismissing the warning after a denied or cancelled share clears the share item\'s badge', async () => {
+        const user = userEvent.setup();
+        renderWidget({channel: stubChannel, otherSessions: []});
+        client.shareScreen.mockResolvedValueOnce([null, 'permission-denied']);
+        const shareItemBadge = async () => {
+            await user.click(screen.getByRole('button', {name: 'More options'}));
+            const badge = within(screen.getByTestId('calls-widget-menu')).getByRole('menuitem', {name: 'Start presenting'}).querySelector('.icon-close-circle');
+            await user.click(screen.getByRole('button', {name: 'More options'}));
+            return badge;
+        };
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+        await user.click(document.getElementById('calls-widget-menu-screenshare')!);
+        expect(await screen.findByText('Screen sharing access is not currently allowed or was canceled.')).toBeInTheDocument();
+        expect(await shareItemBadge()).not.toBeNull();
+
+        await user.click(screen.getByTestId('calls-widget-banner-close'));
+
+        // The banner closes at the end of its fade-out, which jsdom doesn't animate.
+        fireEvent.animationEnd(screen.getByTestId('calls-widget-banner-alert'));
+
+        await waitFor(() => expect(screen.queryByText('Screen sharing access is not currently allowed or was canceled.')).not.toBeInTheDocument());
+        expect(await shareItemBadge()).toBeNull();
+    });
+
     test('More options offers the host to record the call, between presenting and chat', async () => {
         const user = userEvent.setup();
         const startCallRecording = jest.fn();
@@ -1179,12 +1204,33 @@ describe('camera video and device controls', () => {
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
         const menu = screen.getByTestId('calls-widget-menu');
-        expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Raise hand', 'Start presenting', 'Record call', 'Show chat thread']);
+        expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Raise hand', 'Start presenting', 'Start recording', 'Show chat thread']);
 
         await user.click(document.getElementById('calls-widget-menu-record-button')!);
 
         expect(startCallRecording).toHaveBeenCalledWith('channel-id');
         await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
+    });
+
+    test('stopping a recording that is still starting stops it rather than starting another', async () => {
+        const user = userEvent.setup();
+        const startCallRecording = jest.fn();
+        const openModal = jest.fn();
+        renderWidget({
+            channel: stubChannel,
+            otherSessions: [],
+            recordingsEnabled: true,
+            isRecording: true,
+            callRecording: {init_at: 1, start_at: 0, end_at: 0},
+            startCallRecording,
+            openModal,
+        });
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+        await user.click(document.getElementById('calls-widget-menu-record-button')!);
+
+        expect(startCallRecording).not.toHaveBeenCalled();
+        expect(openModal).toHaveBeenCalledWith(expect.objectContaining({modalId: expect.stringContaining('stop')}));
     });
 
     test('More options has no recording for someone who is not the host', async () => {
@@ -1193,7 +1239,7 @@ describe('camera video and device controls', () => {
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
 
-        expect(within(screen.getByTestId('calls-widget-menu')).queryByRole('menuitem', {name: 'Record call'})).not.toBeInTheDocument();
+        expect(within(screen.getByTestId('calls-widget-menu')).queryByRole('menuitem', {name: 'Start recording'})).not.toBeInTheDocument();
     });
 
     test('the mic button unmutes a muted mic and mutes an unmuted one', async () => {
@@ -1277,6 +1323,21 @@ describe('camera video and device controls', () => {
         });
 
         expect(screen.getByText(text)).toBeInTheDocument();
+    });
+
+    test('dismissing a camera error hides its banner', async () => {
+        const user = userEvent.setup();
+        renderWidget();
+        act(() => {
+            client.emit(CALL_EVENT.CAMERA_ERROR, CameraError.NotFound);
+        });
+
+        await user.click(screen.getByTestId('calls-widget-banner-close'));
+
+        // The banner closes at the end of its fade-out, which jsdom doesn't animate.
+        fireEvent.animationEnd(screen.getByTestId('calls-widget-banner-alert'));
+
+        await waitFor(() => expect(screen.queryByText('No camera found. Try plugging in a camera.')).not.toBeInTheDocument());
     });
 
     test('only the newest camera error shows, and it clears once the camera turns on', () => {

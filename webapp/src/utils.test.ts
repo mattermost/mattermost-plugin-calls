@@ -25,6 +25,7 @@ import {
     lowerHandOnUnmute,
     maxAttemptsReachedErr,
     mirrorSelfView,
+    playSound,
     resyncLiveCallState,
     runWithRetry,
     selfFirstSortSessions,
@@ -1046,5 +1047,26 @@ describe('lowerHandOnUnmute', () => {
 
         window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'on');
         expect(lowerHandOnUnmute()).toBe(true);
+    });
+});
+
+describe('playSound', () => {
+    const originalAudio = window.Audio;
+
+    afterEach(() => {
+        window.Audio = originalAudio;
+    });
+
+    test('logs a sound the browser blocked instead of leaving the rejection unhandled', async () => {
+        const play = jest.fn().mockRejectedValue(new DOMException('blocked', 'NotAllowedError'));
+        window.Audio = jest.fn(() => ({play, remove: jest.fn()})) as unknown as typeof Audio;
+
+        playSound('join_self');
+        await Promise.resolve();
+        await Promise.resolve();
+        flushLogsToAccumulated();
+
+        expect(play).toHaveBeenCalled();
+        expect(getClientLogs()).toContain('sound join_self not played');
     });
 });

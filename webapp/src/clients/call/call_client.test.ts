@@ -30,10 +30,10 @@ import {
 } from 'src/constants';
 import * as log from 'src/log';
 import {flushLogsToAccumulated} from 'src/log';
-import {getPersistentStorage, getScreenStream} from 'src/utils';
+import {getPersistentStorage, getScreenStream, isFirefox} from 'src/utils';
 
 import CallClient from './call_client';
-import {AUDIO_CAPTURE_DEFAULTS, CALL_EVENT, CALL_MESSAGE_TOPICS, CAMERA_PUBLISH_OPTIONS} from './constants';
+import {AUDIO_CAPTURE_DEFAULTS, CALL_EVENT, CALL_MESSAGE_TOPICS, CAMERA_CAPTURE_DEFAULTS, CAMERA_PUBLISH_OPTIONS} from './constants';
 import {CameraError, CameraState, type LiveKitSessionResponse} from './types';
 
 jest.mock('livekit-client', () => {
@@ -74,6 +74,7 @@ jest.mock('livekit-client', () => {
 jest.mock('src/utils', () => ({
     ...jest.requireActual('src/utils'),
     getScreenStream: jest.fn(),
+    isFirefox: jest.fn(() => false),
 }));
 
 jest.mock('src/clients/rest', () => ({
@@ -3780,7 +3781,7 @@ describe('CallClient', () => {
         const builtIn = makeCamera('cam-1', 'Built-in Camera');
         const usb = makeCamera('cam-2', 'USB Camera');
 
-        type CameraPub = {source: Track.Source; isMuted: boolean; isSubscribed: boolean; videoTrack?: unknown};
+        type CameraPub = {source: Track.Source; isMuted: boolean; isSubscribed: boolean; videoTrack?: unknown; track?: unknown};
 
         const makeCameraPub = ({isMuted = false, isSubscribed = false, videoTrack}: Partial<CameraPub> = {}): CameraPub => ({
             source: Track.Source.Camera,
@@ -3814,11 +3815,25 @@ describe('CallClient', () => {
         let cameraChanged: jest.Mock;
         let cameraError: jest.Mock;
 
+        // The camera as createTracks captures it; the mic capture at join gets nothing.
+        const capturedCamera = {mediaStreamTrack: {id: 'camera-mst', stop: jest.fn()}, constraints: {deviceId: {exact: 'cam-1'}}};
+        const captureCamera = (capture: () => Promise<unknown[]>) => {
+            mockRoom.localParticipant.createTracks.mockImplementation(async (options?: {video?: unknown}) => (options?.video ? capture() : []));
+        };
+        const failCameraCapture = (err: unknown) => captureCamera(() => Promise.reject(err));
+
+        // Our own camera track, published and turned off.
+        const makeOwnCameraTrack = ({deviceId = 'cam-1', readyState = 'live'} = {}) => ({
+            mediaStreamTrack: {readyState, getSettings: () => ({deviceId})},
+            restartTrack: jest.fn().mockResolvedValue(undefined),
+        });
+
         beforeEach(() => {
             cameraChanged = jest.fn();
             cameraError = jest.fn();
             client.on(CALL_EVENT.CAMERA_CHANGED, cameraChanged);
             client.on(CALL_EVENT.CAMERA_ERROR, cameraError);
+            captureCamera(async () => [capturedCamera]);
         });
 
         test('builds the Room with 720p camera capture and keeps adaptiveStream and dynacast off', () => {
@@ -3944,6 +3959,17 @@ describe('CallClient', () => {
                 expect(mockRoom.switchActiveDevice).not.toHaveBeenCalledWith('videoinput', expect.anything(), expect.anything());
             });
 
+            test('lets LiveKit capture and stop the camera outside Firefox', async () => {
+                mockCameras([builtIn]);
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(LocalVideoTrack).not.toHaveBeenCalled();
+                expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true, {deviceId: {exact: 'cam-1'}}, CAMERA_PUBLISH_OPTIONS);
+            });
+
             test('does nothing before the room is connected', async () => {
                 mockCameras([builtIn]);
 
@@ -4024,6 +4050,299 @@ describe('CallClient', () => {
 
                 mockRoom.fire(RoomEvent.TrackMuted, makeCameraPub({isMuted: true}), mockRoom.localParticipant);
 
+                expect(cameraError).not.toHaveBeenCalled();
+            });
+
+            test('joins a turn-on in progress rather than starting another', async () => {
+                mockCameras([builtIn]);
+                await client.connect({channelID: 'test-channel'});
+
+                const first = client.enableCamera();
+                const second = client.enableCamera();
+                await Promise.all([first, second]);
+
+                expect(second).toBe(first);
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledTimes(1);
+            });
+
+            test('starts a new turn-on once the previous one has finished', async () => {
+                mockCameras([builtIn]);
+                mockRoom.localParticipant.setCameraEnabled.mockRejectedValueOnce(new DOMException('failed', 'NotReadableError'));
+                await client.connect({channelID: 'test-channel'});
+                await client.enableCamera();
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledTimes(2);
+            });
+        });
+
+        describe('enableCamera on Firefox', () => {
+            beforeEach(() => {
+                jest.mocked(isFirefox).mockReturnValue(true);
+            });
+
+            afterEach(() => {
+                jest.mocked(isFirefox).mockReturnValue(false);
+            });
+
+            const publishedCamera = () => mockRoom.localParticipant.publishTrack.mock.calls[0]?.[0];
+
+            test('captures the saved camera once and publishes it as our own track with the camera publish options', async () => {
+                mockCameras([builtIn, usb]);
+                saveCamera(usb);
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(Room.getLocalDevices).toHaveBeenCalledWith('videoinput', false);
+                expect(mockRoom.localParticipant.createTracks).toHaveBeenCalledWith({video: {deviceId: {exact: 'cam-2'}}});
+                expect(LocalVideoTrack).toHaveBeenCalledWith(capturedCamera.mediaStreamTrack, capturedCamera.constraints, true);
+                expect(publishedCamera()).toMatchObject({mediaStreamTrack: capturedCamera.mediaStreamTrack, source: Track.Source.Camera});
+                expect(mockRoom.localParticipant.publishTrack).toHaveBeenCalledWith(publishedCamera(), {...CAMERA_PUBLISH_OPTIONS, source: Track.Source.Camera});
+                expect(mockRoom.localParticipant.setCameraEnabled).not.toHaveBeenCalled();
+                expect(cameraError).not.toHaveBeenCalled();
+            });
+
+            test('matches the saved camera by label when its deviceId changed', async () => {
+                mockCameras([builtIn, usb]);
+                window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'old-id', label: 'USB Camera'}));
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.createTracks).toHaveBeenCalledWith({video: {deviceId: {exact: 'cam-2'}}});
+            });
+
+            test.each([
+                ['nothing is saved', null],
+                ['the saved camera is gone', JSON.stringify({deviceId: 'gone', label: 'Gone Camera'})],
+                ['the saved value is not valid JSON', '{not json'],
+                ['the saved value is null', 'null'],
+                ['the saved value has no deviceId', JSON.stringify({label: 'USB Camera'})],
+            ])('uses the first camera when %s', async (_, stored) => {
+                mockCameras([builtIn, usb]);
+                if (stored) {
+                    window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, stored);
+                }
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.createTracks).toHaveBeenCalledWith({video: {deviceId: {exact: 'cam-1'}}});
+            });
+
+            test('captures without a deviceId when the browser hides device IDs', async () => {
+                mockCameras([makeCamera('', '')]);
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.createTracks).toHaveBeenCalledWith({video: true});
+            });
+
+            test('emits NotFound and captures nothing when there is no camera', async () => {
+                mockCameras([]);
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(cameraError).toHaveBeenCalledWith(CameraError.NotFound);
+                expect(mockRoom.localParticipant.createTracks).not.toHaveBeenCalledWith(expect.objectContaining({video: expect.anything()}));
+                expect(mockRoom.localParticipant.setCameraEnabled).not.toHaveBeenCalled();
+            });
+
+            test('releases the capture when publishing it fails', async () => {
+                mockCameras([builtIn]);
+                mockRoom.localParticipant.publishTrack.mockRejectedValueOnce(new Error('publish failed'));
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(capturedCamera.mediaStreamTrack.stop).toHaveBeenCalled();
+                expect(cameraError).toHaveBeenCalledWith(CameraError.Other);
+            });
+
+            test('turns our camera track back on without capturing it again', async () => {
+                mockCameras([builtIn]);
+                const cameraTrack = makeOwnCameraTrack();
+                setLocalCameraPub({...makeCameraPub({isMuted: true}), track: cameraTrack});
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+                expect(Room.getLocalDevices).not.toHaveBeenCalled();
+                expect(cameraTrack.restartTrack).not.toHaveBeenCalled();
+                expect(mockRoom.localParticipant.createTracks).not.toHaveBeenCalledWith(expect.objectContaining({video: expect.anything()}));
+                expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
+            });
+
+            // Firefox holds enumerateDevices while the popout has focus, as it does getUserMedia.
+            test('turns our camera track back on without listing devices while it is on the saved camera', async () => {
+                mockCameras([builtIn, usb]);
+                saveCamera(usb);
+                const cameraTrack = makeOwnCameraTrack({deviceId: 'cam-2'});
+                setLocalCameraPub({...makeCameraPub({isMuted: true}), track: cameraTrack});
+                await client.connect({channelID: 'test-channel'});
+                jest.mocked(Room.getLocalDevices).mockClear();
+
+                await client.enableCamera();
+
+                expect(Room.getLocalDevices).not.toHaveBeenCalled();
+                expect(cameraTrack.restartTrack).not.toHaveBeenCalled();
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+            });
+
+            test('keeps our camera track when the saved camera got a new ID but is the same camera', async () => {
+                mockCameras([builtIn, usb]);
+                window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'old-id', label: 'USB Camera'}));
+                const cameraTrack = makeOwnCameraTrack({deviceId: 'cam-2'});
+                setLocalCameraPub({...makeCameraPub({isMuted: true}), track: cameraTrack});
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(Room.getLocalDevices).toHaveBeenCalledWith('videoinput', false);
+                expect(cameraTrack.restartTrack).not.toHaveBeenCalled();
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+            });
+
+            test('captures our unplugged camera again without a device when the browser hides device IDs', async () => {
+                mockCameras([makeCamera('', '')]);
+                const cameraTrack = makeOwnCameraTrack({deviceId: '', readyState: 'ended'});
+                setLocalCameraPub({...makeCameraPub({isMuted: true}), track: cameraTrack});
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(cameraTrack.restartTrack).toHaveBeenCalledWith({resolution: CAMERA_CAPTURE_DEFAULTS.resolution});
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+            });
+
+            test.each([
+                ['another camera was picked while it was off', {deviceId: 'cam-1'}, 'cam-2'],
+                ['the camera was unplugged, which ended its capture', {deviceId: 'cam-2', readyState: 'ended'}, 'cam-2'],
+            ])('captures our camera track again before turning it on when %s', async (_, trackState, expectedDeviceId) => {
+                mockCameras([builtIn, usb]);
+                saveCamera(usb);
+                const cameraTrack = makeOwnCameraTrack(trackState);
+                setLocalCameraPub({...makeCameraPub({isMuted: true}), track: cameraTrack});
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(cameraTrack.restartTrack).toHaveBeenCalledWith({resolution: CAMERA_CAPTURE_DEFAULTS.resolution, deviceId: {exact: expectedDeviceId}});
+                const [restartOrder] = cameraTrack.restartTrack.mock.invocationCallOrder;
+                const [enableOrder] = mockRoom.localParticipant.setCameraEnabled.mock.invocationCallOrder;
+                expect(restartOrder).toBeLessThan(enableOrder);
+            });
+
+            test('does nothing before the room is connected', async () => {
+                mockCameras([builtIn]);
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.setCameraEnabled).not.toHaveBeenCalled();
+                expect(cameraError).not.toHaveBeenCalled();
+            });
+
+            test('does nothing without permission to publish the camera', async () => {
+                mockCameras([builtIn]);
+                mockRoom.localParticipant.permissions = {canPublish: true, canPublishSources: [Track.sourceToProto(Track.Source.Microphone)]};
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.setCameraEnabled).not.toHaveBeenCalled();
+            });
+
+            test('does nothing when the camera is already on', async () => {
+                mockCameras([builtIn]);
+                mockRoom.localParticipant.isCameraEnabled = true;
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.setCameraEnabled).not.toHaveBeenCalled();
+            });
+
+            test.each([
+                ['NotAllowedError', CameraError.PermissionDenied],
+                ['PermissionDeniedError', CameraError.PermissionDenied],
+                ['NotFoundError', CameraError.NotFound],
+                ['NotReadableError', CameraError.DeviceInUse],
+                ['OverconstrainedError', CameraError.Other],
+            ])('maps a %s failure to %s', async (errorName, expected) => {
+                mockCameras([builtIn]);
+                failCameraCapture(new DOMException('failed', errorName));
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(cameraError).toHaveBeenCalledTimes(1);
+                expect(cameraError).toHaveBeenCalledWith(expected);
+            });
+
+            test('maps a failure LiveKit cannot classify to Other', async () => {
+                mockCameras([builtIn]);
+                failCameraCapture({});
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(cameraError).toHaveBeenCalledWith(CameraError.Other);
+            });
+
+            test('maps a failure type newer than this client to Other and warns about it', async () => {
+                const getFailure = jest.spyOn(MediaDeviceFailure, 'getFailure').mockReturnValue('FutureFailure' as MediaDeviceFailure);
+                const warnSpy = jest.spyOn(log, 'logWarn').mockImplementation(() => {});
+                mockCameras([builtIn]);
+                failCameraCapture(new DOMException('failed', 'FutureError'));
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(cameraError).toHaveBeenCalledWith(CameraError.Other);
+                expect(warnSpy).toHaveBeenCalledWith('CallClient: unknown media device failure', 'FutureFailure');
+                getFailure.mockRestore();
+                warnSpy.mockRestore();
+            });
+
+            test('does not report a later camera mute as a disconnect after a failed start', async () => {
+                mockCameras([builtIn]);
+                failCameraCapture(new DOMException('failed', 'NotReadableError'));
+                await client.connect({channelID: 'test-channel'});
+                await client.enableCamera();
+                cameraError.mockClear();
+
+                mockRoom.fire(RoomEvent.TrackMuted, makeCameraPub({isMuted: true}), mockRoom.localParticipant);
+
+                expect(cameraError).not.toHaveBeenCalled();
+            });
+
+            // The widget and the popout share one client, so both can turn the camera on at once.
+            test('captures and publishes the camera once when it is turned on twice at the same time', async () => {
+                mockCameras([builtIn]);
+                await client.connect({channelID: 'test-channel'});
+
+                await Promise.all([client.enableCamera(), client.enableCamera()]);
+
+                expect(LocalVideoTrack).toHaveBeenCalledTimes(1);
+                expect(mockRoom.localParticipant.publishTrack).toHaveBeenCalledTimes(1);
+            });
+
+            test('turns the camera off only after a turn-on in progress publishes it, without reporting a disconnect', async () => {
+                mockCameras([builtIn]);
+                await client.connect({channelID: 'test-channel'});
+
+                await Promise.all([client.enableCamera(), client.disableCamera()]);
+                mockRoom.fire(RoomEvent.TrackMuted, makeCameraPub({isMuted: true}), mockRoom.localParticipant);
+
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(false);
+                const [publishOrder] = mockRoom.localParticipant.publishTrack.mock.invocationCallOrder;
+                const [disableOrder] = mockRoom.localParticipant.setCameraEnabled.mock.invocationCallOrder;
+                expect(publishOrder).toBeLessThan(disableOrder);
                 expect(cameraError).not.toHaveBeenCalled();
             });
         });

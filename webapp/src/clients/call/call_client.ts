@@ -40,7 +40,7 @@ import {dtmfCode, DTMFDigit} from 'src/dtmf';
 import {flushLogsToAccumulated, logDebug, logErr, logInfo, logWarn} from 'src/log';
 import {parseRTCStats} from 'src/rtc_stats';
 import {CallsClientStats, MediaDevices, ShareScreenError, ShareScreenResult, TrackMetadata} from 'src/types/types';
-import {getPersistentStorage, getPluginPath, getScreenStream, lowerHandOnUnmute} from 'src/utils';
+import {getPersistentStorage, getPluginPath, getScreenStream, isFirefox, lowerHandOnUnmute} from 'src/utils';
 
 import {
     AUDIO_CAPTURE_DEFAULTS,
@@ -185,6 +185,10 @@ export default class CallClient extends EventEmitter {
     // itself when it can't restart it on the same device, and that is how an
     // unplugged camera shows up.
     private localCameraOffRequested = true;
+
+    // The camera turn-on in progress. The widget and the popout share this client, so a second
+    // request joins it rather than capturing the camera twice.
+    private cameraStarting: Promise<void> | null = null;
 
     // Most recent periodic stats sample, captured while the call is live. On a
     // remote-initiated teardown (host ends the call, network drop) the peer
@@ -846,10 +850,16 @@ export default class CallClient extends EventEmitter {
         return sources.length === 0 || sources.includes(Track.sourceToProto(Track.Source.Camera));
     }
 
-    // Captures with an exact deviceId so that, if the camera is unplugged,
-    // LiveKit's restart can't land on another camera. It mutes the track
-    // instead, which handleTrackMuted reports as Disconnected.
-    public async enableCamera(): Promise<void> {
+    public enableCamera(): Promise<void> {
+        this.cameraStarting ??= this.turnOnCamera().finally(() => {
+            this.cameraStarting = null;
+        });
+        return this.cameraStarting;
+    }
+
+    // Captures with an exact deviceId so that, if the camera is unplugged, a
+    // later capture can't land on another camera.
+    private async turnOnCamera(): Promise<void> {
         const room = this.room;
         if (!room || !this.roomConnected) {
             logWarn('CallClient: enableCamera called while not connected');
@@ -864,6 +874,16 @@ export default class CallClient extends EventEmitter {
         }
 
         try {
+            // Firefox also holds enumerateDevices until the window has focus, so our camera
+            // track comes back without listing devices while it's still on the saved camera.
+            // Removed when calls run in one window: MM-72928.
+            if (isFirefox() && CallClient.firefoxOnlyCameraTrackReusable(room)) {
+                this.localCameraOffRequested = false;
+                await room.localParticipant.setCameraEnabled(true);
+                logDebug('CallClient: camera enabled');
+                return;
+            }
+
             // Not asking LiveKit to unlock labels, which opens the camera just to
             // list it. Until permission is granted the IDs can be empty, so the
             // capture then goes without an exact device.
@@ -877,13 +897,27 @@ export default class CallClient extends EventEmitter {
 
             this.localCameraOffRequested = false;
 
-            // Turning the camera back on unmutes the existing publication, which
-            // ignores the capture options, so point it at the device first. On a
-            // muted track this only updates its constraints.
-            if (deviceId && room.localParticipant.getTrackPublication(Track.Source.Camera)) {
-                await room.switchActiveDevice('videoinput', deviceId, true);
+            if (isFirefox()) {
+                // Our own camera track: see firefoxOnlyPublishCameraTrack. Removed with MM-72928.
+                const cameraTrack = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+                if (cameraTrack) {
+                    if (CallClient.firefoxOnlyCameraNeedsCapture(cameraTrack, deviceId)) {
+                        logDebug('CallClient: capturing the camera again', {deviceId});
+                        await cameraTrack.restartTrack({resolution: CAMERA_CAPTURE_DEFAULTS.resolution, ...(deviceId ? {deviceId: {exact: deviceId}} : {})});
+                    }
+                    await room.localParticipant.setCameraEnabled(true);
+                } else {
+                    await this.firefoxOnlyPublishCameraTrack(room, deviceId);
+                }
+            } else {
+                // Turning the camera back on unmutes the existing publication, which
+                // ignores the capture options, so point it at the device first. On a
+                // muted track this only updates its constraints.
+                if (deviceId && room.localParticipant.getTrackPublication(Track.Source.Camera)) {
+                    await room.switchActiveDevice('videoinput', deviceId, true);
+                }
+                await room.localParticipant.setCameraEnabled(true, deviceId ? {deviceId: {exact: deviceId}} : undefined, CAMERA_PUBLISH_OPTIONS);
             }
-            await room.localParticipant.setCameraEnabled(true, deviceId ? {deviceId: {exact: deviceId}} : undefined, CAMERA_PUBLISH_OPTIONS);
             logDebug('CallClient: camera enabled', {deviceId});
         } catch (err) {
             this.localCameraOffRequested = true;
@@ -891,9 +925,52 @@ export default class CallClient extends EventEmitter {
         }
     }
 
-    // Mutes rather than unpublishes; LiveKit also stops the device, so the
-    // camera light goes off.
+    // Firefox only: captures the camera once and keeps it published, like the mic.
+    // LiveKit restarts captures on mute, which can delay Firefox turn-on by waiting for focus.
+    // Our own track is disabled when muted, avoiding recapture while Firefox powers it off.
+    // Other browsers keep the camera active when disabled, so they use LiveKit's tracks instead.
+    // Removed when calls run in one window: MM-72928.
+    private async firefoxOnlyPublishCameraTrack(room: LiveKitRoom, deviceId?: string) {
+        const [captured] = await room.localParticipant.createTracks({
+            video: deviceId ? {deviceId: {exact: deviceId}} : true,
+        });
+        const cameraTrack = new LocalVideoTrack(captured.mediaStreamTrack, captured.constraints, true);
+        cameraTrack.source = Track.Source.Camera;
+        try {
+            await room.localParticipant.publishTrack(cameraTrack, {...CAMERA_PUBLISH_OPTIONS, source: Track.Source.Camera});
+            logDebug('CallClient: published the camera track');
+        } catch (err) {
+            cameraTrack.stop();
+            throw err;
+        }
+    }
+
+    // Our camera track can come back as it is while it's live on the saved camera, or on any
+    // camera when none is saved.
+    private static firefoxOnlyCameraTrackReusable(room: LiveKitRoom) {
+        const cameraTrack = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+        if (!cameraTrack) {
+            return false;
+        }
+        return !CallClient.firefoxOnlyCameraNeedsCapture(cameraTrack, CallClient.readStoredVideoInputDevice()?.deviceId);
+    }
+
+    // Our camera track keeps its capture while it's off, so it only needs a new one when the
+    // camera was unplugged, which ends it, or another camera was picked while it was off.
+    private static firefoxOnlyCameraNeedsCapture(cameraTrack: LocalVideoTrack, deviceId?: string) {
+        const mediaStreamTrack = cameraTrack.mediaStreamTrack;
+        if (mediaStreamTrack.readyState === 'ended') {
+            return true;
+        }
+        return Boolean(deviceId && mediaStreamTrack.getSettings().deviceId !== deviceId);
+    }
+
+    // Mutes rather than unpublishes. LiveKit stops the camera it captured, so the light goes
+    // off; on Firefox our own track is only disabled, and Firefox turns the light off itself.
+    // A turn-on in progress finishes first, or its late publish would leave the camera on, and
+    // only then is the off marked as ours, since the turn-on clears that mark.
     public async disableCamera(): Promise<void> {
+        await this.cameraStarting;
         if (!this.room) {
             return;
         }

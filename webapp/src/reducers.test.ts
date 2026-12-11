@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import type {AnyAction} from 'redux';
-import {ADD_INCOMING_CALL, CALL_RECORDING_STATE, REMOVE_INCOMING_CALL} from 'src/action_types';
+import {ADD_INCOMING_CALL, CALL_REC_PROMPT_DISMISSED, CALL_RECORDING_STATE, REMOVE_INCOMING_CALL} from 'src/action_types';
 import {localSessionClose, unInitialized} from 'src/state/session/actions';
 
 import reducer from './reducers';
@@ -64,5 +64,99 @@ describe('recordings', () => {
 
         expect(state.recordings[channelID]).toBeUndefined();
         expect(state.recordings['other-channel-id']).toEqual({init_at: 1, start_at: 2, end_at: 0});
+    });
+
+    const jobState = (fields: Record<string, unknown>) => ({
+        type: CALL_RECORDING_STATE,
+        data: {callID: channelID, jobState: {type: 'recording', ...fields}},
+    });
+
+    test('keeps a failed start failed when an older update for the same job arrives late', () => {
+        const state = apply(
+            jobState({init_at: 1, start_at: 0, end_at: 0, err: ''}),
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'failed to start recording job', error_at: 100}),
+
+            // A room metadata snapshot taken before the failure, which leaves out the empty err.
+            jobState({init_at: 1, start_at: 0, end_at: 0}),
+        );
+
+        expect(state.recordings[channelID]).toMatchObject({end_at: 5, err: 'failed to start recording job', error_at: 100});
+    });
+
+    test('keeps a started recording started when an older update for the same job arrives late', () => {
+        const state = apply(
+            jobState({init_at: 1, start_at: 3, end_at: 0}),
+            jobState({init_at: 1, start_at: 0, end_at: 0}),
+        );
+
+        expect(state.recordings[channelID]).toMatchObject({start_at: 3, end_at: 0});
+    });
+
+    test('keeps a dismissed failure dismissed when the same job arrives again', () => {
+        const state = apply(
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 100}),
+            {type: CALL_REC_PROMPT_DISMISSED, data: {callID: channelID, dismissedAt: 150}},
+
+            // The room metadata repeats the job on every change, such as a host change, and each
+            // delivery is stamped with a new error_at.
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 200}),
+        );
+
+        expect(state.recordings[channelID]).toMatchObject({error_at: 100, prompt_dismissed_at: 150});
+    });
+
+    test('shows a new job\'s failure even when it has the same message as a dismissed one', () => {
+        const state = apply(
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 100}),
+            {type: CALL_REC_PROMPT_DISMISSED, data: {callID: channelID, dismissedAt: 150}},
+
+            // The room metadata leaves out an empty err.
+            jobState({init_at: 10, start_at: 0, end_at: 0}),
+            jobState({init_at: 10, start_at: 0, end_at: 0, err: ''}),
+            jobState({init_at: 10, start_at: 0, end_at: 15, err: 'boom', error_at: 200}),
+        );
+
+        expect(state.recordings[channelID]).toMatchObject({init_at: 10, end_at: 15, err: 'boom', error_at: 200, prompt_dismissed_at: 150});
+    });
+
+    test('shows each refused start, even with the same message as a dismissed one', () => {
+        // A start the server refuses never becomes a job, so the client records it with no init_at.
+        const refused = (errorAt: number) => jobState({init_at: 0, start_at: 0, end_at: 0, err: 'Job service is not initialized', error_at: errorAt});
+        const state = apply(
+            refused(100),
+            {type: CALL_REC_PROMPT_DISMISSED, data: {callID: channelID, dismissedAt: 150}},
+            refused(200),
+        );
+
+        expect(state.recordings[channelID]).toMatchObject({err: 'Job service is not initialized', error_at: 200, prompt_dismissed_at: 150});
+    });
+
+    test('does not carry the previous job\'s error into a new one', () => {
+        const state = apply(
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 100}),
+            jobState({init_at: 10, start_at: 0, end_at: 0}),
+        );
+
+        expect(state.recordings[channelID]).not.toHaveProperty('err');
+        expect(state.recordings[channelID]).not.toHaveProperty('error_at');
+    });
+
+    test('clears the previous call\'s recording when a new call starts', () => {
+        const state = apply(
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 100}),
+            {type: CALL_REC_PROMPT_DISMISSED, data: {callID: channelID, dismissedAt: 150}},
+            {type: CALL_RECORDING_STATE, data: {callID: channelID, jobState: null}},
+        );
+
+        expect(state.recordings[channelID]).toBeUndefined();
+    });
+
+    test('replaces a failed job with a new one', () => {
+        const state = apply(
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 100}),
+            jobState({init_at: 10, start_at: 0, end_at: 0, err: ''}),
+        );
+
+        expect(state.recordings[channelID]).toMatchObject({init_at: 10, start_at: 0, end_at: 0, err: ''});
     });
 });

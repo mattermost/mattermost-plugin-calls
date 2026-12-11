@@ -22,7 +22,6 @@ import {getUserDisplayName} from 'src/utils';
 
 import {AvatarMorphLayer, useMorphTile} from './avatar_morph';
 import FilmstripPagerButtons from './filmstrip_pager';
-import ReactionBurst from './reaction_burst';
 import SelfView from './self_view/self_view';
 import type {Size} from './self_view/self_view_position';
 import {CallView, getStageArrangement, StageArrangement} from './stage_layout';
@@ -390,10 +389,6 @@ function ArrangedStage({arrangement, share, selfSessionID, otherSessionID}: Arra
                         layoutKey={key}
                     />
                     }
-                    <ReactionBurst
-                        sessionIDs={[selfSessionID]}
-                        stageHeight={stageSize?.height}
-                    />
                     {pager && arrangement.kind === 'share' &&
                     <FilmstripPagerButtons
                         pager={pager}
