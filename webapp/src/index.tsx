@@ -19,8 +19,6 @@ import React, {useEffect} from 'react';
 import {createRoot, Root} from 'react-dom/client';
 import {defineMessage, FormattedMessage, injectIntl, IntlProvider} from 'react-intl';
 import {Provider} from 'react-redux';
-import {AnyAction} from 'redux';
-import {batchActions} from 'redux-batched-actions';
 import {
     displayCallErrorModal,
     displayCallsTestModeUser,
@@ -32,7 +30,6 @@ import {
     getCallsConfigEnvOverrides,
     getCallsStats,
     getCallsVersionInfo,
-    incomingCallOnChannel,
     leaveUser,
     loadProfilesByIdsIfMissing,
     openCallsUserSettings,
@@ -40,6 +37,7 @@ import {
     setClientConnecting,
     showScreenSourceModal,
     showSwitchCallModal,
+    syncChannelsCallState,
 } from 'src/actions';
 import {navigateToURL} from 'src/browser_routing';
 import {syncCallClientToStore} from 'src/call_store_sync';
@@ -120,16 +118,13 @@ import {
     registerTelLinkDialing,
     watchPhoneCall,
 } from 'src/phone_call';
-import {getPhoneCallProps, withoutSIPSessions} from 'src/phone_utils';
 import slashCommandsHandler from 'src/slash_commands';
-import {getSessionsMapFromSessions, localSessionClose, sessionsReceived, unInitialized} from 'src/state/session/actions';
+import {localSessionClose, unInitialized} from 'src/state/session/actions';
 import {sessionsInCurrentCall} from 'src/state/session/selectors';
-import {CurrentCallDataDefault, PhoneCallState} from 'src/types/types';
+import {CurrentCallDataDefault} from 'src/types/types';
 import {modals} from 'src/webapp_globals';
 
 import {
-    CALL_STATE,
-    DISMISS_CALL,
     RECEIVED_CHANNEL_STATE,
 } from './action_types';
 import CallWidget from './components/call_widget';
@@ -155,17 +150,16 @@ import {
     areGroupCallsAllowed,
     callsExplicitlyDisabled,
     callsExplicitlyEnabled,
-    callStartAtForCallInChannel,
     channelHasCall,
     channelIDForCurrentCall,
     clientConnecting,
     defaultEnabled,
     dmVideoEnabled,
+    getCallIDsByChannel,
     hasPermissionsToEnableCalls,
     hostIDForCallInChannel,
     isCloudStarter,
     isLimitRestricted,
-    ringingEnabled,
 } from './selectors';
 import {JOIN_CALL, keyToAction} from './shortcuts';
 import {convertStatsToPanels} from './stats';
@@ -874,84 +868,32 @@ export default class Plugin {
         );
         this.unsubscribers.push(() => registry.unregisterComponent(channelHeaderMenuID));
 
-        // Returns null if the channels request fails.
-        const fetchChannels = async (skipChannelID?: string): Promise<AnyAction[] | null> => {
-            const actions = [];
+        // Returns false if the channels request fails.
+        const fetchChannels = async (skipChannelID?: string): Promise<boolean> => {
+            // Taken before the request so a call that starts while it is in flight isn't treated as ended.
+            const knownCallIDs = getCallIDsByChannel(store.getState());
 
             let data: CallChannelState[];
             try {
                 data = await RestClient.fetch<CallChannelState[]>(`${getPluginPath()}/channels`, {method: 'get'});
             } catch (err) {
                 logErr(err);
-                return null;
+                return false;
+            }
+
+            // The current call is skipped: its state comes from LiveKit and fetchCallState,
+            // and loading it from this response could race those.
+            if (skipChannelID) {
+                logDebug('skipping channel from state loading', skipChannelID);
             }
 
             try {
-                for (let i = 0; i < data.length; i++) {
-                    // Skipping the channel for the current call here is important
-                    // as it can avoid an inconsistent state for the current call due to a race.
-                    // State for the current call should ONLY be mutated as a result of websocket events, not HTTP calls.
-                    if (skipChannelID === data[i].channel_id) {
-                        logDebug('skipping channel from state loading', skipChannelID);
-                        continue;
-                    }
-
-                    actions.push({
-                        type: RECEIVED_CHANNEL_STATE,
-                        data: {
-                            id: data[i].channel_id,
-                            enabled: data[i].enabled,
-                        },
-                    });
-
-                    const call = data[i].call as PhoneCallState | undefined;
-
-                    if (!call || !call.sessions?.length) {
-                        continue;
-                    }
-
-                    const sessions = withoutSIPSessions(call.sessions);
-                    store.dispatch(loadProfilesByIdsIfMissing(getUserIDsForSessions(sessions)));
-
-                    if (!callStartAtForCallInChannel(store.getState(), data[i].channel_id)) {
-                        actions.push({
-                            type: CALL_STATE,
-                            data: {
-                                ID: call.id,
-                                channelID: data[i].channel_id,
-                                startAt: call.start_at,
-                                ownerID: call.owner_id,
-                                threadID: call.thread_id,
-                                phone: getPhoneCallProps(call),
-                            },
-                        });
-
-                        actions.push(sessionsReceived(data[i].channel_id, getSessionsMapFromSessions(sessions)));
-
-                        if (ringingEnabled(store.getState()) && data[i].call) {
-                            // dismissedNotification is populated after the actions array has been batched, so manually check:
-                            const dismissed = call.dismissed_notification;
-                            if (dismissed) {
-                                const currentUserID = getCurrentUserId(store.getState());
-                                if (Object.hasOwn(dismissed, currentUserID) && dismissed[currentUserID]) {
-                                    actions.push({
-                                        type: DISMISS_CALL,
-                                        data: {
-                                            callID: call.id,
-                                        },
-                                    });
-                                    continue;
-                                }
-                            }
-                            store.dispatch(incomingCallOnChannel(data[i].channel_id, call.id, call.owner_id, call.start_at));
-                        }
-                    }
-                }
+                store.dispatch(syncChannelsCallState(data, {skipChannelID, knownCallIDs}));
             } catch (err) {
                 logErr(err);
             }
 
-            return actions;
+            return true;
         };
 
         // Run onActivate once we're logged in.
@@ -961,7 +903,7 @@ export default class Plugin {
             }
         });
 
-        const onActivate = async () => {
+        const onActivate = async (isReconnect = false) => {
             if (!getCurrentUserId(store.getState())) {
                 // not logged in, returning. Shouldn't happen, but being defensive.
                 return;
@@ -1004,29 +946,27 @@ export default class Plugin {
 
             const currentCallChannelID = channelIDForCurrentCall(store.getState());
 
-            // We don't care about fetching other calls states in pop out.
-            // Current call state will be requested over websocket
-            // from the ExpandedView component itself.
+            // The pop out only tracks the current call. ExpandedView fetches its state on mount,
+            // so only a reconnect needs to refetch it here.
             if (isCallsPopOut()) {
                 await Promise.all([
                     store.dispatch(loadProfilesByIdsIfMissing(getUserIDsForSessions(sessionsInCurrentCall(store.getState())))),
                     store.dispatch(getChannelAction(currentCallChannelID)),
                 ]);
+                if (isReconnect && currentCallChannelID) {
+                    logDebug('fetching call state via HTTP');
+                    await store.dispatch(fetchCallState(currentCallChannelID));
+                    resyncLiveCallState(currentCallChannelID);
+                }
                 return;
             }
 
-            // We pass currentCallChannelID so that we
-            // can skip loading its state as a result of the HTTP calls in
-            // fetchChannels since it would be racy.
-            const actions = await fetchChannels(currentCallChannelID);
-            if (actions) {
-                store.dispatch(batchActions(actions));
-            }
+            const channelsLoaded = await fetchChannels(currentCallChannelID);
 
             // Failed config or channels fetches leave defaults or missing state
             // in place, which would make link joins gate on wrong values. Link
             // joins time out instead.
-            if (!configResult.error && actions) {
+            if (!configResult.error && channelsLoaded) {
                 resolveInitialStateLoaded();
             }
 
@@ -1073,7 +1013,7 @@ export default class Plugin {
                         logDebug('resetting state');
                         store.dispatch(unInitialized());
                     }
-                    onActivate();
+                    onActivate(true);
                 });
             }, []);
 

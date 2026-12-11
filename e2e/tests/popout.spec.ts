@@ -7,8 +7,10 @@
 
 import {expect, test} from '@playwright/test';
 
+import {pluginID} from '../constants';
 import PlaywrightDevPage from '../page';
 import {getChannelNamesForTest, getUsernamesForTest, getUserStoragesForTest, startCallAndPopoutFromPage} from '../utils';
+import {dropWebSocket, installWebSocketControl, restoreWebSocket} from '../websocket_control';
 
 const userStorages = getUserStoragesForTest();
 
@@ -282,9 +284,10 @@ test.describe('popout window', {tag: '@livekit'}, () => {
         await expect(popOut.isClosed()).toEqual(true);
     });
 
-    test.skip('webapp ws reconnect', async ({page, context}) => {
+    test('webapp ws reconnect', async ({page, context}) => {
+        // The pop out is a new page, so the control has to be installed on the context.
+        await installWebSocketControl(context);
         const devPage = new PlaywrightDevPage(page);
-        await devPage.goto();
         await devPage.startCall();
 
         const [popOut, _] = await Promise.all([
@@ -293,30 +296,14 @@ test.describe('popout window', {tag: '@livekit'}, () => {
         ]);
         await expect(popOut.locator('#calls-expanded-view')).toBeVisible();
 
-        // Trigger ws disconnect.
-        await popOut.evaluate(() => {
-            const wsClient = window.plugins['com.mattermost.calls'].wsClient;
-            wsClient.conn.close();
-        });
+        const callStateRefetch = popOut.waitForRequest((req) => req.url().includes(`/plugins/${pluginID}/calls/`) && req.url().endsWith('/state'));
+        await dropWebSocket(popOut);
+        await restoreWebSocket(popOut);
+        await callStateRefetch;
 
-        // Wait a few seconds to let the reconnect handler run.
-        await devPage.wait(5000);
-
-        // Make sure participants are visibile.
         await expect(popOut.locator('#calls-expanded-view')).toBeVisible();
+        await expect(popOut.getByText(`${getUsernamesForTest()[0]} (you)`, {exact: true})).toBeVisible();
 
-        // We update the text content to make the snapshot matching consistent since usernames will vary depending on test parallelism.
-        const textEl = popOut.getByText(`${getUsernamesForTest()[0]} (you)`, {exact: true});
-        await expect(textEl).toBeVisible();
-        await textEl.evaluate((el, username) => {
-            if (el.textContent) {
-                el.textContent = el.textContent.replace(username, 'testuser');
-            }
-        }, getUsernamesForTest()[0]);
-
-        expect(await popOut.locator('#calls-expanded-view-participants-grid').screenshot()).toMatchSnapshot('expanded-view-participants-grid.png');
-
-        // leave call
         await devPage.leaveFromWidget();
         await expect(page.locator('#calls-widget')).toBeHidden();
     });

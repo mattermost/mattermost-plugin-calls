@@ -2,9 +2,10 @@
 // See LICENSE.txt for license information.
 
 /* eslint-disable max-lines */
-import {CallState} from '@mattermost/calls-common/lib/types';
+import {CallChannelState, CallState} from '@mattermost/calls-common/lib/types';
 import {ClientError} from '@mattermost/client';
 import {Channel} from '@mattermost/types/channels';
+import {GlobalState} from '@mattermost/types/store';
 import {UserTypes} from 'mattermost-redux/action_types';
 import {getChannel as loadChannel} from 'mattermost-redux/actions/channels';
 import {bindClientFunc} from 'mattermost-redux/actions/helpers';
@@ -32,7 +33,7 @@ import {
     dmCalleeAnsweredAtForCurrentCall,
     getCallIDForChannel,
     getCallIDForCurrentCall,
-    hostChangeAtForCurrentCall,
+    hostChangeAtForCallInChannel,
     incomingCalls,
     isCurrentUserOwnerOfCurrentCall,
     isPhoneCallInChannel,
@@ -41,7 +42,7 @@ import {
     shouldPlayJoinUserSound,
     threadIDForCallInChannel,
 } from 'src/selectors';
-import {userScreenShared} from 'src/state/screen_sharing_ids/actions';
+import {screenSharingCleared, userScreenShared} from 'src/state/screen_sharing_ids/actions';
 import {callEnded, getSessionsMapFromSessions, sessionsReceived, userJoined, userLeft} from 'src/state/session/actions';
 import {numSessionsInCallInChannel} from 'src/state/session/selectors';
 import {Store} from 'src/types/mattermost-webapp';
@@ -78,6 +79,7 @@ import {
     RECEIVED_CALLS_CONFIG,
     RECEIVED_CALLS_CONFIG_ENV_OVERRIDES,
     RECEIVED_CALLS_VERSION_INFO,
+    RECEIVED_CHANNEL_STATE,
     RECORDINGS_ENABLED,
     REMOVE_INCOMING_CALL,
     RINGING_FOR_CALL,
@@ -618,6 +620,21 @@ export const loadProfilesByIdsIfMissing = (ids: string[]) => {
  * or a client drop the connection and reconnects after a period of time.
  */
 export const loadCallState = (channelID: string, call: PhoneCallState) => (dispatch: DispatchFunc, getState: GetStateFunc) => {
+    const sessions = withoutSIPSessions(call.sessions);
+    if (sessions.length > 0) {
+        // This is async, which is expected as we are okay with setting the state while we wait
+        // for any missing user profiles.
+        dispatch(loadProfilesByIdsIfMissing(getUserIDsForSessions(sessions)));
+    }
+
+    dispatch(batchActions(callStateActions(getState(), channelID, call)));
+};
+
+const isDismissedByCurrentUser = (state: GlobalState, call: PhoneCallState) => {
+    return Boolean(call.dismissed_notification?.[getCurrentUserId(state)]);
+};
+
+export const callStateActions = (state: GlobalState, channelID: string, call: PhoneCallState): AnyAction[] => {
     const actions: AnyAction[] = [];
     const sessions = withoutSIPSessions(call.sessions);
 
@@ -661,32 +678,100 @@ export const loadCallState = (channelID: string, call: PhoneCallState) => (dispa
         data: {
             channelID,
             hostID: call.host_id,
-            hostChangeAt: hostChangeAtForCurrentCall(getState()) || call.start_at,
+            hostChangeAt: hostChangeAtForCallInChannel(state, channelID) || call.start_at,
         },
     });
 
-    const dismissed = call.dismissed_notification;
-    if (dismissed) {
-        const currentUserID = getCurrentUserId(getState());
-        if (Object.hasOwn(dismissed, currentUserID) && dismissed[currentUserID]) {
-            actions.push({
-                type: DISMISS_CALL,
-                data: {
-                    callID: call.id,
-                },
-            });
-        }
-    }
-
-    if (sessions.length > 0) {
-        // This is async, which is expected as we are okay with setting the state while we wait
-        // for any missing user profiles.
-        dispatch(loadProfilesByIdsIfMissing(getUserIDsForSessions(sessions)));
+    if (isDismissedByCurrentUser(state, call)) {
+        actions.push({
+            type: DISMISS_CALL,
+            data: {
+                callID: call.id,
+            },
+        });
     }
 
     actions.push(sessionsReceived(channelID, getSessionsMapFromSessions(sessions)));
 
-    dispatch(batchActions(actions));
+    return actions;
+};
+
+type SyncChannelsCallStateOptions = {
+
+    // The channel of the call the user is in. Its state comes from LiveKit and fetchCallState.
+    skipChannelID?: string;
+
+    // Channel ID to call ID, taken before the channels request was sent.
+    knownCallIDs: Record<string, string>;
+};
+
+/**
+ * Reconciles the store with the server's list of channels and their active calls: loads new
+ * calls, refreshes known ones and ends calls the server no longer has. Calls that ended while
+ * the WebSocket was down would otherwise stay in the store, since their call_end event was missed.
+ */
+export const syncChannelsCallState = (channels: CallChannelState[], {skipChannelID, knownCallIDs}: SyncChannelsCallStateOptions) => {
+    return (dispatch: DispatchFunc, getState: GetStateFunc) => {
+        const actions: AnyAction[] = [];
+        const newCalls: Array<{channelID: string, call: PhoneCallState}> = [];
+        const channelsWithCall = new Set<string>();
+
+        for (const channel of channels) {
+            actions.push({
+                type: RECEIVED_CHANNEL_STATE,
+                data: {
+                    id: channel.channel_id,
+                    enabled: channel.enabled,
+                },
+            });
+
+            const call = channel.call as PhoneCallState | undefined;
+            if (call) {
+                channelsWithCall.add(channel.channel_id);
+            }
+
+            if (channel.channel_id === skipChannelID || !call?.sessions?.length) {
+                continue;
+            }
+
+            const storedCallID = getCallIDForChannel(getState(), channel.channel_id);
+            if (storedCallID && storedCallID !== call.id) {
+                dispatch(callEnd(channel.channel_id));
+            }
+            if (storedCallID !== call.id) {
+                newCalls.push({channelID: channel.channel_id, call});
+            }
+
+            const sessions = withoutSIPSessions(call.sessions);
+            if (sessions.length > 0) {
+                dispatch(loadProfilesByIdsIfMissing(getUserIDsForSessions(sessions)));
+            }
+            actions.push(...callStateActions(getState(), channel.channel_id, call));
+
+            // callStateActions only sets a sharer, so clear one whose stop event was missed.
+            if (!call.screen_sharing_session_id) {
+                actions.push(screenSharingCleared(channel.channel_id));
+            }
+        }
+
+        for (const [channelID, callID] of Object.entries(knownCallIDs)) {
+            if (channelID !== skipChannelID && !channelsWithCall.has(channelID) && getCallIDForChannel(getState(), channelID) === callID) {
+                dispatch(callEnd(channelID));
+            }
+        }
+
+        dispatch(batchActions(actions));
+
+        if (ringingEnabled(getState())) {
+            for (const {channelID, call} of newCalls) {
+                if (!isDismissedByCurrentUser(getState(), call)) {
+                    dispatch(incomingCallOnChannel(channelID, call.id, call.owner_id, call.start_at));
+                }
+            }
+        }
+
+        return {data: true};
+    };
 };
 
 export const setClientConnecting = (value: boolean) => (dispatch: Dispatch) => {
