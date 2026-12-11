@@ -71,7 +71,7 @@ type StateOptions = {
 };
 
 const buildState = ({currentUserID = CALLER_ID, answeredAt = 0, inCall = false, withTargetProfile = true}: StateOptions = {}) => ({
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         calls: {
             [BOT_DM_ID]: {
                 ID: 'call-id',

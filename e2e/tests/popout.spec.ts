@@ -291,7 +291,7 @@ test.describe('popout window', {tag: '@livekit'}, () => {
 
         // Trigger ws disconnect.
         await popOut.evaluate(() => {
-            const wsClient = window.plugins['com.mattermost.calls'].wsClient;
+            const wsClient = window.plugins['com.mattermost.calls_v2'].wsClient;
             wsClient.conn.close();
         });
 

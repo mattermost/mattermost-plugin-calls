@@ -24,7 +24,7 @@ describe('CallRecordingsSection', () => {
 
     const renderComponent = (storeOverrides = {}) => {
         const store = mockStore({
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 callsConfig: {},
             },
             entities: {
