@@ -4171,6 +4171,32 @@ describe('CallClient', () => {
                 expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
             });
 
+            test('keeps our camera track when the saved camera got a new ID but is the same camera', async () => {
+                mockCameras([builtIn, usb]);
+                window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'old-id', label: 'USB Camera'}));
+                const cameraTrack = makeOwnCameraTrack({deviceId: 'cam-2'});
+                setLocalCameraPub({...makeCameraPub({isMuted: true}), track: cameraTrack});
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(Room.getLocalDevices).toHaveBeenCalledWith('videoinput', false);
+                expect(cameraTrack.restartTrack).not.toHaveBeenCalled();
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+            });
+
+            test('captures our unplugged camera again without a device when the browser hides device IDs', async () => {
+                mockCameras([makeCamera('', '')]);
+                const cameraTrack = makeOwnCameraTrack({deviceId: '', readyState: 'ended'});
+                setLocalCameraPub({...makeCameraPub({isMuted: true}), track: cameraTrack});
+                await client.connect({channelID: 'test-channel'});
+
+                await client.enableCamera();
+
+                expect(cameraTrack.restartTrack).toHaveBeenCalledWith({resolution: CAMERA_CAPTURE_DEFAULTS.resolution});
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+            });
+
             test.each([
                 ['another camera was picked while it was off', {deviceId: 'cam-1'}, 'cam-2'],
                 ['the camera was unplugged, which ended its capture', {deviceId: 'cam-2', readyState: 'ended'}, 'cam-2'],

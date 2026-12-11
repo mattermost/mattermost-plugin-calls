@@ -516,6 +516,49 @@ describe('VideoTile', () => {
             expect(isContained(container)).toBe(true);
         });
 
+        test('shows the whole frame until the stage tile has a size', () => {
+            tileSize = {width: 0, height: 0};
+            const {container} = renderTile({size: 'stage', cameraState: CameraState.Ready, track: makeTrack()});
+            sendFrames(container, 1280, 720);
+            expect(isContained(container)).toBe(true);
+
+            resizeTile(1280, 720);
+
+            expect(isContained(container)).toBe(false);
+        });
+
+        test('follows the tile as it is measured again, at the same or a new size', () => {
+            const {container} = renderTile({size: 'stage', cameraState: CameraState.Ready, track: makeTrack()});
+            sendFrames(container, 1280, 720);
+
+            resizeTile(1280, 720);
+            expect(isContained(container)).toBe(false);
+
+            resizeTile(1280, 2000);
+            expect(isContained(container)).toBe(true);
+        });
+
+        test('measures the stage tile once in a browser without ResizeObserver', () => {
+            window.ResizeObserver = undefined as unknown as typeof ResizeObserver;
+            const {container} = renderTile({size: 'stage', cameraState: CameraState.Ready, track: makeTrack()});
+
+            sendFrames(container, 1280, 720);
+
+            expect(isContained(container)).toBe(false);
+        });
+
+        test('follows the camera as its frame size changes', () => {
+            const {container} = renderTile({size: 'stage', cameraState: CameraState.Ready, track: makeTrack()});
+
+            sendFrames(container, 1280, 720);
+            sendFrames(container, 1280, 720);
+            sendFrames(container, 1280, 960);
+            expect(isContained(container)).toBe(false);
+
+            sendFrames(container, 720, 1280);
+            expect(isContained(container)).toBe(true);
+        });
+
         test.each<Props['size']>(['large', 'small'])('always fills a %s tile, even with a portrait camera', (size) => {
             const {container} = renderTile({size, cameraState: CameraState.Ready, track: makeTrack()});
 

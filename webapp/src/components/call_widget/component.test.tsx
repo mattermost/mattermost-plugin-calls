@@ -1325,6 +1325,21 @@ describe('camera video and device controls', () => {
         expect(screen.getByText(text)).toBeInTheDocument();
     });
 
+    test('dismissing a camera error hides its banner', async () => {
+        const user = userEvent.setup();
+        renderWidget();
+        act(() => {
+            client.emit(CALL_EVENT.CAMERA_ERROR, CameraError.NotFound);
+        });
+
+        await user.click(screen.getByTestId('calls-widget-banner-close'));
+
+        // The banner closes at the end of its fade-out, which jsdom doesn't animate.
+        fireEvent.animationEnd(screen.getByTestId('calls-widget-banner-alert'));
+
+        await waitFor(() => expect(screen.queryByText('No camera found. Try plugging in a camera.')).not.toBeInTheDocument());
+    });
+
     test('only the newest camera error shows, and it clears once the camera turns on', () => {
         const {rerender} = renderWidget();
 
