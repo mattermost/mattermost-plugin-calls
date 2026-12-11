@@ -102,7 +102,7 @@ describe('CallSettings record item', () => {
     });
 
     test.each([
-        [false, 'Record call'],
+        [false, 'Start recording'],
         [true, 'Stop recording'],
     ])('with isRecording %s, labels the item %s', (isRecording, label) => {
         renderSettings(makeRecordItem({isRecording}));

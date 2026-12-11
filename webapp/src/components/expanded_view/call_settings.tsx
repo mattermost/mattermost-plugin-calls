@@ -98,7 +98,7 @@ export function CallSettings({onLiveCaptionsToggle, showLiveCaptions, recordItem
                     <CallSettingsMenuButton
                         id='calls-popout-record-button'
                         icon={recordItem.isRecording ? <RecordSquareIcon/> : <RecordCircleIcon/>}
-                        label={recordItem.isRecording ? formatMessage({defaultMessage: 'Stop recording'}) : formatMessage({defaultMessage: 'Record call'})}
+                        label={recordItem.isRecording ? formatMessage({defaultMessage: 'Stop recording'}) : formatMessage({defaultMessage: 'Start recording'})}
                         onClick={recordItem.onToggle}
                         disabled={recordItem.disabled}
                     />

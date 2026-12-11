@@ -332,11 +332,34 @@ const recordings = (state: callsJobState = {}, action: jobStateAction | ActionLo
     }
     case CALL_RECORDING_STATE: {
         const theAction = action as jobStateAction;
+        const prev = state[theAction.data.callID] as CallJobState & {prompt_dismissed_at?: number} | undefined;
+        const next = theAction.data.jobState;
+
+        // A new call clears the previous call's recording.
+        if (!next) {
+            const nextState = {...state};
+            delete nextState[theAction.data.callID];
+            return nextState;
+        }
+
+        // A new job starts from its own state, keeping only when the banner was dismissed, which
+        // belongs to the call. A start the server refused never became a job (init_at is 0).
+        if (!prev || !next.init_at || next.init_at !== prev.init_at) {
+            return {
+                ...state,
+                [theAction.data.callID]: prev?.prompt_dismissed_at ? {...next, prompt_dismissed_at: prev.prompt_dismissed_at} : next,
+            };
+        }
+
+        // The websocket and the LiveKit room metadata deliver the same job's state in no
+        // guaranteed order, so a late update mustn't undo its start or end.
         return {
             ...state,
             [theAction.data.callID]: {
-                ...state[theAction.data.callID],
-                ...theAction.data.jobState,
+                ...prev,
+                ...next,
+                start_at: Math.max(prev.start_at, next.start_at),
+                end_at: Math.max(prev.end_at, next.end_at),
             },
         };
     }

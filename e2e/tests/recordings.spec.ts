@@ -328,7 +328,7 @@ test.describe('call recordings, transcriptions, live-captions', {tag: '@livekit'
         await page.locator('#calls-widget-toggle-menu-button').click();
 
         // Verify record menu item has the expected text
-        await expect(page.locator('#calls-widget-menu-record-button')).toContainText('Record call');
+        await expect(page.locator('#calls-widget-menu-record-button')).toContainText('Start recording');
 
         // Click to start recording
         await page.locator('#calls-widget-menu-record-button').click();

@@ -1179,12 +1179,33 @@ describe('camera video and device controls', () => {
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
         const menu = screen.getByTestId('calls-widget-menu');
-        expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Raise hand', 'Start presenting', 'Record call', 'Show chat thread']);
+        expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Raise hand', 'Start presenting', 'Start recording', 'Show chat thread']);
 
         await user.click(document.getElementById('calls-widget-menu-record-button')!);
 
         expect(startCallRecording).toHaveBeenCalledWith('channel-id');
         await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
+    });
+
+    test('stopping a recording that is still starting stops it rather than starting another', async () => {
+        const user = userEvent.setup();
+        const startCallRecording = jest.fn();
+        const openModal = jest.fn();
+        renderWidget({
+            channel: stubChannel,
+            otherSessions: [],
+            recordingsEnabled: true,
+            isRecording: true,
+            callRecording: {init_at: 1, start_at: 0, end_at: 0},
+            startCallRecording,
+            openModal,
+        });
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+        await user.click(document.getElementById('calls-widget-menu-record-button')!);
+
+        expect(startCallRecording).not.toHaveBeenCalled();
+        expect(openModal).toHaveBeenCalledWith(expect.objectContaining({modalId: expect.stringContaining('stop')}));
     });
 
     test('More options has no recording for someone who is not the host', async () => {
@@ -1193,7 +1214,7 @@ describe('camera video and device controls', () => {
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
 
-        expect(within(screen.getByTestId('calls-widget-menu')).queryByRole('menuitem', {name: 'Record call'})).not.toBeInTheDocument();
+        expect(within(screen.getByTestId('calls-widget-menu')).queryByRole('menuitem', {name: 'Start recording'})).not.toBeInTheDocument();
     });
 
     test('the mic button unmutes a muted mic and mutes an unmuted one', async () => {
