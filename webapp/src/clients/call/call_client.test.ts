@@ -4052,6 +4052,29 @@ describe('CallClient', () => {
 
                 expect(cameraError).not.toHaveBeenCalled();
             });
+
+            test('joins a turn-on in progress rather than starting another', async () => {
+                mockCameras([builtIn]);
+                await client.connect({channelID: 'test-channel'});
+
+                const first = client.enableCamera();
+                const second = client.enableCamera();
+                await Promise.all([first, second]);
+
+                expect(second).toBe(first);
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledTimes(1);
+            });
+
+            test('starts a new turn-on once the previous one has finished', async () => {
+                mockCameras([builtIn]);
+                mockRoom.localParticipant.setCameraEnabled.mockRejectedValueOnce(new DOMException('failed', 'NotReadableError'));
+                await client.connect({channelID: 'test-channel'});
+                await client.enableCamera();
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledTimes(2);
+            });
         });
 
         describe('enableCamera on Firefox', () => {
@@ -4295,6 +4318,31 @@ describe('CallClient', () => {
 
                 mockRoom.fire(RoomEvent.TrackMuted, makeCameraPub({isMuted: true}), mockRoom.localParticipant);
 
+                expect(cameraError).not.toHaveBeenCalled();
+            });
+
+            // The widget and the popout share one client, so both can turn the camera on at once.
+            test('captures and publishes the camera once when it is turned on twice at the same time', async () => {
+                mockCameras([builtIn]);
+                await client.connect({channelID: 'test-channel'});
+
+                await Promise.all([client.enableCamera(), client.enableCamera()]);
+
+                expect(LocalVideoTrack).toHaveBeenCalledTimes(1);
+                expect(mockRoom.localParticipant.publishTrack).toHaveBeenCalledTimes(1);
+            });
+
+            test('turns the camera off only after a turn-on in progress publishes it, without reporting a disconnect', async () => {
+                mockCameras([builtIn]);
+                await client.connect({channelID: 'test-channel'});
+
+                await Promise.all([client.enableCamera(), client.disableCamera()]);
+                mockRoom.fire(RoomEvent.TrackMuted, makeCameraPub({isMuted: true}), mockRoom.localParticipant);
+
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(false);
+                const [publishOrder] = mockRoom.localParticipant.publishTrack.mock.invocationCallOrder;
+                const [disableOrder] = mockRoom.localParticipant.setCameraEnabled.mock.invocationCallOrder;
+                expect(publishOrder).toBeLessThan(disableOrder);
                 expect(cameraError).not.toHaveBeenCalled();
             });
         });

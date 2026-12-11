@@ -186,6 +186,10 @@ export default class CallClient extends EventEmitter {
     // unplugged camera shows up.
     private localCameraOffRequested = true;
 
+    // The camera turn-on in progress. The widget and the popout share this client, so a second
+    // request joins it rather than capturing the camera twice.
+    private cameraStarting: Promise<void> | null = null;
+
     // Most recent periodic stats sample, captured while the call is live. On a
     // remote-initiated teardown (host ends the call, network drop) the peer
     // connections are already gone by the time we learn about it, so this is the
@@ -846,9 +850,16 @@ export default class CallClient extends EventEmitter {
         return sources.length === 0 || sources.includes(Track.sourceToProto(Track.Source.Camera));
     }
 
+    public enableCamera(): Promise<void> {
+        this.cameraStarting ??= this.turnOnCamera().finally(() => {
+            this.cameraStarting = null;
+        });
+        return this.cameraStarting;
+    }
+
     // Captures with an exact deviceId so that, if the camera is unplugged, a
     // later capture can't land on another camera.
-    public async enableCamera(): Promise<void> {
+    private async turnOnCamera(): Promise<void> {
         const room = this.room;
         if (!room || !this.roomConnected) {
             logWarn('CallClient: enableCamera called while not connected');
@@ -956,7 +967,10 @@ export default class CallClient extends EventEmitter {
 
     // Mutes rather than unpublishes. LiveKit stops the camera it captured, so the light goes
     // off; on Firefox our own track is only disabled, and Firefox turns the light off itself.
+    // A turn-on in progress finishes first, or its late publish would leave the camera on, and
+    // only then is the off marked as ours, since the turn-on clears that mark.
     public async disableCamera(): Promise<void> {
+        await this.cameraStarting;
         if (!this.room) {
             return;
         }
