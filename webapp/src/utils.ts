@@ -368,7 +368,9 @@ export function playSound(name: string) {
     }
 
     const audio = new Audio(src);
-    audio.play();
+
+    // Blocked until the page has been interacted with; a missed sound isn't an error.
+    audio.play().catch((err) => logDebug(`sound ${name} not played`, err));
     audio.onended = () => {
         audio.src = '';
         audio.remove();
