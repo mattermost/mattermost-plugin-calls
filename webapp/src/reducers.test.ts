@@ -92,6 +92,19 @@ describe('recordings', () => {
         expect(state.recordings[channelID]).toMatchObject({start_at: 3, end_at: 0});
     });
 
+    test('keeps a dismissed failure dismissed when the same job arrives again', () => {
+        const state = apply(
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 100}),
+            {type: CALL_REC_PROMPT_DISMISSED, data: {callID: channelID, dismissedAt: 150}},
+
+            // The room metadata repeats the job on every change, such as a host change, and each
+            // delivery is stamped with a new error_at.
+            jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 200}),
+        );
+
+        expect(state.recordings[channelID]).toMatchObject({error_at: 100, prompt_dismissed_at: 150});
+    });
+
     test('shows a new job\'s failure even when it has the same message as a dismissed one', () => {
         const state = apply(
             jobState({init_at: 1, start_at: 0, end_at: 5, err: 'boom', error_at: 100}),

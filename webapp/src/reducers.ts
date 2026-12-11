@@ -352,7 +352,8 @@ const recordings = (state: callsJobState = {}, action: jobStateAction | ActionLo
         }
 
         // The websocket and the LiveKit room metadata deliver the same job's state in no
-        // guaranteed order, so a late update mustn't undo its start or end.
+        // guaranteed order, and the metadata repeats it on every change. A late update mustn't
+        // undo its start or end, nor a repeat move its error past a dismissed banner.
         return {
             ...state,
             [theAction.data.callID]: {
@@ -360,6 +361,7 @@ const recordings = (state: callsJobState = {}, action: jobStateAction | ActionLo
                 ...next,
                 start_at: Math.max(prev.start_at, next.start_at),
                 end_at: Math.max(prev.end_at, next.end_at),
+                error_at: prev.error_at || next.error_at,
             },
         };
     }
