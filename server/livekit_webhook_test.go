@@ -844,4 +844,61 @@ func TestLiveKitTrackWebhooks(t *testing.T) {
 		require.Equal(t, sessionID, call.Props.ScreenSharingSessionID,
 			"stale unpublish from the old connection must not clear the reconnected sharer")
 	})
+
+	t.Run("republish after a full reconnect keeps the existing share", func(t *testing.T) {
+		p := setupPlugin(t)
+		defer ResetTestStore(t, p.store)
+		mockAPI := p.API.(*pluginMocks.MockAPI)
+
+		channelID, userID, sessionID := model.NewId(), model.NewId(), model.NewId()
+		created := callWithSession(t, p, channelID, userID, sessionID)
+		identity := composeLivekitIdentity(userID, sessionID)
+
+		send(t, p, trackEventSID("track_published", channelID, identity, "PA_"+sessionID, livekit.TrackSource_SCREEN_SHARE))
+
+		// Backdated so that restarting the share would be visible even within the
+		// same second.
+		call, err := p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		call.Props.ScreenStartAt -= 20
+		require.NoError(t, p.store.UpdateCall(call))
+		screenStartAt := call.Props.ScreenStartAt
+
+		// A full reconnect rebinds the session to a new participant SID, and
+		// LiveKit republishes the still-live screen track under it.
+		newSID := "PA_reconnected"
+		send(t, p, &livekit.WebhookEvent{
+			Event: "participant_joined",
+			Room:  &livekit.Room{Name: channelID},
+			Participant: &livekit.ParticipantInfo{
+				Sid:      newSID,
+				Identity: identity,
+				Kind:     livekit.ParticipantInfo_STANDARD,
+			},
+		})
+
+		callsBefore := len(mockAPI.Calls)
+		send(t, p, trackEventSID("track_published", channelID, identity, newSID, livekit.TrackSource_SCREEN_SHARE))
+
+		// Treating the republish as a competing sharer would log, and would tell
+		// the sharer to stop a share that is still live.
+		for _, c := range mockAPI.Calls[callsBefore:] {
+			require.NotContains(t, []string{"LogWarn", "LogError"}, c.Method,
+				"republish must not be treated as a competing sharer: %v", c.Arguments)
+			if c.Method == "PublishWebSocketEvent" {
+				require.NotEqual(t, wsEventUserScreenOn, c.Arguments.Get(0),
+					"republish must not re-announce the share")
+			}
+		}
+
+		call, err = p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.Equal(t, sessionID, call.Props.ScreenSharingSessionID)
+		require.Equal(t, screenStartAt, call.Props.ScreenStartAt,
+			"republish must not restart the share's duration")
+
+		shares, err := p.store.GetScreenSharesForCalls([]string{created.ID}, db.GetCallOpts{FromWriter: true})
+		require.NoError(t, err)
+		require.Len(t, shares[created.ID], 1, "republish must not open a second audit segment")
+	})
 }
