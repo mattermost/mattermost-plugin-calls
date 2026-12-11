@@ -1535,6 +1535,13 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             let onClose;
             if (alertConfig.dismissable) {
                 onClose = () => {
+                    // A failed share isn't a lasting state: browsers report a cancelled picker the same way
+                    // as a denial, so dismissing it also clears the share button's badge, in both windows.
+                    if (alertID === 'missingScreenPermissions') {
+                        this.setMissingScreenPermissions(false, true);
+                        return;
+                    }
+
                     this.setState({
                         alerts: {
                             ...this.state.alerts,

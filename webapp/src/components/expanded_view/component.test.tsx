@@ -130,6 +130,15 @@ describe('ExpandedView call client events', () => {
         expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(true, true);
     });
 
+    test('dismissing the screen sharing warning clears the share button\'s badge in both windows', () => {
+        const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
+        view.setMissingScreenPermissions = jest.fn();
+
+        view.dismissAlert('missingScreenPermissions');
+
+        expect(view.setMissingScreenPermissions).toHaveBeenCalledWith(false, true);
+    });
+
     test('sharing from the window without a call client shows the warning', async () => {
         const view = new ExpandedView({theme: {type: 'Denim', sidebarBg: '#1e325c'}, history: {}});
         view.setMissingScreenPermissions = jest.fn();

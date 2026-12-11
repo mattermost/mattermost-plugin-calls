@@ -1172,6 +1172,31 @@ describe('camera video and device controls', () => {
         await waitFor(() => expect(screen.queryByTestId('calls-widget-menu')).not.toBeInTheDocument());
     });
 
+    test('dismissing the warning after a denied or cancelled share clears the share item\'s badge', async () => {
+        const user = userEvent.setup();
+        renderWidget({channel: stubChannel, otherSessions: []});
+        client.shareScreen.mockResolvedValueOnce([null, 'permission-denied']);
+        const shareItemBadge = async () => {
+            await user.click(screen.getByRole('button', {name: 'More options'}));
+            const badge = within(screen.getByTestId('calls-widget-menu')).getByRole('menuitem', {name: 'Start presenting'}).querySelector('.icon-close-circle');
+            await user.click(screen.getByRole('button', {name: 'More options'}));
+            return badge;
+        };
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+        await user.click(document.getElementById('calls-widget-menu-screenshare')!);
+        expect(await screen.findByText('Screen sharing access is not currently allowed or was canceled.')).toBeInTheDocument();
+        expect(await shareItemBadge()).not.toBeNull();
+
+        await user.click(screen.getByTestId('calls-widget-banner-close'));
+
+        // The banner closes at the end of its fade-out, which jsdom doesn't animate.
+        fireEvent.animationEnd(screen.getByTestId('calls-widget-banner-alert'));
+
+        await waitFor(() => expect(screen.queryByText('Screen sharing access is not currently allowed or was canceled.')).not.toBeInTheDocument());
+        expect(await shareItemBadge()).toBeNull();
+    });
+
     test('More options offers the host to record the call, between presenting and chat', async () => {
         const user = userEvent.setup();
         const startCallRecording = jest.fn();

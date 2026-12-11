@@ -1053,6 +1053,13 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     };
 
     dismissAlert = (alertID: string) => {
+        // A failed share isn't a lasting state: browsers report a cancelled picker the same way as
+        // a denial, so dismissing it also clears the share button's badge, in both windows.
+        if (alertID === 'missingScreenPermissions') {
+            this.setMissingScreenPermissions(false, true);
+            return;
+        }
+
         this.setState((prevState) => ({
             alerts: {
                 ...prevState.alerts,
