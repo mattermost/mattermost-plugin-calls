@@ -14,6 +14,7 @@ import {Provider} from 'react-redux';
 import {CALL_EVENT} from 'src/clients/call/constants';
 import {CameraError, type DeviceStatus, type ScreenSharingSession} from 'src/clients/call/types';
 import {AudioInputPermissionsErr} from 'src/components/error_modal/error_messages';
+import {CONNECTION_NOTICE_REARM_WAIT} from 'src/state/connection_quality/own_connection_notice';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {mockStore} from 'src/testUtils';
 
@@ -352,17 +353,62 @@ describe('own connection banner', () => {
         expect(banner()).not.toBeInTheDocument();
     });
 
-    test('stays dismissed until the state changes', async () => {
+    describe('once dismissed', () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        const dismiss = () => {
+            fireEvent.click(within(banner()!).getByRole('button', {name: /dismiss/i}));
+            fireEvent.animationEnd(banner()!);
+        };
+
+        test('stays away while the connection flaps between poor and good', () => {
+            const {rerender} = render(widget({ownConnectionState: 'poor'}));
+            dismiss();
+            expect(banner()).not.toBeInTheDocument();
+
+            rerender(widget({ownConnectionState: 'good'}));
+            act(() => jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT - 1));
+            rerender(widget({ownConnectionState: 'poor'}));
+            act(() => jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT));
+
+            expect(banner()).not.toBeInTheDocument();
+        });
+
+        test('comes back once the connection has stayed good for a while', () => {
+            const {rerender} = render(widget({ownConnectionState: 'poor'}));
+            dismiss();
+
+            rerender(widget({ownConnectionState: 'good'}));
+            act(() => jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT));
+            rerender(widget({ownConnectionState: 'poor'}));
+
+            expect(banner()).toHaveTextContent('Call quality may be degraded due to unstable network conditions.');
+        });
+
+        test('does not hide the reconnecting notice', () => {
+            const {rerender} = render(widget({ownConnectionState: 'poor'}));
+            dismiss();
+
+            rerender(widget({ownConnectionState: 'reconnecting'}));
+
+            expect(banner()).toHaveTextContent('Reconnecting to the call…');
+        });
+    });
+
+    test('a close that finishes after the state changed leaves the new notice up', () => {
         const {rerender} = render(widget({ownConnectionState: 'poor'}));
-
-        fireEvent.click(within(banner()!).getByRole('button', {name: /dismiss/i}));
-        fireEvent.animationEnd(banner()!);
-        await waitFor(() => expect(banner()).not.toBeInTheDocument());
-
-        rerender(widget({ownConnectionState: 'poor'}));
-        expect(banner()).not.toBeInTheDocument();
+        const closing = banner()!;
+        fireEvent.click(within(closing).getByRole('button', {name: /dismiss/i}));
 
         rerender(widget({ownConnectionState: 'reconnecting'}));
+        fireEvent.animationEnd(closing);
+
         expect(banner()).toHaveTextContent('Reconnecting to the call…');
     });
 });

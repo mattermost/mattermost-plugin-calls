@@ -16,7 +16,7 @@ import {MediaControlBar, MediaController, MediaFullscreenButton} from 'media-chr
 import {AnimatePresence, domAnimation, LazyMotion, m, MotionConfig} from 'motion/react';
 import React from 'react';
 import {OverlayTrigger, Tooltip} from 'react-bootstrap';
-import {IntlShape} from 'react-intl';
+import {IntlShape, MessageDescriptor} from 'react-intl';
 import {RouteComponentProps} from 'react-router-dom';
 import {hostMuteOthers, hostRemove} from 'src/actions';
 import type {CallStoreSyncOptions} from 'src/call_store_sync';
@@ -67,7 +67,7 @@ import {
     reverseKeyMappings,
     SHARE_UNSHARE_SCREEN,
 } from 'src/shortcuts';
-import {ownConnectionNotice} from 'src/state/connection_quality/own_connection_notice';
+import {CONNECTION_NOTICE_REARM_WAIT, ownConnectionNotice} from 'src/state/connection_quality/own_connection_notice';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {ModalData} from 'src/types/mattermost-webapp';
 import {
@@ -194,6 +194,15 @@ interface State {
     callView: CallView,
 }
 
+// Microphone and screen sharing problems need the user to act, so they outrank the notice for your own connection.
+const ALERTS_BEFORE_CONNECTION_NOTICE = new Set([
+    'missingAudioInput',
+    'missingAudioInputPermissions',
+    'missingScreenPermissions',
+    'screenShareBlockedByRemote',
+    'screenShareCaptureError',
+]);
+
 // The host webapp renders the reply box asynchronously, so it may take a moment to appear.
 const CHAT_FOCUS_ATTEMPTS = 20;
 const CHAT_FOCUS_INTERVAL_MS = 50;
@@ -233,6 +242,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     private expandedRootRef = React.createRef<HTMLDivElement>();
     private pushToTalk = false;
     private callClientUnsubscribers: Array<() => void> = [];
+    private connectionNoticeRearmTimer?: number;
     private chatFocusTimer?: number;
     private chatOpenedFromButton = false;
     private chatClosing = false;
@@ -604,6 +614,15 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         });
     };
 
+    rearmConnectionNoticeWhenStable = () => {
+        window.clearTimeout(this.connectionNoticeRearmTimer);
+        if (this.props.ownConnectionState === 'good' && this.state.dismissedConnectionState) {
+            this.connectionNoticeRearmTimer = window.setTimeout(() => {
+                this.setState({dismissedConnectionState: null});
+            }, CONNECTION_NOTICE_REARM_WAIT);
+        }
+    };
+
     dismissOwnConnectionNotice = () => {
         this.setState({dismissedConnectionState: this.props.ownConnectionState});
     };
@@ -744,9 +763,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             this.setCameraErrorAlert(null);
         }
 
-        if (prevProps.ownConnectionState !== this.props.ownConnectionState && this.state.dismissedConnectionState) {
-            // eslint-disable-next-line react/no-did-update-set-state
-            this.setState({dismissedConnectionState: null});
+        if (prevProps.ownConnectionState !== this.props.ownConnectionState) {
+            this.rearmConnectionNoticeWhenStable();
         }
 
         const chatWasOpen = this.isChatOpen(prevProps);
@@ -978,6 +996,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         this.callClientUnsubscribers.forEach((unsubscribe) => unsubscribe());
         this.callClientUnsubscribers = [];
         window.clearTimeout(this.chatFocusTimer);
+        window.clearTimeout(this.connectionNoticeRearmTimer);
     }
 
     dismissRecordingPrompt = (minDismissedAt = 0) => {
@@ -1077,26 +1096,28 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         return Boolean(this.getConnectionNotice()) || Object.values(this.state.alerts).some((alert) => alert.show);
     };
 
+    // Outside video mode there is no header, so the notice for your own connection is a banner like the alerts.
+    renderConnectionNoticeBanner = (connectionNotice: MessageDescriptor) => (
+        <GlobalBanner
+            type={CallAlertType.Warning}
+            icon='alert-outline'
+            body={this.props.intl.formatMessage(connectionNotice)}
+            onClose={this.dismissOwnConnectionNotice}
+        />
+    );
+
     renderAlertBanner = () => {
         const {formatMessage} = this.props.intl;
-
-        // Outside video mode there is no header, so the notice for your own connection is a banner like the alerts.
         const connectionNotice = this.getConnectionNotice();
-        if (connectionNotice) {
-            return (
-                <GlobalBanner
-                    type={CallAlertType.Warning}
-                    icon='alert-outline'
-                    body={formatMessage(connectionNotice)}
-                    onClose={this.dismissOwnConnectionNotice}
-                />
-            );
-        }
 
         for (const keyVal of Object.entries(this.state.alerts)) {
             const [alertID, alertState] = keyVal;
             if (!alertState.show) {
                 continue;
+            }
+
+            if (connectionNotice && !ALERTS_BEFORE_CONNECTION_NOTICE.has(alertID)) {
+                return this.renderConnectionNoticeBanner(connectionNotice);
             }
 
             const alertConfig = CallAlertConfigs[alertID];
@@ -1112,7 +1133,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             );
         }
 
-        return null;
+        return connectionNotice ? this.renderConnectionNoticeBanner(connectionNotice) : null;
     };
 
     renderScreenSharingPlayer = () => {

@@ -66,7 +66,7 @@ import {
     reverseKeyMappings,
     SHARE_UNSHARE_SCREEN,
 } from 'src/shortcuts';
-import {ownConnectionNotice} from 'src/state/connection_quality/own_connection_notice';
+import {CONNECTION_NOTICE_REARM_WAIT, ownConnectionNotice} from 'src/state/connection_quality/own_connection_notice';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {ModalData} from 'src/types/mattermost-webapp';
 import {
@@ -202,6 +202,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     private deviceMenuResizeObserver: ResizeObserver | null = null;
     private prevDevicePixelRatio = 0;
     private unsubscribers: (() => void)[] = [];
+    private connectionNoticeRearmTimer?: number;
     private readonly expandedViewWindowRef: React.MutableRefObject<Window | null>;
 
     private genStyle: () => Record<string, React.CSSProperties> = () => {
@@ -625,9 +626,8 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             this.setCameraErrorAlert(null);
         }
 
-        if (prevProps.ownConnectionState !== this.props.ownConnectionState && this.state.dismissedConnectionState) {
-            // eslint-disable-next-line react/no-did-update-set-state
-            this.setState({dismissedConnectionState: null});
+        if (prevProps.ownConnectionState !== this.props.ownConnectionState) {
+            this.rearmConnectionNoticeWhenStable();
         }
     }
 
@@ -644,6 +644,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         }
 
         this.deviceMenuResizeObserver?.disconnect();
+        window.clearTimeout(this.connectionNoticeRearmTimer);
     }
 
     // Only the newest camera error shows, and all of them clear once the camera turns on.
@@ -1504,6 +1505,15 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         );
     };
 
+    rearmConnectionNoticeWhenStable = () => {
+        window.clearTimeout(this.connectionNoticeRearmTimer);
+        if (this.props.ownConnectionState === 'good' && this.state.dismissedConnectionState) {
+            this.connectionNoticeRearmTimer = window.setTimeout(() => {
+                this.setState({dismissedConnectionState: null});
+            }, CONNECTION_NOTICE_REARM_WAIT);
+        }
+    };
+
     dismissOwnConnectionNotice = () => {
         this.setState({dismissedConnectionState: this.props.ownConnectionState});
     };
@@ -1517,7 +1527,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         return (
             <WidgetBanner
                 id={'calls-widget-banner-connection'}
-                key={'widget_banner_own_connection'}
+                key={`widget_banner_own_connection_${this.props.ownConnectionState}`}
                 type={CallAlertType.Warning}
                 icon='alert-outline'
                 header={this.props.intl.formatMessage(notice)}

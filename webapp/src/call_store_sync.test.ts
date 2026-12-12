@@ -163,6 +163,7 @@ describe('syncCallClientToStore', () => {
         ['a user leaving', CALL_EVENT.USER_LEFT, ['session-1', 'user-1'], {type: USER_LEFT, data: expect.objectContaining({channelID: 'channel-id', session_id: 'session-1', userID: 'user-1'})}],
         ['a host change', CALL_EVENT.HOST_CHANGED, ['user-1'], {type: CALL_HOST, data: expect.objectContaining({channelID: 'channel-id', hostID: 'user-1'})}],
         ['the local connection quality', CALL_EVENT.QUALITY_CHANGED, [CONNECTION_QUALITY.Poor], {type: SESSION_CONNECTION_QUALITY_CHANGED, data: {channelID: 'channel-id', session_id: 'session-id', quality: CONNECTION_QUALITY.Poor}}],
+        ['lost local connection quality as poor', CALL_EVENT.QUALITY_CHANGED, [CONNECTION_QUALITY.Lost], {type: SESSION_CONNECTION_QUALITY_CHANGED, data: {channelID: 'channel-id', session_id: 'session-id', quality: CONNECTION_QUALITY.Poor}}],
         ['a remote connection quality', CALL_EVENT.REMOTE_QUALITY_CHANGED, ['session-1', 'user-1', CONNECTION_QUALITY.Lost], {type: SESSION_CONNECTION_QUALITY_CHANGED, data: {channelID: 'channel-id', session_id: 'session-1', quality: CONNECTION_QUALITY.Lost}}],
         ['reconnecting', CALL_EVENT.RECONNECTING, [], {type: LOCAL_SESSION_RECONNECTING, data: {channelID: 'channel-id', session_id: 'session-id'}}],
         ['reconnected', CALL_EVENT.RECONNECTED, [], {type: LOCAL_SESSION_RECONNECTED, data: {channelID: 'channel-id', session_id: 'session-id'}}],

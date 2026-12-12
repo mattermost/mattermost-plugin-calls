@@ -9,7 +9,10 @@ const POOR_VIDEO_MESSAGE = defineMessage({defaultMessage: 'Your connection is po
 const POOR_AUDIO_MESSAGE = defineMessage({defaultMessage: 'Call quality may be degraded due to unstable network conditions.'});
 const RECONNECTING_MESSAGE = defineMessage({defaultMessage: 'Reconnecting to the call…'});
 
-// There is only ever one notice for your own connection. Dismissing it hides it until the state changes.
+// A dismissed notice stays hidden through a flapping connection, and comes back once the connection has stayed good this long.
+export const CONNECTION_NOTICE_REARM_WAIT = 20000;
+
+// There is only ever one notice for your own connection. Dismissing it hides the notice for that state only.
 export function ownConnectionNotice(state: ConnectionState, dismissedState: ConnectionState | null, videoMode: boolean): MessageDescriptor | null {
     if (state === 'good' || state === dismissedState) {
         return null;

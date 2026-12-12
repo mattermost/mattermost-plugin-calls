@@ -10,6 +10,7 @@ import {CameraError, CameraState, type DeviceStatus} from 'src/clients/call/type
 import ScreenSharePlayer from 'src/components/screen_share_player';
 import {CallAlertConfigs} from 'src/constants';
 import {userCameraChanged} from 'src/state/camera_on_ids/actions';
+import {CONNECTION_NOTICE_REARM_WAIT} from 'src/state/connection_quality/own_connection_notice';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {CallAlertStatesDefault, CallAlertType} from 'src/types/types';
 import {getScreenStream} from 'src/utils';
@@ -527,17 +528,59 @@ describe('ExpandedView in a direct message video call', () => {
         expect(warnings[0].message).toBe(message);
     });
 
-    test('hides the connection warning once dismissed, until the state changes', () => {
-        const view = makeView({ownConnectionState: 'poor'});
-        view.state = {...view.state, dismissedConnectionState: 'poor'};
-        expect(view.getHeaderWarnings()).toEqual([]);
+    describe('a dismissed connection warning', () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
 
-        view.setState = jest.fn();
-        const prevProps = view.props;
-        view.props = {...view.props, ownConnectionState: 'reconnecting'};
-        view.componentDidUpdate(prevProps);
+        afterEach(() => {
+            jest.useRealTimers();
+        });
 
-        expect(view.setState).toHaveBeenCalledWith({dismissedConnectionState: null});
+        const dismissedWhilePoor = () => {
+            const view = applyStateUpdates(makeView({ownConnectionState: 'poor'}));
+            view.getHeaderWarnings()[0].onDismiss();
+            expect(view.getHeaderWarnings()).toEqual([]);
+            return view;
+        };
+
+        test('stays away while the connection flaps between poor and good', () => {
+            const view = dismissedWhilePoor();
+
+            updateProps(view, {ownConnectionState: 'good'});
+            jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT - 1);
+            updateProps(view, {ownConnectionState: 'poor'});
+            jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT);
+
+            expect(view.getHeaderWarnings()).toEqual([]);
+        });
+
+        test('comes back once the connection has stayed good for a while', () => {
+            const view = dismissedWhilePoor();
+
+            updateProps(view, {ownConnectionState: 'good'});
+            jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT);
+            updateProps(view, {ownConnectionState: 'poor'});
+
+            expect(view.getHeaderWarnings().map((w: {id: string}) => w.id)).toEqual(['ownConnection']);
+        });
+
+        test('does not hide the reconnecting warning', () => {
+            const view = dismissedWhilePoor();
+
+            updateProps(view, {ownConnectionState: 'reconnecting'});
+
+            expect(view.getHeaderWarnings()[0].message).toBe('Reconnecting to the call…');
+        });
+
+        test('stops waiting once the call window closes', () => {
+            const view = dismissedWhilePoor();
+            updateProps(view, {ownConnectionState: 'good'});
+
+            view.componentWillUnmount();
+
+            expect(jest.getTimerCount()).toBe(0);
+        });
     });
 
     test.each([
@@ -558,6 +601,23 @@ describe('ExpandedView in a direct message video call', () => {
 
         expect(view.state.dismissedConnectionState).toBe('reconnecting');
         expect(view.renderAlertBanner().props.bannerText).toBe(CallAlertConfigs.remoteAudioPlaybackBlocked.bannerText);
+    });
+
+    test.each([
+        'missingAudioInput',
+        'missingAudioInputPermissions',
+        'missingScreenPermissions',
+        'screenShareBlockedByRemote',
+        'screenShareCaptureError',
+    ])('outside video mode, the %s banner comes before the connection banner', (alertID) => {
+        const view = applyStateUpdates(makeView({dmVideoEnabled: false, ownConnectionState: 'poor'}));
+        view.state = {...view.state, alerts: {...CallAlertStatesDefault, [alertID]: {active: true, show: true}}};
+
+        expect(view.renderAlertBanner().props.bannerText).toBe(CallAlertConfigs[alertID].bannerText);
+
+        view.renderAlertBanner().props.onClose();
+
+        expect(view.renderAlertBanner().props.body).toBe('Call quality may be degraded due to unstable network conditions.');
     });
 
     test('outside video mode, a good connection shows no banner', () => {

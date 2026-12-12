@@ -90,7 +90,9 @@ export function syncCallClientToStore(client: CallClient, store: Pick<Store, 'di
 
         const localSessionID = () => getClient()?.getSessionID() ?? '';
         listen(CALL_EVENT.QUALITY_CHANGED, (quality: CONNECTION_QUALITY) => {
-            store.dispatch(sessionConnectionQualityChanged(channelID(), localSessionID(), quality));
+            // Only RECONNECTING means our own session is reconnecting; Lost quality on a live room is just a poor connection.
+            const localQuality = quality === CONNECTION_QUALITY.Lost ? CONNECTION_QUALITY.Poor : quality;
+            store.dispatch(sessionConnectionQualityChanged(channelID(), localSessionID(), localQuality));
         });
         listen(CALL_EVENT.REMOTE_QUALITY_CHANGED, (session: string, _userID: string, quality: CONNECTION_QUALITY) => {
             store.dispatch(sessionConnectionQualityChanged(channelID(), session, quality));
