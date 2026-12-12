@@ -2,8 +2,9 @@
 // See LICENSE.txt for license information.
 
 import {GlobalState} from '@mattermost/types/store';
-import {waitFor} from '@testing-library/react';
+import {render, waitFor} from '@testing-library/react';
 import initialState from 'mattermost-redux/store/initial_state';
+import React from 'react';
 import {AnyAction} from 'redux';
 import CallClient, {CALL_EVENT, CameraState} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
@@ -168,6 +169,68 @@ describe('Plugin', () => {
         store.notify();
 
         await waitFor(() => expect(reSyncMuteAndHandState).toHaveBeenCalledTimes(1));
+    });
+
+    test('still loads the current call when the channels request fails', async () => {
+        (RestClient.fetch as jest.Mock).mockRejectedValue(new Error('request failed'));
+        const reSyncMuteAndHandState = jest.fn();
+        window.callsClient = {channelID: CHANNEL_ID, reSyncMuteAndHandState, disconnect: jest.fn()} as unknown as CallClient;
+        const store = makeStore(makeState(false));
+        initializePlugin(plugin, makeRegistry(), store);
+
+        store.notify();
+
+        await waitFor(() => expect(reSyncMuteAndHandState).toHaveBeenCalledTimes(1));
+    });
+
+    describe('reconnect', () => {
+        // The reconnect handler is registered from a global component's effect. A legacy root
+        // is needed because react-dom/client is mocked above.
+        const reconnect = (registry: FakeRegistry) => {
+            const ReconnectHandlerRegistrar = registry.registerGlobalComponent.mock.lastCall[0];
+            render(<ReconnectHandlerRegistrar/>, {legacyRoot: true});
+            registry.registerReconnectHandler.mock.lastCall[0]();
+        };
+
+        afterEach(() => {
+            window.opener = null;
+        });
+
+        test('reads channels from the writer database only on reconnect', async () => {
+            const registry = makeRegistry();
+            const store = makeStore(makeState(false));
+            initializePlugin(plugin, registry, store);
+            const channelsRequests = () => (RestClient.fetch as jest.Mock).mock.calls
+                .map(([url]) => url)
+                .filter((url) => url.includes('/channels?'));
+
+            store.notify();
+            await waitFor(() => expect(channelsRequests()).toEqual(['/plugins/com.mattermost.calls/channels?']));
+
+            reconnect(registry);
+
+            await waitFor(() => expect(channelsRequests()).toEqual([
+                '/plugins/com.mattermost.calls/channels?',
+                '/plugins/com.mattermost.calls/channels?fresh=true',
+            ]));
+        });
+
+        test('re-syncs the popout call only on reconnect', async () => {
+            const reSyncMuteAndHandState = jest.fn();
+            window.opener = {callsClient: {channelID: CHANNEL_ID, reSyncMuteAndHandState, disconnect: jest.fn()}};
+            const registry = makeRegistry();
+            const store = makeStore(makeState(false));
+            initializePlugin(plugin, registry, store);
+
+            store.notify();
+            await waitFor(() => expect(registry.registerUserSettings).toHaveBeenCalledTimes(2));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(reSyncMuteAndHandState).not.toHaveBeenCalled();
+
+            reconnect(registry);
+
+            await waitFor(() => expect(reSyncMuteAndHandState).toHaveBeenCalledTimes(1));
+        });
     });
 
     describe('user settings', () => {

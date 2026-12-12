@@ -75,6 +75,11 @@ export const getCallIDForChannel = (state: GlobalState, channelID: string) => {
     return callsStateInPluginReduxStore(state)[channelID]?.ID ?? '';
 };
 
+export const getCallIDsByChannel = (state: GlobalState): Record<string, string> => {
+    const calls = callsStateInPluginReduxStore(state);
+    return Object.fromEntries(Object.keys(calls).map((channelID) => [channelID, calls[channelID].ID]));
+};
+
 export const threadIDForCurrentCall: (state: GlobalState) => string | undefined =
     createSelector(
         callsStateInPluginReduxStore,
@@ -230,6 +235,10 @@ export const otherUserIDForCurrentDMCall: (state: GlobalState) => UserProfile['i
 
 const hostsInCalls = (state: GlobalState): hostsState => {
     return pluginReduxStore(state).hosts;
+};
+
+export const hostChangeAtForCallInChannel = (state: GlobalState, channelID: string): number => {
+    return hostsInCalls(state)[channelID]?.hostChangeAt || 0;
 };
 
 export const hostIDForCallInChannel = (state: GlobalState, channelID: string): string | undefined => {
