@@ -152,6 +152,7 @@ const props: Props = {
     isCameraOn: false,
     isOtherCameraOn: false,
     currentSessionID: '',
+    ownConnectionState: 'good',
 };
 
 describe('CallWidget', () => {
@@ -297,6 +298,72 @@ describe('remote audio playback blocked banner', () => {
         await user.click(screen.getByRole('button', {name: /enable audio/i}));
 
         expect(client.startAudio).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('own connection banner', () => {
+    let originalCallsClient: typeof window.callsClient;
+
+    const widget = (overrides: Partial<Props>) => (
+        <Provider store={mockStore(stubState(stubChannel))}>
+            <RawIntlProvider value={intl}>
+                <CallWidget
+                    {...props}
+                    {...overrides}
+                />
+            </RawIntlProvider>
+        </Provider>
+    );
+
+    const banner = () => screen.queryByTestId('calls-widget-banner-connection');
+
+    beforeEach(() => {
+        originalCallsClient = window.callsClient;
+        installFakeCallClient();
+    });
+
+    afterEach(() => {
+        window.callsClient = originalCallsClient;
+    });
+
+    test('is hidden while the connection is good', () => {
+        render(widget({ownConnectionState: 'good'}));
+
+        expect(banner()).not.toBeInTheDocument();
+    });
+
+    test.each([
+        ['poor', 'Call quality may be degraded due to unstable network conditions.'],
+        ['reconnecting', 'Reconnecting to the call…'],
+    ] as const)('shows while the connection is %s', (ownConnectionState, message) => {
+        render(widget({ownConnectionState}));
+
+        expect(banner()).toHaveTextContent(message);
+    });
+
+    test('switches between poor and reconnecting, and goes away once the connection is good', () => {
+        const {rerender} = render(widget({ownConnectionState: 'poor'}));
+
+        rerender(widget({ownConnectionState: 'reconnecting'}));
+        expect(screen.getAllByTestId('calls-widget-banner-connection')).toHaveLength(1);
+        expect(banner()).toHaveTextContent('Reconnecting to the call…');
+
+        rerender(widget({ownConnectionState: 'good'}));
+        expect(banner()).not.toBeInTheDocument();
+    });
+
+    test('stays dismissed until the state changes', async () => {
+        const {rerender} = render(widget({ownConnectionState: 'poor'}));
+
+        fireEvent.click(within(banner()!).getByRole('button', {name: /dismiss/i}));
+        fireEvent.animationEnd(banner()!);
+        await waitFor(() => expect(banner()).not.toBeInTheDocument());
+
+        rerender(widget({ownConnectionState: 'poor'}));
+        expect(banner()).not.toBeInTheDocument();
+
+        rerender(widget({ownConnectionState: 'reconnecting'}));
+        expect(banner()).toHaveTextContent('Reconnecting to the call…');
     });
 });
 

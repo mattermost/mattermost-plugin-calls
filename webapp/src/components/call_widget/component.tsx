@@ -16,7 +16,7 @@ import {FormattedMessage, IntlShape} from 'react-intl';
 import {compareSemVer} from 'semver-parser';
 import {hostRemove} from 'src/actions';
 import {navigateToURL} from 'src/browser_routing';
-import {CALL_EVENT, CameraError, CONNECTION_QUALITY, type DeviceStatus} from 'src/clients/call';
+import {CALL_EVENT, CameraError, type DeviceStatus} from 'src/clients/call';
 import Avatar from 'src/components/avatar/avatar';
 import {Badge} from 'src/components/badge';
 import {CallStatusTimer} from 'src/components/call_status_timer';
@@ -54,7 +54,6 @@ import {
     CallAlertConfigs,
     CallRecordingDisclaimerStrings,
     CallTranscribingDisclaimerStrings,
-    DEGRADED_CALL_QUALITY_ALERT_WAIT,
 } from 'src/constants';
 import {DTMFDigit} from 'src/dtmf';
 import {logDebug, logErr} from 'src/log';
@@ -67,10 +66,13 @@ import {
     reverseKeyMappings,
     SHARE_UNSHARE_SCREEN,
 } from 'src/shortcuts';
+import {ownConnectionNotice} from 'src/state/connection_quality/own_connection_notice';
+import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {ModalData} from 'src/types/mattermost-webapp';
 import {
     CallAlertStates,
     CallAlertStatesDefault,
+    CallAlertType,
     CallJobReduxState,
     HostControlNotice,
     IncomingCallNotification,
@@ -156,6 +158,7 @@ interface Props {
     dmVideoEnabled: boolean,
     isCameraOn: boolean,
     isOtherCameraOn: boolean,
+    ownConnectionState: ConnectionState,
 }
 
 interface DraggingState {
@@ -185,6 +188,9 @@ interface State {
     removeConfirmation: RemoveConfirmationData | null,
     leaveMenuOpen: boolean,
     micStatus: DeviceStatus,
+
+    // The connection state whose notice was dismissed; a change of state shows the notice again.
+    dismissedConnectionState: ConnectionState | null,
 }
 
 export default class CallWidget extends React.PureComponent<Props, State> {
@@ -196,7 +202,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     private deviceMenuResizeObserver: ResizeObserver | null = null;
     private prevDevicePixelRatio = 0;
     private unsubscribers: (() => void)[] = [];
-    private callQualityBannerLocked = false;
     private readonly expandedViewWindowRef: React.MutableRefObject<Window | null>;
 
     private genStyle: () => Record<string, React.CSSProperties> = () => {
@@ -308,6 +313,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             removeConfirmation: null,
             leaveMenuOpen: false,
             micStatus: 'starting',
+            dismissedConnectionState: null,
         };
         this.node = React.createRef();
         this.menuNode = React.createRef();
@@ -609,35 +615,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             }
         });
 
-        window.callsClient?.on(CALL_EVENT.QUALITY_CHANGED, (quality: CONNECTION_QUALITY) => {
-            const isCallQualityDegraded = quality === CONNECTION_QUALITY.Poor || quality === CONNECTION_QUALITY.Lost;
-            const isCallQualityHealthy = quality === CONNECTION_QUALITY.Excellent || quality === CONNECTION_QUALITY.Good;
-
-            if (!this.callQualityBannerLocked && !this.state.alerts.degradedCallQuality.show && isCallQualityDegraded) {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        degradedCallQuality: {
-                            active: true,
-                            show: true,
-                        },
-                    },
-                });
-            }
-
-            if (!this.callQualityBannerLocked && this.state.alerts.degradedCallQuality.show && isCallQualityHealthy) {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        degradedCallQuality: {
-                            active: false,
-                            show: false,
-                        },
-                    },
-                });
-            }
-        });
-
         window.callsClient.on(CALL_EVENT.CAMERA_ERROR, (err: CameraError) => {
             this.setCameraErrorAlert(CAMERA_ERROR_ALERT_IDS[err]);
         });
@@ -646,6 +623,11 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     public componentDidUpdate(prevProps: Props) {
         if (!prevProps.isCameraOn && this.props.isCameraOn) {
             this.setCameraErrorAlert(null);
+        }
+
+        if (prevProps.ownConnectionState !== this.props.ownConnectionState && this.state.dismissedConnectionState) {
+            // eslint-disable-next-line react/no-did-update-set-state
+            this.setState({dismissedConnectionState: null});
         }
     }
 
@@ -1522,6 +1504,28 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         );
     };
 
+    dismissOwnConnectionNotice = () => {
+        this.setState({dismissedConnectionState: this.props.ownConnectionState});
+    };
+
+    renderOwnConnectionBanner = () => {
+        const notice = ownConnectionNotice(this.props.ownConnectionState, this.state.dismissedConnectionState, this.isVideoMode());
+        if (!notice) {
+            return null;
+        }
+
+        return (
+            <WidgetBanner
+                id={'calls-widget-banner-connection'}
+                key={'widget_banner_own_connection'}
+                type={CallAlertType.Warning}
+                icon='alert-outline'
+                header={this.props.intl.formatMessage(notice)}
+                onCloseButtonClick={this.dismissOwnConnectionNotice}
+            />
+        );
+    };
+
     renderAlertBanners = () => {
         const {formatMessage} = this.props.intl;
         return Object.entries(this.state.alerts).map((keyVal) => {
@@ -1551,12 +1555,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                             },
                         },
                     });
-                    if (alertID === 'degradedCallQuality') {
-                        this.callQualityBannerLocked = true;
-                        setTimeout(() => {
-                            this.callQualityBannerLocked = false;
-                        }, DEGRADED_CALL_QUALITY_ALERT_WAIT);
-                    }
                 };
             }
 
@@ -2034,6 +2032,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                     {showLeaveMenuShim && <div style={this.style.leaveMenuShim}/>}
                     {this.renderIncomingCalls()}
                     {this.renderNotificationBar()}
+                    {this.renderOwnConnectionBanner()}
                     {this.renderAlertBanners()}
                     {this.renderRecordingDisclaimer()}
                     {Boolean(this.state.removeConfirmation) &&
