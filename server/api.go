@@ -214,6 +214,10 @@ func (p *Plugin) hasPermissionToChannel(cm *model.ChannelMember, perm *model.Per
 func (p *Plugin) handleGetAllCallChannelStates(w http.ResponseWriter, r *http.Request) {
 	userID := r.Header.Get("Mattermost-User-Id")
 
+	// Clients that act on absence (e.g. ending calls missing from the list after a
+	// reconnect) set fresh=true so a lagging replica can't report a live call as gone.
+	fromWriter := r.URL.Query().Get("fresh") == "true"
+
 	channelMembers := map[string]*model.ChannelMember{}
 	var page int
 	perPage := 200
@@ -235,14 +239,14 @@ func (p *Plugin) handleGetAllCallChannelStates(w http.ResponseWriter, r *http.Re
 		page++
 	}
 
-	channels, err := p.store.GetAllCallsChannels(db.GetCallsChannelOpts{})
+	channels, err := p.store.GetAllCallsChannels(db.GetCallsChannelOpts{FromWriter: fromWriter})
 	if err != nil {
 		p.LogError("failed to get all calls channels", "err", err.Error())
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	calls, err := p.store.GetAllActiveCalls(db.GetCallOpts{})
+	calls, err := p.store.GetAllActiveCalls(db.GetCallOpts{FromWriter: fromWriter})
 	if err != nil {
 		p.LogError("failed to get all active calls", "err", err.Error())
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -269,7 +273,7 @@ func (p *Plugin) handleGetAllCallChannelStates(w http.ResponseWriter, r *http.Re
 			"enabled":    ch.Enabled,
 		}
 		if call := callsMap[ch.ChannelID]; call != nil {
-			cs, err := p.getCallStateFromCall(call, false)
+			cs, err := p.getCallStateFromCall(call, fromWriter)
 			if err != nil {
 				p.LogError(err.Error())
 				http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -287,7 +291,7 @@ func (p *Plugin) handleGetAllCallChannelStates(w http.ResponseWriter, r *http.Re
 	// We also need to include any active calls that may not have an explicit entry in
 	// calls_v2_channels
 	for _, call := range callsMap {
-		cs, err := p.getCallStateFromCall(call, false)
+		cs, err := p.getCallStateFromCall(call, fromWriter)
 		if err != nil {
 			p.LogError(err.Error())
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -563,7 +567,8 @@ func (p *Plugin) handlePostCallsChannel(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	storedChannel, err := p.store.GetCallsChannel(channelID, db.GetCallsChannelOpts{})
+	// Read from the writer: this decides between create and update of the row we are about to write.
+	storedChannel, err := p.store.GetCallsChannel(channelID, db.GetCallsChannelOpts{FromWriter: true})
 	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		res.Err = fmt.Errorf("failed to get calls channel: %w", err).Error()
 		res.Code = http.StatusInternalServerError
