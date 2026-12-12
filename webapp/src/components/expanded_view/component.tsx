@@ -16,12 +16,12 @@ import {MediaControlBar, MediaController, MediaFullscreenButton} from 'media-chr
 import {AnimatePresence, domAnimation, LazyMotion, m, MotionConfig} from 'motion/react';
 import React from 'react';
 import {OverlayTrigger, Tooltip} from 'react-bootstrap';
-import {defineMessage, IntlShape, MessageDescriptor} from 'react-intl';
+import {IntlShape} from 'react-intl';
 import {RouteComponentProps} from 'react-router-dom';
 import {hostMuteOthers, hostRemove} from 'src/actions';
 import type {CallStoreSyncOptions} from 'src/call_store_sync';
 import type CallClient from 'src/clients/call';
-import {CALL_EVENT, CONNECTION_QUALITY} from 'src/clients/call/constants';
+import {CALL_EVENT} from 'src/clients/call/constants';
 import type {CameraError, DeviceStatus, ScreenShareTrack, ScreenSharingSession} from 'src/clients/call/types';
 import {Badge} from 'src/components/badge';
 import {CallStatusTimer} from 'src/components/call_status_timer';
@@ -53,7 +53,7 @@ import {LeaveCallMenu} from 'src/components/leave_call_menu';
 import {ReactionStream} from 'src/components/reaction_stream/reaction_stream';
 import ScreenSharePlayer from 'src/components/screen_share_player';
 import {getOwnSharingText} from 'src/components/share_surface_text';
-import {CallAlertConfigs, DEGRADED_CALL_QUALITY_ALERT_WAIT} from 'src/constants';
+import {CallAlertConfigs} from 'src/constants';
 import {logDebug, logErr} from 'src/log';
 import {
     keyToAction,
@@ -67,6 +67,7 @@ import {
     reverseKeyMappings,
     SHARE_UNSHARE_SCREEN,
 } from 'src/shortcuts';
+import {ownConnectionNotice} from 'src/state/connection_quality/own_connection_notice';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {ModalData} from 'src/types/mattermost-webapp';
 import {
@@ -193,11 +194,6 @@ interface State {
     callView: CallView,
 }
 
-const OWN_CONNECTION_MESSAGES: Record<Exclude<ConnectionState, 'good'>, MessageDescriptor> = {
-    poor: defineMessage({defaultMessage: 'Your connection is poor. Video may pause.'}),
-    reconnecting: defineMessage({defaultMessage: 'Reconnecting to the call…'}),
-};
-
 // The host webapp renders the reply box asynchronously, so it may take a moment to appear.
 const CHAT_FOCUS_ATTEMPTS = 20;
 const CHAT_FOCUS_INTERVAL_MS = 50;
@@ -236,7 +232,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     private readonly emojiButtonRef: React.RefObject<ReactionButtonRef>;
     private expandedRootRef = React.createRef<HTMLDivElement>();
     private pushToTalk = false;
-    private callQualityBannerLocked = false;
     private callClientUnsubscribers: Array<() => void> = [];
     private chatFocusTimer?: number;
     private chatOpenedFromButton = false;
@@ -933,35 +928,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                 this.setMissingScreenPermissions(true);
             }
         }
-
-        onClient(CALL_EVENT.QUALITY_CHANGED, (quality: CONNECTION_QUALITY) => {
-            const isCallQualityDegraded = quality === CONNECTION_QUALITY.Poor || quality === CONNECTION_QUALITY.Lost;
-            const isCallQualityHealthy = quality === CONNECTION_QUALITY.Excellent || quality === CONNECTION_QUALITY.Good;
-
-            if (!this.callQualityBannerLocked && !this.state.alerts.degradedCallQuality.show && isCallQualityDegraded) {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        degradedCallQuality: {
-                            active: true,
-                            show: true,
-                        },
-                    },
-                });
-            }
-
-            if (!this.callQualityBannerLocked && this.state.alerts.degradedCallQuality.show && isCallQualityHealthy) {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        degradedCallQuality: {
-                            active: false,
-                            show: false,
-                        },
-                    },
-                });
-            }
-        });
     }
 
     closeChat = async () => {
@@ -1069,33 +1035,27 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                 },
             },
         }));
-        if (alertID === 'degradedCallQuality') {
-            this.callQualityBannerLocked = true;
-            setTimeout(() => {
-                this.callQualityBannerLocked = false;
-            }, DEGRADED_CALL_QUALITY_ALERT_WAIT);
-        }
     };
 
-    // In the call window, permission, device and network warnings sit in the header.
-    // The own-connection notice replaces the call quality banner there.
+    // In the call window, permission, device and network warnings sit in the header,
+    // which only shows in video mode.
     getHeaderWarnings = (): HeaderWarning[] => {
         const {formatMessage} = this.props.intl;
         const warnings: HeaderWarning[] = [];
 
-        const own = this.props.ownConnectionState;
-        if (own !== 'good' && this.state.dismissedConnectionState !== own) {
+        const connectionNotice = this.getConnectionNotice();
+        if (connectionNotice) {
             warnings.push({
                 id: 'ownConnection',
                 tone: CallAlertType.Warning,
                 icon: 'alert-outline',
-                message: formatMessage(OWN_CONNECTION_MESSAGES[own]),
+                message: formatMessage(connectionNotice),
                 onDismiss: this.dismissOwnConnectionNotice,
             });
         }
 
         for (const [alertID, alertState] of Object.entries(this.state.alerts)) {
-            if (!alertState.show || alertID === 'degradedCallQuality') {
+            if (!alertState.show) {
                 continue;
             }
             const alertConfig = CallAlertConfigs[alertID];
@@ -1111,12 +1071,28 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         return warnings;
     };
 
+    getConnectionNotice = () => ownConnectionNotice(this.props.ownConnectionState, this.state.dismissedConnectionState, this.isVideoMode());
+
     shouldRenderAlertBanner = () => {
-        return Object.entries(this.state.alerts).filter((kv) => kv[1].show).length > 0;
+        return Boolean(this.getConnectionNotice()) || Object.values(this.state.alerts).some((alert) => alert.show);
     };
 
     renderAlertBanner = () => {
         const {formatMessage} = this.props.intl;
+
+        // Outside video mode there is no header, so the notice for your own connection is a banner like the alerts.
+        const connectionNotice = this.getConnectionNotice();
+        if (connectionNotice) {
+            return (
+                <GlobalBanner
+                    type={CallAlertType.Warning}
+                    icon='alert-outline'
+                    body={formatMessage(connectionNotice)}
+                    onClose={this.dismissOwnConnectionNotice}
+                />
+            );
+        }
+
         for (const keyVal of Object.entries(this.state.alerts)) {
             const [alertID, alertState] = keyVal;
             if (!alertState.show) {

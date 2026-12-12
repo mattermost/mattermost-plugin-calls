@@ -6,6 +6,7 @@ import {GlobalState} from '@mattermost/types/store';
 import {createSelector} from 'reselect';
 import {RootState} from 'src/reducers';
 import {channelIDForCurrentCall, pluginReduxStore} from 'src/state/root_selectors';
+import {sessionForCurrentCall} from 'src/state/session/selectors';
 
 import {ConnectionState} from './reducer';
 
@@ -23,4 +24,8 @@ export const degradedConnectionsForCurrentCall: (state: GlobalState) => RootStat
 
 export const connectionStateForSession = (state: GlobalState, sessionID: string): ConnectionState => {
     return degradedConnectionsForCurrentCall(state)[sessionID] ?? 'good';
+};
+
+export const ownConnectionStateForCurrentCall = (state: GlobalState): ConnectionState => {
+    return connectionStateForSession(state, sessionForCurrentCall(state)?.session_id ?? '');
 };
