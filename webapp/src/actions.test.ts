@@ -6,6 +6,7 @@ import {setThreadFollow} from 'mattermost-redux/actions/threads';
 import {applyMiddleware, combineReducers, createStore} from 'redux';
 import {enableBatching} from 'redux-batched-actions';
 import {thunk} from 'redux-thunk';
+import RestClient from 'src/clients/rest';
 import {logDebug, logErr} from 'src/log';
 import reducer from 'src/reducers';
 import {Store} from 'src/types/mattermost-webapp';
@@ -122,6 +123,25 @@ const sync = (store: CallsStore, channels: CallChannelState[], skipChannelID?: s
 };
 
 const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const sipOnlyCall = (id: string, channelID: string) => makeCall(id, channelID, ['sip-user'], {
+    sessions: [{session_id: 'session-sip', user_id: 'sip-user', unmuted: false, raised_hand: 0, is_sip_participant: true}],
+} as unknown as Partial<PhoneCallState>);
+
+test.each([
+    ['syncChannelsCallState', (store: CallsStore) => sync(store, [channelState('channel-1', sipOnlyCall('call-1', 'channel-1'))])],
+    ['loadCallState', (store: CallsStore) => store.dispatch(loadCallState('channel-1', sipOnlyCall('call-1', 'channel-1')) as never)],
+])('%s does not load profiles for a call with only SIP sessions', async (_, load) => {
+    const getProfilesByIds = jest.spyOn(RestClient, 'getProfilesByIds');
+    const store = makeCallsStore();
+
+    load(store);
+    await flushPromises();
+
+    expect(getProfilesByIds).not.toHaveBeenCalled();
+    expect(pluginState(store).hosts['channel-1'].hostID).toBe('sip-user');
+    getProfilesByIds.mockRestore();
+});
 
 describe('syncChannelsCallState', () => {
     test('loads calls the store does not know', () => {

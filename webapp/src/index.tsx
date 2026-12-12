@@ -871,7 +871,7 @@ export default class Plugin {
         // Returns false if the channels request fails.
         // fromWriter reads from the writer database instead of the read replica database, whose
         // lag could drop a live call that the sync would then end.
-        const fetchChannels = async (skipChannelID?: string, fromWriter = false): Promise<boolean> => {
+        const fetchChannels = async (skipChannelID: string, fromWriter: boolean): Promise<boolean> => {
             // Taken before the request so a call that starts while it is in flight isn't treated as ended.
             const knownCallIDs = getCallIDsByChannel(store.getState());
 
