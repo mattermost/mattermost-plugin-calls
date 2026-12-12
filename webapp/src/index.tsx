@@ -869,13 +869,20 @@ export default class Plugin {
         this.unsubscribers.push(() => registry.unregisterComponent(channelHeaderMenuID));
 
         // Returns false if the channels request fails.
-        const fetchChannels = async (skipChannelID?: string): Promise<boolean> => {
+        // fromWriter reads from the writer database instead of the read replica database, whose
+        // lag could drop a live call that the sync would then end.
+        const fetchChannels = async (skipChannelID?: string, fromWriter = false): Promise<boolean> => {
             // Taken before the request so a call that starts while it is in flight isn't treated as ended.
             const knownCallIDs = getCallIDsByChannel(store.getState());
 
+            const params = new URLSearchParams();
+            if (fromWriter) {
+                params.set('fresh', 'true');
+            }
+
             let data: CallChannelState[];
             try {
-                data = await RestClient.fetch<CallChannelState[]>(`${getPluginPath()}/channels`, {method: 'get'});
+                data = await RestClient.fetch<CallChannelState[]>(`${getPluginPath()}/channels?${params}`, {method: 'get'});
             } catch (err) {
                 logErr(err);
                 return false;
@@ -961,7 +968,7 @@ export default class Plugin {
                 return;
             }
 
-            const channelsLoaded = await fetchChannels(currentCallChannelID);
+            const channelsLoaded = await fetchChannels(currentCallChannelID, isReconnect);
 
             // Failed config or channels fetches leave defaults or missing state
             // in place, which would make link joins gate on wrong values. Link
