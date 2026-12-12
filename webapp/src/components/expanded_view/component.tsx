@@ -1043,7 +1043,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const {formatMessage} = this.props.intl;
         const warnings: HeaderWarning[] = [];
 
-        const connectionNotice = ownConnectionNotice(this.props.ownConnectionState, this.state.dismissedConnectionState, true);
+        const connectionNotice = this.getConnectionNotice();
         if (connectionNotice) {
             warnings.push({
                 id: 'ownConnection',
@@ -1071,17 +1071,17 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         return warnings;
     };
 
-    // Outside video mode there is no header, so the notice for your own connection is a banner like the alerts.
-    getBannerConnectionNotice = () => ownConnectionNotice(this.props.ownConnectionState, this.state.dismissedConnectionState, false);
+    getConnectionNotice = () => ownConnectionNotice(this.props.ownConnectionState, this.state.dismissedConnectionState, this.isVideoMode());
 
     shouldRenderAlertBanner = () => {
-        return Boolean(this.getBannerConnectionNotice()) || Object.values(this.state.alerts).some((alert) => alert.show);
+        return Boolean(this.getConnectionNotice()) || Object.values(this.state.alerts).some((alert) => alert.show);
     };
 
     renderAlertBanner = () => {
         const {formatMessage} = this.props.intl;
 
-        const connectionNotice = this.getBannerConnectionNotice();
+        // Outside video mode there is no header, so the notice for your own connection is a banner like the alerts.
+        const connectionNotice = this.getConnectionNotice();
         if (connectionNotice) {
             return (
                 <GlobalBanner

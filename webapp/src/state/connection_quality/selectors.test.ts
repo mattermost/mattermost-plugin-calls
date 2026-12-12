@@ -6,10 +6,11 @@ import {installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {connectionStateForSession, degradedConnectionsForCurrentCall, ownConnectionStateForCurrentCall} from './selectors';
 
 describe('connection quality selectors', () => {
-    const stateWith = (connectionQuality: Record<string, Record<string, string>>, channelID: string) => ({
+    const stateWith = (connectionQuality: Record<string, Record<string, string>>, channelID: string, sessionIDs: string[] = []) => ({
         'plugins-com.mattermost.calls': {
             connectionQuality,
             clientStateReducer: {channelID},
+            sessions: {[channelID]: Object.fromEntries(sessionIDs.map((id) => [id, {session_id: id, user_id: 'user-id'}]))},
         },
     } as unknown as Parameters<typeof degradedConnectionsForCurrentCall>[0]);
 
@@ -36,14 +37,6 @@ describe('connection quality selectors', () => {
     });
 
     describe('ownConnectionStateForCurrentCall', () => {
-        const ownStateWith = (sessionIDs: string[]) => ({
-            'plugins-com.mattermost.calls': {
-                connectionQuality,
-                clientStateReducer: {channelID: 'channelA'},
-                sessions: {channelA: Object.fromEntries(sessionIDs.map((id) => [id, {session_id: id, user_id: 'user-id'}]))},
-            },
-        } as unknown as Parameters<typeof ownConnectionStateForCurrentCall>[0]);
-
         const installClient = (sessionID: string) => {
             const client = installFakeCallClient();
             client.channelID = 'channelA';
@@ -61,13 +54,13 @@ describe('connection quality selectors', () => {
         ])('reads our own session %s as %s', (sessionID, expected) => {
             installClient(sessionID);
 
-            expect(ownConnectionStateForCurrentCall(ownStateWith([sessionID]))).toBe(expected);
+            expect(ownConnectionStateForCurrentCall(stateWith(connectionQuality, 'channelA', [sessionID]))).toBe(expected);
         });
 
         test('is good while our session has not reached the store', () => {
             installClient('s1');
 
-            expect(ownConnectionStateForCurrentCall(ownStateWith([]))).toBe('good');
+            expect(ownConnectionStateForCurrentCall(stateWith(connectionQuality, 'channelA'))).toBe('good');
         });
     });
 });
