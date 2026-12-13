@@ -763,8 +763,6 @@ export default class CallClient extends EventEmitter {
                 (chain, track) => chain.then(async () => {
                     let options: TrackPublishOptions | undefined;
                     if (track.source === Track.Source.ScreenShareAudio) {
-                        // Chrome ignores this hint for now; it's set so the browser can
-                        // tune for music once it supports it.
                         track.mediaStreamTrack.contentHint = 'music';
                         options = SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS;
                     }
