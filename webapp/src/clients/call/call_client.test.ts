@@ -2847,7 +2847,7 @@ describe('CallClient', () => {
             expect(track).toBe(capturedVideo);
         });
 
-        test('publishes the share audio with music options and a music hint, and the video with the defaults', async () => {
+        test('publishes the share audio with music options and a music hint, and the video with the defaults and a detail hint', async () => {
             await client.connect({channelID: 'test-channel'});
 
             const [capturedVideo, capturedAudio] = stubCapture({} as MediaStreamTrack, {} as MediaStreamTrack);
@@ -2857,7 +2857,7 @@ describe('CallClient', () => {
             expect(mockRoom.localParticipant.publishTrack).toHaveBeenNthCalledWith(1, capturedVideo, undefined);
             expect(mockRoom.localParticipant.publishTrack).toHaveBeenNthCalledWith(2, capturedAudio, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS);
             expect(capturedAudio.mediaStreamTrack.contentHint).toBe('music');
-            expect(capturedVideo.mediaStreamTrack.contentHint).toBeUndefined();
+            expect(capturedVideo.mediaStreamTrack.contentHint).toBe('detail');
         });
 
         it('bails without publishing when someone else starts sharing while the picker is open', async () => {
@@ -2958,6 +2958,7 @@ describe('CallClient', () => {
                 const options = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[1]);
                 expect(options).toEqual([undefined, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS]);
                 expect(audioTrack.contentHint).toBe('music');
+                expect(videoTrack.contentHint).toBe('detail');
             });
 
             it('returns capture-error without publishing when getScreenStream yields no stream', async () => {
@@ -3519,6 +3520,7 @@ describe('CallClient', () => {
             const options = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[1]);
             expect(options).toEqual([undefined, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS]);
             expect(audioTrack.contentHint).toBe('music');
+            expect(videoTrack.contentHint).toBe('detail');
         });
 
         it('returns false and stops tracks when a remote participant is already sharing', async () => {
