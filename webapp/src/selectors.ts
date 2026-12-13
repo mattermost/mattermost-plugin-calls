@@ -38,8 +38,7 @@ import {
 } from 'src/reducers';
 import {channelIDForCurrentCall, pluginReduxStore} from 'src/state/root_selectors';
 import {
-    profilesInCallInChannel,
-    profilesInCallInCurrentChannel,
+    numProfilesInCallInChannel,
     profilesInCurrentCall,
     sessionsForOtherUsersInCall,
     sessionsInCurrentCall,
@@ -390,18 +389,13 @@ export const defaultEnabled = (state: GlobalState) =>
 export const maxParticipants = (state: GlobalState) =>
     callsConfig(state).MaxCallParticipants;
 
-export const isLimitRestricted = (state: GlobalState): boolean => {
-    const numCurrentUsers = profilesInCallInCurrentChannel(state).length;
+export const isParticipantLimitReached = (state: GlobalState, channelID: string): boolean => {
     const max = maxParticipants(state);
-    return max > 0 && numCurrentUsers >= max;
+    return max > 0 && numProfilesInCallInChannel(state, channelID) >= max;
 };
 
-// isCallFullInChannel is isLimitRestricted for any channel, for joins that don't start from the open channel, such as
-// the profile popover.
-export const isCallFullInChannel = (state: GlobalState, channelID: string): boolean => {
-    const max = maxParticipants(state);
-    return max > 0 && profilesInCallInChannel(state, channelID).length >= max;
-};
+export const isLimitRestricted = (state: GlobalState): boolean =>
+    isParticipantLimitReached(state, getCurrentChannelId(state));
 
 export const allowScreenSharing = (state: GlobalState) =>
     callsConfig(state).AllowScreenSharing;

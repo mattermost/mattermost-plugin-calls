@@ -14,7 +14,7 @@ import {Store} from 'src/types/mattermost-webapp';
 import {CallsConfigDefault, PhoneCallState} from 'src/types/types';
 
 import {CALL_HOST} from './action_types';
-import {displayCallFullModal, followThread, loadCallState, syncChannelsCallState} from './actions';
+import {displayParticipantLimitReachedModal, followThread, loadCallState, syncChannelsCallState} from './actions';
 import {pluginId} from './manifest';
 import {modals} from './webapp_globals';
 
@@ -268,12 +268,12 @@ describe('loadCallState', () => {
     });
 });
 
-describe('displayCallFullModal', () => {
-    it('explains that the call is at its maximum capacity', async () => {
+describe('displayParticipantLimitReachedModal', () => {
+    test('explains that the call is at its maximum capacity', async () => {
         const getState = () => ({[`plugins-${pluginId}`]: {callsConfig: {MaxCallParticipants: 8}}});
         const dispatch: jest.Mock = jest.fn((action) => (typeof action === 'function' ? action(dispatch, getState) : action));
 
-        await displayCallFullModal()(dispatch, getState as never, undefined);
+        await displayParticipantLimitReachedModal()(dispatch, getState as never, undefined);
 
         expect(modals.openModal).toHaveBeenCalledTimes(1);
         const {dialogProps} = (modals.openModal as jest.Mock).mock.calls[0][0];

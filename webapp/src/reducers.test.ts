@@ -52,19 +52,19 @@ describe('incomingCalls', () => {
 describe('clientConnectingChannelID', () => {
     const connecting = (data: boolean, cID?: string) => ({type: CLIENT_CONNECTING, data, channelID: cID});
 
-    it('records the channel this client is connecting to', () => {
+    test('records the channel this client is connecting to', () => {
         expect(apply(connecting(true, channelID)).clientConnectingChannelID).toBe(channelID);
     });
 
-    it('is empty while connecting to a call whose channel is not known yet', () => {
+    test('is empty while connecting to a call whose channel is not known yet', () => {
         expect(apply(connecting(true)).clientConnectingChannelID).toBe('');
     });
 
-    it('clears once connecting ends', () => {
+    test('clears once connecting ends', () => {
         expect(apply(connecting(true, channelID), connecting(false)).clientConnectingChannelID).toBe('');
     });
 
-    it('clears on uninitialize', () => {
+    test('clears on uninitialize', () => {
         expect(apply(connecting(true, channelID), unInitialized()).clientConnectingChannelID).toBe('');
     });
 });

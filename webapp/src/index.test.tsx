@@ -34,7 +34,7 @@ jest.mock('src/clients/call', () => ({
 
 jest.mock('src/actions', () => ({
     ...jest.requireActual('src/actions'),
-    displayCallFullModal: jest.fn(() => ({type: 'mock/displayCallFullModal'})),
+    displayParticipantLimitReachedModal: jest.fn(() => ({type: 'mock/displayParticipantLimitReachedModal'})),
 }));
 
 jest.mock('src/clients/rest', () => ({
@@ -124,10 +124,13 @@ describe('Plugin', () => {
         (RestClient.fetch as jest.Mock).mockResolvedValue([]);
     });
 
+    const originalWebappUtils = window.WebappUtils;
+
     afterEach(() => {
         plugin.uninitialize();
         delete window.callsClient;
         delete window.currentCallData;
+        window.WebappUtils = originalWebappUtils;
     });
 
     describe('camera events', () => {
@@ -276,7 +279,7 @@ describe('Plugin', () => {
             expect(args[GET_CALL_LINK](channel)).toMatch(new RegExp(`/channels/${CHANNEL_ID}\\?join_call=true$`));
         });
 
-        test('explains a join refused because the call is full, even when another channel is open', async () => {
+        const makeFullCallState = () => {
             const OTHER_ID = 'other-id';
             const state = makeState(false);
 
@@ -290,14 +293,31 @@ describe('Plugin', () => {
             writable['plugins-com.mattermost.calls'].callsConfig.MaxCallParticipants = 1;
             writable['plugins-com.mattermost.calls'].calls = {[CHANNEL_ID]: {ID: 'call-id', channelID: CHANNEL_ID, startAt: 1, ownerID: OTHER_ID, threadID: ''}};
             writable['plugins-com.mattermost.calls'].sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: OTHER_ID}}};
+            return state;
+        };
 
+        const startCall = async (state: ReturnType<typeof makeState>) => {
             const registry = makeRegistry();
             const store = makeStore(state);
             initializePlugin(plugin, registry, store);
 
             await registry.registerCallButtonAction.mock.calls[0][START_CALL_ACTION]({id: CHANNEL_ID, team_id: ''});
+            return store;
+        };
 
-            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayCallFullModal'});
+        test('explains a join refused because the call is full, even when another channel is open', async () => {
+            const store = await startCall(makeFullCallState());
+
+            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('does nothing when already in the full call', async () => {
+            window.callsClient = {channelID: CHANNEL_ID, reSyncMuteAndHandState: jest.fn(), disconnect: jest.fn()} as unknown as CallClient;
+
+            const store = await startCall(makeFullCallState());
+
+            expect(store.dispatch).not.toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
             expect(CallClient).not.toHaveBeenCalled();
         });
 

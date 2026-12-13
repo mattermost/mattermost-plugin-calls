@@ -21,10 +21,10 @@ import {defineMessage, FormattedMessage, injectIntl, IntlProvider} from 'react-i
 import {Provider} from 'react-redux';
 import {
     displayCallErrorModal,
-    displayCallFullModal,
     displayCallsTestModeUser,
     displayFreeTrial,
     displayGenericErrorModal,
+    displayParticipantLimitReachedModal,
     fetchCallState,
     followThread,
     getCallsConfig,
@@ -160,10 +160,10 @@ import {
     getCallIDsByChannel,
     hasPermissionsToEnableCalls,
     hostIDForCallInChannel,
-    isCallFullInChannel,
     isCloudStarter,
     isConnecting,
     isInCall,
+    isParticipantLimitReached,
 } from './selectors';
 import {JOIN_CALL, keyToAction} from './shortcuts';
 import {convertStatsToPanels} from './stats';
@@ -427,8 +427,13 @@ export default class Plugin {
 
             // Note: not super happy with using explicitlyDisabled both here and below, but wanted to keep the "able to start" logic confined to one place.
             if (channelHasCall(store.getState(), channelId) || explicitlyEnabled || (!explicitlyDisabled && defaultEnabled(store.getState()))) {
+                // Our own session counts towards the limit, so a full call would refuse us.
+                if (isInCall(store.getState(), channelId)) {
+                    return;
+                }
+
                 // Check the call being joined: the profile popover starts calls without opening the channel.
-                if (isCallFullInChannel(store.getState(), channelId)) {
+                if (isParticipantLimitReached(store.getState(), channelId)) {
                     if (isCloudStarter(store.getState())) {
                         store.dispatch(displayFreeTrial());
                         return;
@@ -436,7 +441,7 @@ export default class Plugin {
 
                     // Older core shows this in the plugin's header button tooltip, but core's Start call menu replaces
                     // that button, so say it here.
-                    store.dispatch(displayCallFullModal());
+                    store.dispatch(displayParticipantLimitReachedModal());
                     return;
                 }
 

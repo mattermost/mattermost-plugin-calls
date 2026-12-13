@@ -6,7 +6,7 @@ import {GlobalState} from '@mattermost/types/store';
 
 import CallClient from './clients/call/call_client';
 import {pluginId} from './manifest';
-import {hasPermissionsToEnableCalls, isCallFullInChannel, isConnecting, isInCall, isRecordingInCurrentCall} from './selectors';
+import {hasPermissionsToEnableCalls, isConnecting, isInCall, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -79,7 +79,7 @@ describe('isRecordingInCurrentCall', () => {
     });
 });
 
-describe('isCallFullInChannel', () => {
+describe('isParticipantLimitReached', () => {
     const OTHER_USER_ID = 'other-user-id';
     const stateWithCall = (maxCallParticipants: number) => ({
         entities: {
@@ -103,20 +103,20 @@ describe('isCallFullInChannel', () => {
         },
     } as unknown as GlobalState);
 
-    it('is true when the call in that channel is at the limit, whatever channel is open', () => {
-        expect(isCallFullInChannel(stateWithCall(2), CHANNEL_ID)).toBe(true);
+    test('is true when the call in that channel is at the limit, whatever channel is open', () => {
+        expect(isParticipantLimitReached(stateWithCall(2), CHANNEL_ID)).toBe(true);
     });
 
-    it('is false below the limit', () => {
-        expect(isCallFullInChannel(stateWithCall(3), CHANNEL_ID)).toBe(false);
+    test('is false below the limit', () => {
+        expect(isParticipantLimitReached(stateWithCall(3), CHANNEL_ID)).toBe(false);
     });
 
-    it('is false for a channel without a call', () => {
-        expect(isCallFullInChannel(stateWithCall(2), 'quiet-channel')).toBe(false);
+    test('is false for a channel without a call', () => {
+        expect(isParticipantLimitReached(stateWithCall(2), 'quiet-channel')).toBe(false);
     });
 
-    it('is false when there is no limit', () => {
-        expect(isCallFullInChannel(stateWithCall(0), CHANNEL_ID)).toBe(false);
+    test('is false when there is no limit', () => {
+        expect(isParticipantLimitReached(stateWithCall(0), CHANNEL_ID)).toBe(false);
     });
 });
 
