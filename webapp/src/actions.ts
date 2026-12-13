@@ -390,7 +390,7 @@ export const displayGenericErrorModal = (title: MessageDescriptor, message: Mess
     };
 };
 
-// displayCallFullModal explains a Join that was refused because the call is at MaxCallParticipants. Core's Start call
+// displayCallFullModal explains a Join that was refused because the call is at MaxCallParticipants. Mattermost's Start call
 // menu replaces the header button whose tooltip used to say so.
 export const displayCallFullModal = (): ActionFuncAsync => {
     return async (dispatch, getState) => {

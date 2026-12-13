@@ -83,7 +83,7 @@ export interface PluginRegistry {
         // in a DM and the profile popover offer a phone call to each of the user's numbers.
         startPhoneCallAction?: (call: PhoneCallRequest) => void,
 
-        // Optional, need core 12.3's Start call menu.
+        // Optional, need Mattermost v12.3+ Start call menu.
         callSettingsAction?: () => void,
         isInCall?: (state: GlobalState, channelId: string) => boolean,
         getCallLink?: (channel: Channel) => string,
