@@ -6,7 +6,6 @@ import {render, waitFor} from '@testing-library/react';
 import initialState from 'mattermost-redux/store/initial_state';
 import React from 'react';
 import {AnyAction} from 'redux';
-import {isConnecting, isInCall} from 'src/call_button';
 import CallClient, {CALL_EVENT, CameraState} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
 import AudioDevicesSettingsSection from 'src/components/user_settings/audio_devices_settings_section';
@@ -14,6 +13,7 @@ import RaiseHandSettingsSection from 'src/components/user_settings/raise_hand_se
 import ScreenSharingSettingsSection from 'src/components/user_settings/screen_sharing_settings_section';
 import VideoDevicesSettingsSection from 'src/components/user_settings/video_devices_settings_section';
 import reducer from 'src/reducers';
+import {isConnecting, isInCall} from 'src/selectors';
 import {userCameraOff, userCameraOn} from 'src/state/camera_on_ids/actions';
 import {PluginRegistry, Store} from 'src/types/mattermost-webapp';
 

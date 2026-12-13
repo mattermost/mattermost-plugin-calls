@@ -4,8 +4,9 @@
 import {Channel, ChannelType} from '@mattermost/types/channels';
 import {GlobalState} from '@mattermost/types/store';
 
+import CallClient from './clients/call/call_client';
 import {pluginId} from './manifest';
-import {hasPermissionsToEnableCalls, isCallFullInChannel, isRecordingInCurrentCall} from './selectors';
+import {hasPermissionsToEnableCalls, isCallFullInChannel, isConnecting, isInCall, isRecordingInCurrentCall} from './selectors';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -116,5 +117,82 @@ describe('isCallFullInChannel', () => {
 
     it('is false when there is no limit', () => {
         expect(isCallFullInChannel(stateWithCall(0), CHANNEL_ID)).toBe(false);
+    });
+});
+
+describe('call state for the Start call menu', () => {
+    const OTHER_CHANNEL_ID = 'other-channel-id';
+
+    type PluginState = {
+        clientConnecting?: boolean;
+        clientConnectingChannelID?: string;
+        clientStateReducer?: {channelID: string, sessionID: string} | null;
+        sessions?: Record<string, Record<string, {session_id: string, user_id: string}>>;
+    };
+
+    const makeCallState = (plugin: PluginState = {}, entities: Record<string, unknown> = {}) => ({
+        entities: {
+            users: {currentUserId: USER_ID},
+            general: {config: {SiteURL: 'https://chat.example.com'}},
+            teams: {
+                currentTeamId: 'team-a',
+                teams: {
+                    'team-a': {id: 'team-a', name: 'alpha'},
+                    'team-b': {id: 'team-b', name: 'beta'},
+                },
+            },
+            ...entities,
+        },
+        [`plugins-${pluginId}`]: {
+            clientConnecting: false,
+            clientConnectingChannelID: '',
+            clientStateReducer: null,
+            sessions: {},
+            ...plugin,
+        },
+    } as unknown as GlobalState);
+
+    const setCallsClientChannel = (channelID: string) => {
+        window.callsClient = {channelID} as unknown as CallClient;
+    };
+
+    afterEach(() => {
+        delete window.callsClient;
+    });
+
+    describe('isInCall', () => {
+        test('is true while this client is in a call in the channel', () => {
+            setCallsClientChannel(CHANNEL_ID);
+            expect(isInCall(makeCallState(), CHANNEL_ID)).toBe(true);
+        });
+
+        test('is true while the desktop app is in a call in the channel', () => {
+            expect(isInCall(makeCallState({clientStateReducer: {channelID: CHANNEL_ID, sessionID: 's'}}), CHANNEL_ID)).toBe(true);
+        });
+
+        test('is false for another channel', () => {
+            setCallsClientChannel(OTHER_CHANNEL_ID);
+            expect(isInCall(makeCallState(), CHANNEL_ID)).toBe(false);
+        });
+
+        test('is false when the user is only in the call from another device', () => {
+            const sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: USER_ID}}};
+            expect(isInCall(makeCallState({sessions}), CHANNEL_ID)).toBe(false);
+        });
+    });
+
+    describe('isConnecting', () => {
+        test('is true while this client is connecting to a call in the channel', () => {
+            expect(isConnecting(makeCallState({clientConnecting: true, clientConnectingChannelID: CHANNEL_ID}), CHANNEL_ID)).toBe(true);
+        });
+
+        test('is false while connecting to a call in another channel', () => {
+            expect(isConnecting(makeCallState({clientConnecting: true, clientConnectingChannelID: OTHER_CHANNEL_ID}), CHANNEL_ID)).toBe(false);
+        });
+
+        test('is false once connected', () => {
+            setCallsClientChannel(CHANNEL_ID);
+            expect(isConnecting(makeCallState({clientConnecting: false, clientConnectingChannelID: ''}), CHANNEL_ID)).toBe(false);
+        });
     });
 });

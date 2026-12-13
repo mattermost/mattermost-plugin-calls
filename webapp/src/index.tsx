@@ -41,7 +41,6 @@ import {
     syncChannelsCallState,
 } from 'src/actions';
 import {navigateToURL} from 'src/browser_routing';
-import {getCallLink, isConnecting, isInCall} from 'src/call_button';
 import {syncCallClientToStore} from 'src/call_store_sync';
 import CallClient, {CALL_EVENT, DisconnectReason} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
@@ -124,6 +123,7 @@ import slashCommandsHandler from 'src/slash_commands';
 import {localSessionClose, unInitialized} from 'src/state/session/actions';
 import {sessionsInCurrentCall} from 'src/state/session/selectors';
 import {CurrentCallDataDefault} from 'src/types/types';
+import {getCallLink} from 'src/utils/call_link';
 import {modals} from 'src/webapp_globals';
 
 import {
@@ -162,6 +162,8 @@ import {
     hostIDForCallInChannel,
     isCallFullInChannel,
     isCloudStarter,
+    isConnecting,
+    isInCall,
 } from './selectors';
 import {JOIN_CALL, keyToAction} from './shortcuts';
 import {convertStatsToPanels} from './stats';

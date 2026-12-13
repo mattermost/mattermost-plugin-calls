@@ -622,5 +622,19 @@ export const clientConnectingChannelID = (state: GlobalState) => {
     return pluginReduxStore(state).clientConnectingChannelID;
 };
 
+// isInCall and isConnecting feed core's Start call menu through registerCallButtonAction. Core runs them on every store
+// update, so they stay cheap and return booleans.
+
+// isInCall is true while this client is connecting to, waiting for an answer in, or connected to a call in the
+// channel. It looks only at this client's own connection, so a call the user joined from another device doesn't count.
+export const isInCall = (state: GlobalState, channelId: string): boolean => {
+    return channelIDForCurrentCall(state) === channelId;
+};
+
+// isConnecting is true while this client is starting or joining a call in the channel and hasn't connected yet.
+export const isConnecting = (state: GlobalState, channelId: string): boolean => {
+    return clientConnecting(state) && clientConnectingChannelID(state) === channelId;
+};
+
 export const callsVersionInfo = (state: GlobalState): CallsVersionInfo =>
     pluginReduxStore(state).callsVersionInfo;
