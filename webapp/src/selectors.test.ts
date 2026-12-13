@@ -6,7 +6,7 @@ import {GlobalState} from '@mattermost/types/store';
 
 import CallClient from './clients/call/call_client';
 import {pluginId} from './manifest';
-import {hasPermissionsToEnableCalls, isConnecting, isInCall, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
+import {hasPermissionsToEnableCalls, isConnecting, isInCall, isLimitRestricted, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -128,6 +128,13 @@ describe('isParticipantLimitReached', () => {
             },
         };
         expect(isParticipantLimitReached(state as unknown as GlobalState, CHANNEL_ID)).toBe(true);
+    });
+
+    test('isLimitRestricted checks the call in the open channel', () => {
+        const state = stateWithCall(2) as unknown as {entities: {channels: {currentChannelId: string}}};
+        expect(isLimitRestricted(state as unknown as GlobalState)).toBe(false);
+        state.entities.channels.currentChannelId = CHANNEL_ID;
+        expect(isLimitRestricted(state as unknown as GlobalState)).toBe(true);
     });
 
     test('counts sessions whose profiles have not been fetched', () => {

@@ -332,17 +332,65 @@ describe('Plugin', () => {
             expect(CallClient).not.toHaveBeenCalled();
         });
 
-        test('stops connecting when the call client fails to start', async () => {
-            (CallClient as unknown as jest.Mock).mockImplementation(() => {
-                throw new Error('boom');
+        describe('connecting', () => {
+            const connectingTo = {type: 'mock/setClientConnecting', value: true, channelID: CHANNEL_ID};
+            const stoppedConnecting = {type: 'mock/setClientConnecting', value: false, channelID: undefined};
+
+            // A call that has room, so starting it goes ahead.
+            const makeJoinableState = () => {
+                const state = makeFullCallState();
+                (state as unknown as {'plugins-com.mattermost.calls': {callsConfig: {MaxCallParticipants: number}}})['plugins-com.mattermost.calls'].callsConfig.MaxCallParticipants = 0;
+                return state;
+            };
+
+            afterEach(() => {
+                delete window.desktopAPI;
+                delete window.desktop;
             });
-            const state = makeFullCallState();
-            (state as unknown as {'plugins-com.mattermost.calls': {callsConfig: {MaxCallParticipants: number}}})['plugins-com.mattermost.calls'].callsConfig.MaxCallParticipants = 0;
 
-            const store = await startCall(state);
+            test('stops when the call client fails to start', async () => {
+                (CallClient as unknown as jest.Mock).mockImplementation(() => {
+                    throw new Error('boom');
+                });
 
-            await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith({type: 'mock/setClientConnecting', value: false, channelID: undefined}));
-            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/setClientConnecting', value: true, channelID: CHANNEL_ID});
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting));
+                expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+            });
+
+            test('stops once the desktop app has joined the call', async () => {
+                const joinCall = jest.fn().mockResolvedValue({type: 'calls-joined-call', callID: CHANNEL_ID, sessionID: 'session-id'});
+                window.desktopAPI = {joinCall} as unknown as typeof window.desktopAPI;
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting));
+                expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+                expect(store.dispatch).toHaveBeenCalledWith(expect.objectContaining({data: {channel_id: CHANNEL_ID, session_id: 'session-id'}}));
+                expect(CallClient).not.toHaveBeenCalled();
+            });
+
+            test('stops when the desktop app fails to join the call', async () => {
+                window.desktopAPI = {joinCall: jest.fn().mockRejectedValue(new Error('boom'))} as unknown as typeof window.desktopAPI;
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting));
+                expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+            });
+
+            test('keeps connecting until a legacy desktop app reports the join', async () => {
+                window.desktop = {version: '5.4.0'} as unknown as typeof window.desktop;
+                const postMessage = jest.spyOn(window, 'postMessage').mockImplementation(() => {});
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type: 'calls-join-call'}), expect.anything()));
+                expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+                expect(store.dispatch).not.toHaveBeenCalledWith(stoppedConnecting);
+                postMessage.mockRestore();
+            });
         });
 
         test('opens User Settings on the Calls tab', async () => {

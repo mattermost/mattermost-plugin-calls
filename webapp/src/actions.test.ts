@@ -13,8 +13,8 @@ import reducer from 'src/reducers';
 import {Store} from 'src/types/mattermost-webapp';
 import {CallsConfigDefault, PhoneCallState} from 'src/types/types';
 
-import {CALL_HOST} from './action_types';
-import {displayParticipantLimitReachedModal, followThread, loadCallState, syncChannelsCallState} from './actions';
+import {CALL_HOST, CLIENT_CONNECTING} from './action_types';
+import {displayParticipantLimitReachedModal, followThread, loadCallState, setClientConnecting, syncChannelsCallState} from './actions';
 import {pluginId} from './manifest';
 import {modals} from './webapp_globals';
 
@@ -279,5 +279,13 @@ describe('displayParticipantLimitReachedModal', () => {
         const {dialogProps} = (modals.openModal as jest.Mock).mock.calls[0][0];
         const intl = createIntl({locale: 'en'});
         expect(intl.formatMessage(dialogProps.message, dialogProps.messageValues)).toBe('This call is at its maximum capacity of 8 participants.');
+    });
+});
+
+describe('setClientConnecting', () => {
+    test('records the channel being connected to', () => {
+        const dispatch = jest.fn();
+        setClientConnecting(true, 'channel-1')(dispatch);
+        expect(dispatch).toHaveBeenCalledWith({type: CLIENT_CONNECTING, data: true, channelID: 'channel-1'});
     });
 });

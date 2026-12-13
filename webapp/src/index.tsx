@@ -696,6 +696,8 @@ export default class Plugin {
                 store.dispatch(setClientConnecting(true, channelID));
                 try {
                     handleDesktopJoinedCall(store, await window.desktopAPI.joinCall(payload));
+                } catch (err) {
+                    logErr(err);
                 } finally {
                     store.dispatch(setClientConnecting(false));
                 }
