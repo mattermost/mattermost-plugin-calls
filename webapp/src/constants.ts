@@ -121,6 +121,18 @@ export const CallAlertConfigs: { [key: string]: CallAlertConfig } = {
         bannerText: defineMessage({defaultMessage: 'Your camera was disconnected.'}),
         dismissable: true,
     },
+    cameraSwitchedBySystem: {
+        type: CallAlertType.Warning,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'Your camera was turned off to protect your privacy because your computer switched to a different camera.'}),
+        dismissable: true,
+    },
+    cameraSavedNotConnected: {
+        type: CallAlertType.Warning,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'Your previously selected camera isn\'t connected. Choose a camera to turn on video.'}),
+        dismissable: true,
+    },
     cameraFailed: {
         type: CallAlertType.Error,
         icon: 'video-outline',

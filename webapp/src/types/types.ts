@@ -184,6 +184,14 @@ export const CallAlertStatesDefault = {
         active: false,
         show: false,
     },
+    cameraSwitchedBySystem: {
+        active: false,
+        show: false,
+    },
+    cameraSavedNotConnected: {
+        active: false,
+        show: false,
+    },
     cameraFailed: {
         active: false,
         show: false,

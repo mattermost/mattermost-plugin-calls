@@ -116,6 +116,15 @@ describe('useVideoInputDevices', () => {
         expect(result.current.devices).toEqual([builtIn, usb]);
     });
 
+    test('checks no camera when the previously selected camera is not connected', async () => {
+        window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'gone', label: 'Gone Camera'}));
+
+        const {result} = renderHook(() => useVideoInputDevices(false));
+
+        await waitFor(() => expect(result.current.devices).toEqual([builtIn, usb]));
+        expect(result.current.selectedDeviceId).toBeUndefined();
+    });
+
     test('checks the camera in use over the saved one while the camera is on', async () => {
         window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'cam-2', label: 'USB Camera'}));
         client.getActiveVideoInputDeviceId.mockReturnValue('cam-1');

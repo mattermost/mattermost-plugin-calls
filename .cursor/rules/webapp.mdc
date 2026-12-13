@@ -29,3 +29,7 @@ The widget opens `/<team>/<pluginId>/expanded/<channelID>` (`getPopOutURL`) with
 
 - `isCallsPopOut()` is true when `window.opener.callsClient` exists. The popout never creates its own client; it drives the opener's through `window.opener.callsClient`, and the two windows share actions through `window.callActions`.
 - In the popout, `initialize` skips fetching other channels' call state, and the join-call keyboard shortcut is disabled.
+
+## Camera devices
+
+The client never moves the camera to a camera the user didn't pick, and never switches cameras on its own. When the camera fails, disappears or is moved, turn it off and report `CameraError.Disconnected`, `CameraError.SwitchedBySystem` or `CameraError.SavedCameraNotConnected`; never fall back to another camera. `CallClient.keepChosenCamera` turns the camera off when LiveKit moves it. See "Camera device rule" in `AGENTS.md`.
