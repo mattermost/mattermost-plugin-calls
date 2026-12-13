@@ -27,6 +27,7 @@ import {
     Track,
     TrackEvent,
     TrackPublication,
+    TrackPublishOptions,
 } from 'livekit-client';
 import RestClient from 'src/clients/rest';
 import {AudioInputPermissionsErr} from 'src/components/error_modal/error_messages';
@@ -51,8 +52,9 @@ import {
     CAMERA_CAPTURE_DEFAULTS,
     CAMERA_PUBLISH_OPTIONS,
     HOST_CONTROL_ACTIONS,
+    ROOM_PUBLISH_DEFAULTS,
     SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS,
-    TRACK_PUBLISHING_DEFAULTS,
+    SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS,
     USER_ID_SESSION_ID_SEPARATOR,
 } from './constants';
 import {createLowerHandOnUnmute} from './lower_hand_on_unmute';
@@ -227,7 +229,7 @@ export default class CallClient extends EventEmitter {
             dynacast: false,
             adaptiveStream: false,
             disconnectOnPageLeave: true,
-            publishDefaults: TRACK_PUBLISHING_DEFAULTS,
+            publishDefaults: ROOM_PUBLISH_DEFAULTS,
         });
         this.room = room;
         room.on(RoomEvent.Connected, this.handleConnected.bind(this));
@@ -759,7 +761,14 @@ export default class CallClient extends EventEmitter {
             // key the share on the video track and treat audio as an addition to it.
             await tracks.reduce(
                 (chain, track) => chain.then(async () => {
-                    await this.room!.localParticipant.publishTrack(track);
+                    let options: TrackPublishOptions | undefined;
+                    if (track.source === Track.Source.ScreenShareAudio) {
+                        // Chrome ignores this hint for now; it's set so the browser can
+                        // tune for music once it supports it.
+                        track.mediaStreamTrack.contentHint = 'music';
+                        options = SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS;
+                    }
+                    await this.room!.localParticipant.publishTrack(track, options);
                     published.push(track);
                 }),
                 Promise.resolve(),
