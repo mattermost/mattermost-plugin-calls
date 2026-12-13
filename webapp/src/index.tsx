@@ -21,6 +21,7 @@ import {defineMessage, FormattedMessage, injectIntl, IntlProvider} from 'react-i
 import {Provider} from 'react-redux';
 import {
     displayCallErrorModal,
+    displayCallFullModal,
     displayCallsTestModeUser,
     displayFreeTrial,
     displayGenericErrorModal,
@@ -40,6 +41,7 @@ import {
     syncChannelsCallState,
 } from 'src/actions';
 import {navigateToURL} from 'src/browser_routing';
+import {getCallLink, isConnecting, isInCall} from 'src/call_button';
 import {syncCallClientToStore} from 'src/call_store_sync';
 import CallClient, {CALL_EVENT, DisconnectReason} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
@@ -158,8 +160,8 @@ import {
     getCallIDsByChannel,
     hasPermissionsToEnableCalls,
     hostIDForCallInChannel,
+    isCallFullInChannel,
     isCloudStarter,
-    isLimitRestricted,
 } from './selectors';
 import {JOIN_CALL, keyToAction} from './shortcuts';
 import {convertStatsToPanels} from './stats';
@@ -392,7 +394,7 @@ export default class Plugin {
 
             if (!effectiveCurrentChannel) {
                 // Not in any call - join the new one
-                store.dispatch(setClientConnecting(true));
+                store.dispatch(setClientConnecting(true, channelId));
                 connectCall(channelId, title, rootId);
 
                 // following the thread only on join. On call start
@@ -423,13 +425,16 @@ export default class Plugin {
 
             // Note: not super happy with using explicitlyDisabled both here and below, but wanted to keep the "able to start" logic confined to one place.
             if (channelHasCall(store.getState(), channelId) || explicitlyEnabled || (!explicitlyDisabled && defaultEnabled(store.getState()))) {
-                if (isLimitRestricted(store.getState())) {
+                // Check the call being joined: the profile popover starts calls without opening the channel.
+                if (isCallFullInChannel(store.getState(), channelId)) {
                     if (isCloudStarter(store.getState())) {
                         store.dispatch(displayFreeTrial());
                         return;
                     }
 
-                    // Don't allow a join if over limits (UI will have shown this info).
+                    // Older core shows this in the plugin's header button tooltip, but core's Start call menu replaces
+                    // that button, so say it here.
+                    store.dispatch(displayCallFullModal());
                     return;
                 }
 
@@ -492,7 +497,6 @@ export default class Plugin {
         );
         const ChannelHeaderDropdownText = () => (<FormattedMessage defaultMessage='Start call'/>);
 
-        // Older core builds ignore the extra argument, so the button behaves as before there.
         const phoneAction = phoneDialingSupported() ? ({number, userId, label}: PhoneCallRequest) => {
             dialNumber(number, {targetUserID: userId, label});
         } : undefined;
@@ -502,6 +506,8 @@ export default class Plugin {
                 return;
             }
 
+            // Positional on purpose, see registerCallButtonAction's type: older core drops the arguments it
+            // doesn't know, and keeps today's button.
             channelHeaderMenuButtonID = registry.registerCallButtonAction(
                 ChannelHeaderButton,
                 ChannelHeaderDropdownButton,
@@ -511,6 +517,10 @@ export default class Plugin {
                 ChannelHeaderIcon,
                 ChannelHeaderDropdownText,
                 phoneAction,
+                () => store.dispatch(openCallsUserSettings()),
+                isInCall,
+                (channel) => getCallLink(store.getState(), channel),
+                isConnecting,
             );
         };
 
@@ -673,7 +683,7 @@ export default class Plugin {
             };
             if (window.desktopAPI?.joinCall) {
                 logDebug('desktopAPI.joinCall');
-                store.dispatch(setClientConnecting(true));
+                store.dispatch(setClientConnecting(true, channelID));
                 handleDesktopJoinedCall(store, await window.desktopAPI.joinCall(payload));
                 store.dispatch(setClientConnecting(false));
                 return;
@@ -681,7 +691,7 @@ export default class Plugin {
                 logDebug('sending join call message to desktop app');
 
                 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
-                store.dispatch(setClientConnecting(true));
+                store.dispatch(setClientConnecting(true, channelID));
                 sendDesktopEvent('calls-join-call', payload);
                 return;
             }
@@ -779,7 +789,7 @@ export default class Plugin {
 
                 syncCallClientToStore(window.callsClient, store, {getClient: () => window.callsClient});
 
-                store.dispatch(setClientConnecting(true));
+                store.dispatch(setClientConnecting(true, channelID));
 
                 const connectingClient = window.callsClient;
                 const connecting = connectingClient.connect({channelID, title, threadID: rootId, session: phoneSession});

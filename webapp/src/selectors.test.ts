@@ -5,7 +5,7 @@ import {Channel, ChannelType} from '@mattermost/types/channels';
 import {GlobalState} from '@mattermost/types/store';
 
 import {pluginId} from './manifest';
-import {hasPermissionsToEnableCalls, isRecordingInCurrentCall} from './selectors';
+import {hasPermissionsToEnableCalls, isCallFullInChannel, isRecordingInCurrentCall} from './selectors';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -75,5 +75,46 @@ describe('isRecordingInCurrentCall', () => {
         ['the recording failed before its end arrived', {init_at: 1, start_at: 0, end_at: 0, err: 'boom'}, false],
     ])('when %s, returns %s', (_, recording, expected) => {
         expect(isRecordingInCurrentCall(stateWithRecording(recording))).toBe(expected);
+    });
+});
+
+describe('isCallFullInChannel', () => {
+    const OTHER_USER_ID = 'other-user-id';
+    const stateWithCall = (maxCallParticipants: number) => ({
+        entities: {
+            users: {
+                currentUserId: USER_ID,
+                profiles: {
+                    [USER_ID]: {id: USER_ID},
+                    [OTHER_USER_ID]: {id: OTHER_USER_ID},
+                },
+            },
+            channels: {currentChannelId: 'some-other-channel'},
+        },
+        [`plugins-${pluginId}`]: {
+            callsConfig: {MaxCallParticipants: maxCallParticipants},
+            sessions: {
+                [CHANNEL_ID]: {
+                    s1: {session_id: 's1', user_id: USER_ID},
+                    s2: {session_id: 's2', user_id: OTHER_USER_ID},
+                },
+            },
+        },
+    } as unknown as GlobalState);
+
+    it('is true when the call in that channel is at the limit, whatever channel is open', () => {
+        expect(isCallFullInChannel(stateWithCall(2), CHANNEL_ID)).toBe(true);
+    });
+
+    it('is false below the limit', () => {
+        expect(isCallFullInChannel(stateWithCall(3), CHANNEL_ID)).toBe(false);
+    });
+
+    it('is false for a channel without a call', () => {
+        expect(isCallFullInChannel(stateWithCall(2), 'quiet-channel')).toBe(false);
+    });
+
+    it('is false when there is no limit', () => {
+        expect(isCallFullInChannel(stateWithCall(0), CHANNEL_ID)).toBe(false);
     });
 });

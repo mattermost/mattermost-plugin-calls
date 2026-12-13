@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import type {AnyAction} from 'redux';
-import {ADD_INCOMING_CALL, CALL_REC_PROMPT_DISMISSED, CALL_RECORDING_STATE, REMOVE_INCOMING_CALL} from 'src/action_types';
+import {ADD_INCOMING_CALL, CALL_REC_PROMPT_DISMISSED, CALL_RECORDING_STATE, CLIENT_CONNECTING, REMOVE_INCOMING_CALL} from 'src/action_types';
 import {localSessionClose, unInitialized} from 'src/state/session/actions';
 
 import reducer from './reducers';
@@ -46,6 +46,26 @@ describe('incomingCalls', () => {
         );
 
         expect(state.incomingCalls).toHaveLength(0);
+    });
+});
+
+describe('clientConnectingChannelID', () => {
+    const connecting = (data: boolean, cID?: string) => ({type: CLIENT_CONNECTING, data, channelID: cID});
+
+    it('records the channel this client is connecting to', () => {
+        expect(apply(connecting(true, channelID)).clientConnectingChannelID).toBe(channelID);
+    });
+
+    it('is empty while connecting to a call whose channel is not known yet', () => {
+        expect(apply(connecting(true)).clientConnectingChannelID).toBe('');
+    });
+
+    it('clears once connecting ends', () => {
+        expect(apply(connecting(true, channelID), connecting(false)).clientConnectingChannelID).toBe('');
+    });
+
+    it('clears on uninitialize', () => {
+        expect(apply(connecting(true, channelID), unInitialized()).clientConnectingChannelID).toBe('');
     });
 });
 

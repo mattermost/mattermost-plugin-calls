@@ -6,6 +6,7 @@ import {render, waitFor} from '@testing-library/react';
 import initialState from 'mattermost-redux/store/initial_state';
 import React from 'react';
 import {AnyAction} from 'redux';
+import {isConnecting, isInCall} from 'src/call_button';
 import CallClient, {CALL_EVENT, CameraState} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
 import AudioDevicesSettingsSection from 'src/components/user_settings/audio_devices_settings_section';
@@ -29,6 +30,11 @@ jest.mock('src/clients/call', () => ({
     ...jest.requireActual('src/clients/call'),
     __esModule: true,
     default: jest.fn(),
+}));
+
+jest.mock('src/actions', () => ({
+    ...jest.requireActual('src/actions'),
+    displayCallFullModal: jest.fn(() => ({type: 'mock/displayCallFullModal'})),
 }));
 
 jest.mock('src/clients/rest', () => ({
@@ -230,6 +236,81 @@ describe('Plugin', () => {
             reconnect(registry);
 
             await waitFor(() => expect(reSyncMuteAndHandState).toHaveBeenCalledTimes(1));
+        });
+    });
+
+    describe('call button', () => {
+        // Core's positional order. Pre-12.3 core reads an object with unknown keys as positional arguments, which
+        // would break its call button, while extra positional arguments are dropped, so the order is the contract.
+        const START_CALL_ACTION = 2;
+        const START_PHONE_CALL_ACTION = 5;
+        const CALL_SETTINGS_ACTION = 6;
+        const IS_IN_CALL = 7;
+        const GET_CALL_LINK = 8;
+        const IS_CONNECTING = 9;
+
+        const registeredArgs = () => {
+            const registry = makeRegistry();
+            const store = makeStore(makeState(false));
+            initializePlugin(plugin, registry, store);
+            expect(registry.registerCallButtonAction).toHaveBeenCalledTimes(1);
+            return {args: registry.registerCallButtonAction.mock.calls[0], store};
+        };
+
+        test('registers positionally, with every core 12.3 argument', () => {
+            const {args} = registeredArgs();
+            expect(args).toHaveLength(10);
+            expect(typeof args[START_CALL_ACTION]).toBe('function');
+            expect(typeof args[START_PHONE_CALL_ACTION]).toBe('function');
+        });
+
+        test('passes the in-call and connecting selectors', () => {
+            const {args} = registeredArgs();
+            expect(args[IS_IN_CALL]).toBe(isInCall);
+            expect(args[IS_CONNECTING]).toBe(isConnecting);
+        });
+
+        test('builds the call link from the current state', () => {
+            const {args} = registeredArgs();
+            const channel = {id: CHANNEL_ID, type: 'D', team_id: '', name: `${USER_ID}__other-id`};
+            expect(args[GET_CALL_LINK](channel)).toMatch(new RegExp(`/channels/${CHANNEL_ID}\\?join_call=true$`));
+        });
+
+        test('explains a join refused because the call is full, even when another channel is open', async () => {
+            const OTHER_ID = 'other-id';
+            const state = makeState(false);
+
+            // makeState builds fresh nested objects, so they can be filled in place.
+            const writable = state as unknown as {
+                entities: {users: {profiles: Record<string, unknown>}, channels: {currentChannelId: string}},
+                'plugins-com.mattermost.calls': {callsConfig: {MaxCallParticipants: number}, calls: unknown, sessions: unknown},
+            };
+            writable.entities.users.profiles[OTHER_ID] = {id: OTHER_ID};
+            writable.entities.channels.currentChannelId = 'town-square-id';
+            writable['plugins-com.mattermost.calls'].callsConfig.MaxCallParticipants = 1;
+            writable['plugins-com.mattermost.calls'].calls = {[CHANNEL_ID]: {ID: 'call-id', channelID: CHANNEL_ID, startAt: 1, ownerID: OTHER_ID, threadID: ''}};
+            writable['plugins-com.mattermost.calls'].sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: OTHER_ID}}};
+
+            const registry = makeRegistry();
+            const store = makeStore(state);
+            initializePlugin(plugin, registry, store);
+
+            await registry.registerCallButtonAction.mock.calls[0][START_CALL_ACTION]({id: CHANNEL_ID, team_id: ''});
+
+            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayCallFullModal'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('opens User Settings on the Calls tab', async () => {
+            const openUserSettings = jest.fn(() => ({type: 'open-user-settings'}));
+            window.WebappUtils = {openUserSettings} as unknown as typeof window.WebappUtils;
+            const {args, store} = registeredArgs();
+
+            args[CALL_SETTINGS_ACTION]();
+
+            const thunk = (store.dispatch.mock.lastCall as unknown[] | undefined)?.[0] as (dispatch: jest.Mock) => Promise<unknown>;
+            await thunk(jest.fn());
+            expect(openUserSettings).toHaveBeenCalledWith({activeTab: 'com.mattermost.calls', isContentProductSettings: true});
         });
     });
 

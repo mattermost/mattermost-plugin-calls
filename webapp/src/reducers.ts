@@ -732,6 +732,19 @@ const clientConnecting = (state = false, action: { type: string, data: boolean }
     }
 };
 
+// The channel this client is connecting to, or '' when it isn't connecting or the channel isn't known yet (a phone
+// call learns its channel only once the server places it).
+const clientConnectingChannelID = (state = '', action: { type: string, data: boolean, channelID?: string }) => {
+    switch (action.type) {
+    case UN_INITIALIZED:
+        return '';
+    case CLIENT_CONNECTING:
+        return action.data ? action.channelID ?? '' : '';
+    default:
+        return state;
+    }
+};
+
 type hostControlNoticeAction = {
     type: string;
     data: HostControlNotice;
@@ -841,6 +854,7 @@ const rootReducer = combineReducers({
     dismissedCalls,
     liveCaptions,
     clientConnecting,
+    clientConnectingChannelID,
     hostControlNotices,
 });
 
