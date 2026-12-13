@@ -27,7 +27,6 @@ import {
     Track,
     TrackEvent,
     TrackPublication,
-    TrackPublishOptions,
 } from 'livekit-client';
 import RestClient from 'src/clients/rest';
 import {AudioInputPermissionsErr} from 'src/components/error_modal/error_messages';
@@ -761,14 +760,9 @@ export default class CallClient extends EventEmitter {
             // key the share on the video track and treat audio as an addition to it.
             await tracks.reduce(
                 (chain, track) => chain.then(async () => {
-                    let options: TrackPublishOptions | undefined;
-                    if (track.source === Track.Source.ScreenShare) {
-                        track.mediaStreamTrack.contentHint = 'detail';
-                    } else if (track.source === Track.Source.ScreenShareAudio) {
-                        track.mediaStreamTrack.contentHint = 'music';
-                        options = SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS;
-                    }
-                    await this.room!.localParticipant.publishTrack(track, options);
+                    const isAudio = track.source === Track.Source.ScreenShareAudio;
+                    track.mediaStreamTrack.contentHint = isAudio ? 'music' : 'detail';
+                    await this.room!.localParticipant.publishTrack(track, isAudio ? SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS : undefined);
                     published.push(track);
                 }),
                 Promise.resolve(),
