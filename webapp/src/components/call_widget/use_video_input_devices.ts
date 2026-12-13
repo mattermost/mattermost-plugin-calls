@@ -2,15 +2,25 @@
 // See LICENSE.txt for license information.
 
 import {useEffect, useRef, useState} from 'react';
-import CallClient from 'src/clients/call';
+import CallClient, {CALL_EVENT} from 'src/clients/call';
 import {logErr} from 'src/log';
 import {getCallsClient} from 'src/utils';
 
 // Labels and IDs stay hidden until camera access is granted, so the list reloads when the camera turns on.
+// While the camera is on, the checked camera is the one in use, so it can't disagree with the capture.
 export function useVideoInputDevices(cameraOn: boolean) {
     const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
     const [selectedDeviceId, setSelectedDeviceId] = useState<string>();
     const latestLoadRef = useRef(0);
+
+    // Read through refs: the devicechange and client listeners outlive the render that added them.
+    const devicesRef = useRef(devices);
+    devicesRef.current = devices;
+    const cameraOnRef = useRef(cameraOn);
+    cameraOnRef.current = cameraOn;
+
+    const pickSelected = (list: MediaDeviceInfo[]) =>
+        (cameraOnRef.current ? getCallsClient()?.getActiveVideoInputDeviceId() : undefined) ?? CallClient.getSelectedVideoInputDeviceId(list);
 
     const loadDevices = async () => {
         const loadID = ++latestLoadRef.current;
@@ -26,7 +36,7 @@ export function useVideoInputDevices(cameraOn: boolean) {
             return;
         }
         setDevices(loaded);
-        setSelectedDeviceId(CallClient.getSelectedVideoInputDeviceId(loaded));
+        setSelectedDeviceId(pickSelected(loaded));
     };
 
     useEffect(() => {
@@ -40,9 +50,22 @@ export function useVideoInputDevices(cameraOn: boolean) {
         };
     }, []);
 
+    useEffect(() => {
+        const client = getCallsClient();
+        if (!client) {
+            return undefined;
+        }
+
+        const onCameraDeviceChanged = () => setSelectedDeviceId(pickSelected(devicesRef.current));
+        client.on(CALL_EVENT.CAMERA_DEVICE_CHANGED, onCameraDeviceChanged);
+        return () => {
+            client.off(CALL_EVENT.CAMERA_DEVICE_CHANGED, onCameraDeviceChanged);
+        };
+    }, []);
+
     const selectDevice = async (device: MediaDeviceInfo) => {
         await getCallsClient()?.setVideoInputDevice(device);
-        setSelectedDeviceId(CallClient.getSelectedVideoInputDeviceId(devices));
+        setSelectedDeviceId(pickSelected(devices));
     };
 
     return {devices, selectedDeviceId, selectDevice};

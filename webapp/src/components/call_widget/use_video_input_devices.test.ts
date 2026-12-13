@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {act, renderHook, waitFor} from '@testing-library/react';
-import CallClient from 'src/clients/call';
+import CallClient, {CALL_EVENT} from 'src/clients/call';
 import {STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY} from 'src/constants';
 import {logErr} from 'src/log';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
@@ -114,6 +114,74 @@ describe('useVideoInputDevices', () => {
             resolveFirst([builtIn]);
         });
         expect(result.current.devices).toEqual([builtIn, usb]);
+    });
+
+    test('checks the camera in use over the saved one while the camera is on', async () => {
+        window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'cam-2', label: 'USB Camera'}));
+        client.getActiveVideoInputDeviceId.mockReturnValue('cam-1');
+
+        const {result} = renderHook(() => useVideoInputDevices(true));
+
+        await waitFor(() => expect(result.current.devices).toEqual([builtIn, usb]));
+        expect(result.current.selectedDeviceId).toBe('cam-1');
+    });
+
+    test('updates the checked camera when the camera in use changes', async () => {
+        client.getActiveVideoInputDeviceId.mockReturnValue('cam-1');
+        const {result} = renderHook(() => useVideoInputDevices(true));
+        await waitFor(() => expect(result.current.selectedDeviceId).toBe('cam-1'));
+
+        client.getActiveVideoInputDeviceId.mockReturnValue('cam-2');
+        act(() => {
+            client.emit(CALL_EVENT.CAMERA_DEVICE_CHANGED);
+        });
+
+        expect(result.current.selectedDeviceId).toBe('cam-2');
+    });
+
+    test('checks the saved camera while the camera is off', async () => {
+        window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'cam-2', label: 'USB Camera'}));
+        client.getActiveVideoInputDeviceId.mockReturnValue('cam-1');
+
+        const {result} = renderHook(() => useVideoInputDevices(false));
+
+        await waitFor(() => expect(result.current.devices).toEqual([builtIn, usb]));
+        expect(result.current.selectedDeviceId).toBe('cam-2');
+    });
+
+    test('falls back to the saved camera before LiveKit reports the camera in use', async () => {
+        window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'cam-2', label: 'USB Camera'}));
+
+        const {result} = renderHook(() => useVideoInputDevices(true));
+
+        await waitFor(() => expect(result.current.devices).toEqual([builtIn, usb]));
+        expect(result.current.selectedDeviceId).toBe('cam-2');
+    });
+
+    test('keeps checking the camera in use on devicechange after the camera turned on', async () => {
+        window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId: 'cam-2', label: 'USB Camera'}));
+        client.getActiveVideoInputDeviceId.mockReturnValue('cam-1');
+        const {result, rerender} = renderHook(({cameraOn}) => useVideoInputDevices(cameraOn), {initialProps: {cameraOn: false}});
+        await waitFor(() => expect(result.current.selectedDeviceId).toBe('cam-2'));
+        rerender({cameraOn: true});
+        await waitFor(() => expect(result.current.selectedDeviceId).toBe('cam-1'));
+
+        getLocalVideoDevices.mockResolvedValue([usb, builtIn]);
+        await act(async () => {
+            mediaDevices.dispatchEvent(new Event('devicechange'));
+        });
+
+        await waitFor(() => expect(result.current.devices).toEqual([usb, builtIn]));
+        expect(result.current.selectedDeviceId).toBe('cam-1');
+    });
+
+    test('stops listening for the camera in use on unmount', async () => {
+        const {unmount} = renderHook(() => useVideoInputDevices(true));
+        await waitFor(() => expect(client.listenerCount(CALL_EVENT.CAMERA_DEVICE_CHANGED)).toBe(1));
+
+        unmount();
+
+        expect(client.listenerCount(CALL_EVENT.CAMERA_DEVICE_CHANGED)).toBe(0);
     });
 
     test('selectDevice switches the camera through the client', async () => {

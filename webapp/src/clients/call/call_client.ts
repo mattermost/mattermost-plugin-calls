@@ -190,6 +190,9 @@ export default class CallClient extends EventEmitter {
     // request joins it rather than capturing the camera twice.
     private cameraStarting: Promise<void> | null = null;
 
+    // The camera we put the capture on, kept so a switch LiveKit makes on its own can be undone.
+    private chosenCameraDeviceId?: string;
+
     // Most recent periodic stats sample, captured while the call is live. On a
     // remote-initiated teardown (host ends the call, network drop) the peer
     // connections are already gone by the time we learn about it, so this is the
@@ -840,6 +843,10 @@ export default class CallClient extends EventEmitter {
         return this.room?.localParticipant.isCameraEnabled ?? false;
     }
 
+    public getActiveVideoInputDeviceId(): string | undefined {
+        return this.isCameraEnabled() ? this.room?.getActiveDevice('videoinput') : undefined;
+    }
+
     // Mirrors LiveKit's own check: an empty source list allows every source.
     public canPublishCamera(): boolean {
         const permissions = this.room?.localParticipant.permissions;
@@ -880,13 +887,14 @@ export default class CallClient extends EventEmitter {
             if (isFirefox() && CallClient.firefoxOnlyCameraTrackReusable(room)) {
                 this.localCameraOffRequested = false;
                 await room.localParticipant.setCameraEnabled(true);
-                logDebug('CallClient: camera enabled');
+                this.logCameraState('enableCamera');
                 return;
             }
 
             // Not asking LiveKit to unlock labels, which opens the camera just to
             // list it. Until permission is granted the IDs can be empty, so the
-            // capture then goes without an exact device.
+            // capture asks for the saved camera by its old ID, and the opened
+            // camera is checked once the capture has unlocked the IDs.
             const devices = await LiveKitRoom.getLocalDevices('videoinput', false);
             if (devices.length === 0) {
                 logDebug('CallClient: no camera found');
@@ -894,6 +902,9 @@ export default class CallClient extends EventEmitter {
                 return;
             }
             const deviceId = CallClient.getSelectedVideoInputDeviceId(devices);
+            if (deviceId) {
+                this.chosenCameraDeviceId = deviceId;
+            }
 
             this.localCameraOffRequested = false;
 
@@ -906,8 +917,12 @@ export default class CallClient extends EventEmitter {
                         await cameraTrack.restartTrack({resolution: CAMERA_CAPTURE_DEFAULTS.resolution, ...(deviceId ? {deviceId: {exact: deviceId}} : {})});
                     }
                     await room.localParticipant.setCameraEnabled(true);
+                } else if (deviceId) {
+                    await this.firefoxOnlyPublishCameraTrack(room, {exact: deviceId});
                 } else {
-                    await this.firefoxOnlyPublishCameraTrack(room, deviceId);
+                    await this.firefoxOnlyPublishCameraTrack(room, CallClient.storedCameraPreference());
+                    this.chosenCameraDeviceId = await this.firefoxOnlySaveOpenedCamera(room);
+                    return;
                 }
             } else {
                 // Turning the camera back on unmutes the existing publication, which
@@ -916,9 +931,17 @@ export default class CallClient extends EventEmitter {
                 if (deviceId && room.localParticipant.getTrackPublication(Track.Source.Camera)) {
                     await room.switchActiveDevice('videoinput', deviceId, true);
                 }
-                await room.localParticipant.setCameraEnabled(true, deviceId ? {deviceId: {exact: deviceId}} : undefined, CAMERA_PUBLISH_OPTIONS);
+                const capture = deviceId ? {exact: deviceId} : CallClient.storedCameraPreference();
+                await room.localParticipant.setCameraEnabled(true, capture && {deviceId: capture}, CAMERA_PUBLISH_OPTIONS);
             }
-            logDebug('CallClient: camera enabled', {deviceId});
+
+            if (deviceId) {
+                this.logCameraState('enableCamera', {requested: deviceId, inventory: devices});
+            } else if (isFirefox()) {
+                this.logCameraState('enableCamera', {inventory: devices});
+            } else {
+                this.chosenCameraDeviceId = await this.verifyOpenedCamera(room);
+            }
         } catch (err) {
             this.localCameraOffRequested = true;
             this.emitCameraError('enabling camera failed', err);
@@ -930,9 +953,9 @@ export default class CallClient extends EventEmitter {
     // Our own track is disabled when muted, avoiding recapture while Firefox powers it off.
     // Other browsers keep the camera active when disabled, so they use LiveKit's tracks instead.
     // Removed when calls run in one window: MM-72928.
-    private async firefoxOnlyPublishCameraTrack(room: LiveKitRoom, deviceId?: string) {
+    private async firefoxOnlyPublishCameraTrack(room: LiveKitRoom, deviceId?: ConstrainDOMString) {
         const [captured] = await room.localParticipant.createTracks({
-            video: deviceId ? {deviceId: {exact: deviceId}} : true,
+            video: deviceId ? {deviceId} : true,
         });
         const cameraTrack = new LocalVideoTrack(captured.mediaStreamTrack, captured.constraints, true);
         cameraTrack.source = Track.Source.Camera;
@@ -943,6 +966,26 @@ export default class CallClient extends EventEmitter {
             cameraTrack.stop();
             throw err;
         }
+    }
+
+    // Firefox only: hidden IDs mean access isn't remembered, so the permission prompt and its
+    // camera picker were just shown, and the camera it opened is the user's choice. Removed
+    // with MM-72928.
+    private async firefoxOnlySaveOpenedCamera(room: LiveKitRoom): Promise<string | undefined> {
+        const opened = CallClient.openedCameraDeviceId(room);
+        try {
+            const inventory = await LiveKitRoom.getLocalDevices('videoinput', false);
+            const picked = inventory.find((dev) => dev.deviceId && dev.deviceId === opened);
+            if (picked) {
+                CallClient.storeVideoInputDevice(picked);
+            } else {
+                logDebug('CallClient: camera picked in the prompt not found in the camera list', {opened});
+            }
+            this.logCameraState('enableCamera', {savedAsChoice: Boolean(picked), inventory});
+        } catch (err) {
+            logWarn('CallClient: saving the camera picked in the prompt failed', err);
+        }
+        return opened;
     }
 
     // Our camera track can come back as it is while it's live on the saved camera, or on any
@@ -984,25 +1027,65 @@ export default class CallClient extends EventEmitter {
         }
     }
 
-    // Saved only once the switch succeeds, so a failure keeps the previous choice.
+    // Saved only once the switch succeeds, so a failure keeps the previous choice. The camera
+    // is chosen before the switch, whose ActiveDeviceChanged would otherwise look like LiveKit's.
     public async setVideoInputDevice(device: MediaDeviceInfo): Promise<void> {
+        const previousChoice = this.chosenCameraDeviceId;
+        this.chosenCameraDeviceId = device.deviceId;
         try {
             if (this.room?.localParticipant.getTrackPublication(Track.Source.Camera)) {
                 const switched = await this.room.switchActiveDevice('videoinput', device.deviceId, true);
                 if (!switched) {
+                    this.chosenCameraDeviceId = previousChoice;
                     logWarn('CallClient: camera device switch did not take effect', {deviceId: device.deviceId, label: device.label});
                     return;
                 }
             }
 
-            window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({
-                deviceId: device.deviceId,
-                label: device.label,
-            }));
-            logDebug('CallClient: camera device set', {deviceId: device.deviceId, label: device.label});
+            CallClient.storeVideoInputDevice(device);
+            this.logCameraState('setVideoInputDevice', {requested: device.deviceId});
         } catch (err) {
+            this.chosenCameraDeviceId = previousChoice;
             this.emitCameraError('switching camera device failed', err);
         }
+    }
+
+    // The capture asked for the saved camera by an ID the browser may have changed, so once
+    // the capture has unlocked the IDs, the saved camera is found again, by label if need be.
+    // Chrome and Safari prompts have no camera picker, so a different camera means a stale ID.
+    // Switches only to a different camera, since LiveKit captures again even for the same one.
+    private async verifyOpenedCamera(room: LiveKitRoom): Promise<string | undefined> {
+        const opened = CallClient.openedCameraDeviceId(room);
+        try {
+            const inventory = await LiveKitRoom.getLocalDevices('videoinput', false);
+            const saved = CallClient.matchStoredVideoInputDevice(inventory);
+            const switched = saved && saved.deviceId !== opened ? await room.switchActiveDevice('videoinput', saved.deviceId, true) : false;
+            this.logCameraState('enableCamera', {switched, inventory});
+            return switched ? saved?.deviceId : opened;
+        } catch (err) {
+            logWarn('CallClient: checking the opened camera failed', err);
+            return opened;
+        }
+    }
+
+    // What the browser opened against what was asked for, the saved choice, and the camera list
+    // in order: LiveKit follows the OS default only from the first camera in the list.
+    private logCameraState(source: string, {inventory, ...details}: {requested?: string; switched?: boolean; savedAsChoice?: boolean; inventory?: MediaDeviceInfo[]} = {}) {
+        const track = this.room?.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack;
+        const opened = track?.getSettings?.().deviceId;
+        logDebug('CallClient: camera state', {
+            source,
+            ...details,
+            requested: details.requested,
+            requestedMatchesOpened: details.requested ? details.requested === opened : undefined,
+            opened,
+            openedLabel: track?.label,
+            trackState: track?.readyState,
+            stored: CallClient.readStoredVideoInputDevice(),
+            active: this.room?.getActiveDevice('videoinput'),
+            chosen: this.chosenCameraDeviceId,
+            inventory: inventory?.map(({deviceId, label}) => ({deviceId, label})),
+        });
     }
 
     private emitCameraError(message: string, err: unknown) {
@@ -2141,7 +2224,26 @@ export default class CallClient extends EventEmitter {
                 logDebug('CallClient: active audio input device changed by LiveKit', {deviceId: match.deviceId, label: match.label});
                 this.emitDeviceChange();
             }
+        } else if (kind === 'videoinput') {
+            this.emit(CALL_EVENT.CAMERA_DEVICE_CHANGED);
+            this.keepChosenCamera(deviceId);
         }
+    }
+
+    // LiveKit moves the camera to the new OS default on its own when the camera in use was first
+    // in the device list, as when another app opens a different camera. A turn-on in progress is
+    // left alone, since it settles on a camera itself.
+    private keepChosenCamera(deviceId: string) {
+        const room = this.room;
+        const chosen = this.chosenCameraDeviceId;
+        if (!room || !chosen || deviceId === chosen || this.cameraStarting || !this.isCameraEnabled()) {
+            return;
+        }
+
+        logDebug('CallClient: camera switched by LiveKit, switching back', {from: deviceId, to: chosen});
+        room.switchActiveDevice('videoinput', chosen, true)
+            .then(() => this.logCameraState('switchedBack', {requested: chosen}))
+            .catch((err) => logWarn('CallClient: switching back to the chosen camera failed', err));
     }
 
     /**
@@ -2168,6 +2270,12 @@ export default class CallClient extends EventEmitter {
      * speaker LiveKit is using, and broadcasts the new inventory so picker UIs refresh.
      */
     private async handleMediaDevicesChanged() {
+        if (this.isCameraEnabled()) {
+            LiveKitRoom.getLocalDevices('videoinput', false)
+                .then((inventory) => this.logCameraState('devicechange', {inventory}))
+                .catch((err) => logWarn('CallClient: listing cameras on devicechange failed', err));
+        }
+
         const prevInputCount = this.audioDevices.inputs.length;
         await this.enumerateDevices();
 
@@ -2529,18 +2637,37 @@ export default class CallClient extends EventEmitter {
      * Cameras without an ID are skipped, since they can't be captured exactly.
      */
     public static getSelectedVideoInputDeviceId(devices: MediaDeviceInfo[]): string | undefined {
-        const selectable = devices.filter((dev) => dev.deviceId);
+        return (CallClient.matchStoredVideoInputDevice(devices) ?? devices.find((dev) => dev.deviceId))?.deviceId;
+    }
+
+    private static matchStoredVideoInputDevice(devices: MediaDeviceInfo[]): MediaDeviceInfo | undefined {
         const stored = CallClient.readStoredVideoInputDevice();
         if (!stored) {
-            return selectable[0]?.deviceId;
+            return undefined;
         }
 
+        const selectable = devices.filter((dev) => dev.deviceId);
         const match = selectable.find((dev) => dev.deviceId === stored.deviceId) ??
             selectable.find((dev) => Boolean(stored.label) && dev.label === stored.label);
         if (!match) {
             logDebug('CallClient: stored camera device not found in current inventory', {deviceId: stored.deviceId, label: stored.label});
         }
-        return (match ?? selectable[0])?.deviceId;
+        return match;
+    }
+
+    // Browsers usually keep a camera's ID for a site, so the saved ID can still find the
+    // camera while the IDs are hidden.
+    private static storedCameraPreference(): {ideal: string} | undefined {
+        const stored = CallClient.readStoredVideoInputDevice();
+        return stored ? {ideal: stored.deviceId} : undefined;
+    }
+
+    private static storeVideoInputDevice({deviceId, label}: {deviceId: string; label: string}) {
+        window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId, label}));
+    }
+
+    private static openedCameraDeviceId(room: LiveKitRoom): string | undefined {
+        return room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack?.getSettings?.().deviceId;
     }
 
     // Kept apart from the audio helpers: the camera has no legacy raw-string format.
