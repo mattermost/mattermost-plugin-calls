@@ -573,6 +573,18 @@ describe('ExpandedView in a direct message video call', () => {
             expect(view.getHeaderWarnings()[0].message).toBe('Reconnecting to the call…');
         });
 
+        test('once dismissed while reconnecting, keeps the poor warning away while the connection flaps', () => {
+            const view = dismissedWhilePoor();
+            updateProps(view, {ownConnectionState: 'reconnecting'});
+            view.getHeaderWarnings()[0].onDismiss();
+
+            updateProps(view, {ownConnectionState: 'good'});
+            jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT - 1);
+            updateProps(view, {ownConnectionState: 'poor'});
+
+            expect(view.getHeaderWarnings()).toEqual([]);
+        });
+
         test('stops waiting once the call window closes', () => {
             const view = dismissedWhilePoor();
             updateProps(view, {ownConnectionState: 'good'});
@@ -618,6 +630,32 @@ describe('ExpandedView in a direct message video call', () => {
         view.renderAlertBanner().props.onClose();
 
         expect(view.renderAlertBanner().props.body).toBe('Call quality may be degraded due to unstable network conditions.');
+    });
+
+    test('outside video mode, a microphone alert comes before the connection banner whatever the order of the alerts', () => {
+        const view = applyStateUpdates(makeView({dmVideoEnabled: false, ownConnectionState: 'poor'}));
+        view.state = {
+            ...view.state,
+            alerts: {
+                remoteAudioPlaybackBlocked: {active: true, show: true},
+                missingAudioInput: {active: true, show: true},
+            },
+        };
+
+        expect(view.renderAlertBanner().props.bannerText).toBe(CallAlertConfigs.missingAudioInput.bannerText);
+    });
+
+    test('lists microphone alerts, then the connection warning, then other alerts in the header', () => {
+        const view = applyStateUpdates(makeView({ownConnectionState: 'poor'}));
+        view.state = {
+            ...view.state,
+            alerts: {
+                remoteAudioPlaybackBlocked: {active: true, show: true},
+                missingAudioInput: {active: true, show: true},
+            },
+        };
+
+        expect(view.getHeaderWarnings().map((w: {id: string}) => w.id)).toEqual(['missingAudioInput', 'ownConnection', 'remoteAudioPlaybackBlocked']);
     });
 
     test('outside video mode, a good connection shows no banner', () => {

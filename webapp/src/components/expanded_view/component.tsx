@@ -53,7 +53,7 @@ import {LeaveCallMenu} from 'src/components/leave_call_menu';
 import {ReactionStream} from 'src/components/reaction_stream/reaction_stream';
 import ScreenSharePlayer from 'src/components/screen_share_player';
 import {getOwnSharingText} from 'src/components/share_surface_text';
-import {CallAlertConfigs} from 'src/constants';
+import {ALERTS_BEFORE_CONNECTION_NOTICE, CallAlertConfigs} from 'src/constants';
 import {logDebug, logErr} from 'src/log';
 import {
     keyToAction,
@@ -71,6 +71,7 @@ import {CONNECTION_NOTICE_REARM_WAIT, ownConnectionNotice} from 'src/state/conne
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {ModalData} from 'src/types/mattermost-webapp';
 import {
+    CallAlertState,
     CallAlertStates,
     CallAlertStatesDefault,
     CallAlertType,
@@ -187,21 +188,12 @@ interface State {
     currentAudioInputDevice: MediaDeviceInfo | null,
     currentAudioOutputDevice: MediaDeviceInfo | null,
 
-    // The connection state whose notice was dismissed; a change of state shows the notice again.
+    // The most severe connection state whose notice was dismissed; it clears once the connection has stayed good for CONNECTION_NOTICE_REARM_WAIT.
     dismissedConnectionState: ConnectionState | null,
 
     // Your own layout for this window. It is not shared, and it goes away with the window.
     callView: CallView,
 }
-
-// Microphone and screen sharing problems need the user to act, so they outrank the notice for your own connection.
-const ALERTS_BEFORE_CONNECTION_NOTICE = new Set([
-    'missingAudioInput',
-    'missingAudioInputPermissions',
-    'missingScreenPermissions',
-    'screenShareBlockedByRemote',
-    'screenShareCaptureError',
-]);
 
 // The host webapp renders the reply box asynchronously, so it may take a moment to appear.
 const CHAT_FOCUS_ATTEMPTS = 20;
@@ -1060,34 +1052,34 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     // which only shows in video mode.
     getHeaderWarnings = (): HeaderWarning[] => {
         const {formatMessage} = this.props.intl;
-        const warnings: HeaderWarning[] = [];
+
+        const alertWarnings = Object.entries(this.state.alerts)
+            .filter(([, alertState]) => alertState.show)
+            .map(([alertID, alertState]): HeaderWarning => {
+                const alertConfig = CallAlertConfigs[alertID];
+                return {
+                    id: alertID,
+                    tone: alertConfig.type,
+                    icon: alertConfig.icon,
+                    message: formatMessage(alertConfig.bannerText, alertState.args),
+                    onDismiss: alertConfig.dismissable ? () => this.dismissAlert(alertID) : undefined,
+                };
+            });
 
         const connectionNotice = this.getConnectionNotice();
-        if (connectionNotice) {
-            warnings.push({
-                id: 'ownConnection',
-                tone: CallAlertType.Warning,
-                icon: 'alert-outline',
-                message: formatMessage(connectionNotice),
-                onDismiss: this.dismissOwnConnectionNotice,
-            });
-        }
+        const connectionWarnings: HeaderWarning[] = connectionNotice ? [{
+            id: 'ownConnection',
+            tone: CallAlertType.Warning,
+            icon: 'alert-outline',
+            message: formatMessage(connectionNotice),
+            onDismiss: this.dismissOwnConnectionNotice,
+        }] : [];
 
-        for (const [alertID, alertState] of Object.entries(this.state.alerts)) {
-            if (!alertState.show) {
-                continue;
-            }
-            const alertConfig = CallAlertConfigs[alertID];
-            warnings.push({
-                id: alertID,
-                tone: alertConfig.type,
-                icon: alertConfig.icon,
-                message: formatMessage(alertConfig.bannerText, alertState.args),
-                onDismiss: alertConfig.dismissable ? () => this.dismissAlert(alertID) : undefined,
-            });
-        }
-
-        return warnings;
+        return [
+            ...alertWarnings.filter((warning) => ALERTS_BEFORE_CONNECTION_NOTICE.has(warning.id)),
+            ...connectionWarnings,
+            ...alertWarnings.filter((warning) => !ALERTS_BEFORE_CONNECTION_NOTICE.has(warning.id)),
+        ];
     };
 
     getConnectionNotice = () => ownConnectionNotice(this.props.ownConnectionState, this.state.dismissedConnectionState, this.isVideoMode());
@@ -1106,34 +1098,37 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         />
     );
 
+    renderAlert = (alertID: string, alertState: CallAlertState) => {
+        const alertConfig = CallAlertConfigs[alertID];
+        const onClose = alertConfig.dismissable ? () => this.dismissAlert(alertID) : undefined;
+
+        return (
+            <GlobalBanner
+                {...alertConfig}
+                icon={alertConfig.icon}
+                body={this.props.intl.formatMessage(alertConfig.bannerText, alertState.args)}
+                onClose={onClose}
+            />
+        );
+    };
+
+    // Only one banner fits: a microphone or screen sharing alert, then the notice for your own connection, then any other alert.
     renderAlertBanner = () => {
-        const {formatMessage} = this.props.intl;
+        const shownAlerts = Object.entries(this.state.alerts).filter(([, alertState]) => alertState.show);
+        const priorityAlert = shownAlerts.find(([alertID]) => ALERTS_BEFORE_CONNECTION_NOTICE.has(alertID));
         const connectionNotice = this.getConnectionNotice();
+        const [firstAlert] = shownAlerts;
 
-        for (const keyVal of Object.entries(this.state.alerts)) {
-            const [alertID, alertState] = keyVal;
-            if (!alertState.show) {
-                continue;
-            }
-
-            if (connectionNotice && !ALERTS_BEFORE_CONNECTION_NOTICE.has(alertID)) {
-                return this.renderConnectionNoticeBanner(connectionNotice);
-            }
-
-            const alertConfig = CallAlertConfigs[alertID];
-            const onClose = alertConfig.dismissable ? () => this.dismissAlert(alertID) : undefined;
-
-            return (
-                <GlobalBanner
-                    {...alertConfig}
-                    icon={alertConfig.icon}
-                    body={formatMessage(alertConfig.bannerText, alertState.args)}
-                    onClose={onClose}
-                />
-            );
+        if (priorityAlert) {
+            return this.renderAlert(...priorityAlert);
         }
-
-        return connectionNotice ? this.renderConnectionNoticeBanner(connectionNotice) : null;
+        if (connectionNotice) {
+            return this.renderConnectionNoticeBanner(connectionNotice);
+        }
+        if (firstAlert) {
+            return this.renderAlert(...firstAlert);
+        }
+        return null;
     };
 
     renderScreenSharingPlayer = () => {

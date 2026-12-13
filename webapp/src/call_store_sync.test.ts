@@ -175,6 +175,19 @@ describe('syncCallClientToStore', () => {
         expect(store.actions).toContainEqual(action);
     });
 
+    test('holds the local connection quality while reconnecting', () => {
+        sync();
+        const qualityChanges = () => store.types().filter((type) => type === SESSION_CONNECTION_QUALITY_CHANGED);
+
+        client.emit(CALL_EVENT.RECONNECTING);
+        client.emit(CALL_EVENT.QUALITY_CHANGED, CONNECTION_QUALITY.Good);
+        expect(qualityChanges()).toHaveLength(0);
+
+        client.emit(CALL_EVENT.RECONNECTED);
+        client.emit(CALL_EVENT.QUALITY_CHANGED, CONNECTION_QUALITY.Poor);
+        expect(qualityChanges()).toHaveLength(1);
+    });
+
     test('syncs a user joining', () => {
         sync();
 

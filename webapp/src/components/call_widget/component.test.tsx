@@ -14,7 +14,6 @@ import {Provider} from 'react-redux';
 import {CALL_EVENT} from 'src/clients/call/constants';
 import {CameraError, type DeviceStatus, type ScreenSharingSession} from 'src/clients/call/types';
 import {AudioInputPermissionsErr} from 'src/components/error_modal/error_messages';
-import {CONNECTION_NOTICE_REARM_WAIT} from 'src/state/connection_quality/own_connection_notice';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {mockStore} from 'src/testUtils';
 
@@ -304,6 +303,7 @@ describe('remote audio playback blocked banner', () => {
 
 describe('own connection banner', () => {
     let originalCallsClient: typeof window.callsClient;
+    let client: FakeCallClient;
 
     const widget = (overrides: Partial<Props>) => (
         <Provider store={mockStore(stubState(stubChannel))}>
@@ -320,96 +320,35 @@ describe('own connection banner', () => {
 
     beforeEach(() => {
         originalCallsClient = window.callsClient;
-        installFakeCallClient();
+        client = installFakeCallClient();
     });
 
     afterEach(() => {
         window.callsClient = originalCallsClient;
     });
 
-    test('is hidden while the connection is good', () => {
-        render(widget({ownConnectionState: 'good'}));
-
-        expect(banner()).not.toBeInTheDocument();
-    });
-
     test.each([
+        ['good', undefined],
         ['poor', 'Call quality may be degraded due to unstable network conditions.'],
         ['reconnecting', 'Reconnecting to the call…'],
-    ] as const)('shows while the connection is %s', (ownConnectionState, message) => {
+    ] as const)('follows your own connection while it is %s', (ownConnectionState, message) => {
         render(widget({ownConnectionState}));
 
-        expect(banner()).toHaveTextContent(message);
+        expect(banner()?.textContent).toBe(message);
     });
 
-    test('switches between poor and reconnecting, and goes away once the connection is good', () => {
-        const {rerender} = render(widget({ownConnectionState: 'poor'}));
+    test('sits after microphone alerts and before other alerts', () => {
+        render(widget({ownConnectionState: 'poor'}));
 
-        rerender(widget({ownConnectionState: 'reconnecting'}));
-        expect(screen.getAllByTestId('calls-widget-banner-connection')).toHaveLength(1);
-        expect(banner()).toHaveTextContent('Reconnecting to the call…');
+        act(() => client.emit(CALL_EVENT.ERROR, AudioInputPermissionsErr));
+        act(() => client.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audioinput', label: 'Headset'}));
 
-        rerender(widget({ownConnectionState: 'good'}));
-        expect(banner()).not.toBeInTheDocument();
-    });
-
-    describe('once dismissed', () => {
-        beforeEach(() => {
-            jest.useFakeTimers();
-        });
-
-        afterEach(() => {
-            jest.useRealTimers();
-        });
-
-        const dismiss = () => {
-            fireEvent.click(within(banner()!).getByRole('button', {name: /dismiss/i}));
-            fireEvent.animationEnd(banner()!);
-        };
-
-        test('stays away while the connection flaps between poor and good', () => {
-            const {rerender} = render(widget({ownConnectionState: 'poor'}));
-            dismiss();
-            expect(banner()).not.toBeInTheDocument();
-
-            rerender(widget({ownConnectionState: 'good'}));
-            act(() => jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT - 1));
-            rerender(widget({ownConnectionState: 'poor'}));
-            act(() => jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT));
-
-            expect(banner()).not.toBeInTheDocument();
-        });
-
-        test('comes back once the connection has stayed good for a while', () => {
-            const {rerender} = render(widget({ownConnectionState: 'poor'}));
-            dismiss();
-
-            rerender(widget({ownConnectionState: 'good'}));
-            act(() => jest.advanceTimersByTime(CONNECTION_NOTICE_REARM_WAIT));
-            rerender(widget({ownConnectionState: 'poor'}));
-
-            expect(banner()).toHaveTextContent('Call quality may be degraded due to unstable network conditions.');
-        });
-
-        test('does not hide the reconnecting notice', () => {
-            const {rerender} = render(widget({ownConnectionState: 'poor'}));
-            dismiss();
-
-            rerender(widget({ownConnectionState: 'reconnecting'}));
-
-            expect(banner()).toHaveTextContent('Reconnecting to the call…');
-        });
-    });
-
-    test('a close that finishes after the state changed leaves the new notice up', () => {
-        const {rerender} = render(widget({ownConnectionState: 'poor'}));
-        const closing = banner()!;
-        fireEvent.click(within(closing).getByRole('button', {name: /dismiss/i}));
-
-        rerender(widget({ownConnectionState: 'reconnecting'}));
-        fireEvent.animationEnd(closing);
-
-        expect(banner()).toHaveTextContent('Reconnecting to the call…');
+        const banners = screen.getAllByTestId(/^calls-widget-banner-(alert|connection)$/).map((element) => element.textContent);
+        expect(banners).toEqual([
+            expect.stringContaining('Allow microphone access to Mattermost.'),
+            expect.stringContaining('Call quality may be degraded due to unstable network conditions.'),
+            expect.stringContaining('The audio input device has changed to Headset.'),
+        ]);
     });
 });
 

@@ -12,9 +12,11 @@ const RECONNECTING_MESSAGE = defineMessage({defaultMessage: 'Reconnecting to the
 // A dismissed notice stays hidden through a flapping connection, and comes back once the connection has stayed good this long.
 export const CONNECTION_NOTICE_REARM_WAIT = 20000;
 
-// There is only ever one notice for your own connection. Dismissing it hides the notice for that state only.
+const SEVERITY: Record<ConnectionState, number> = {good: 0, poor: 1, reconnecting: 2};
+
+// There is only ever one notice for your own connection. Dismissing it hides that state and any milder one.
 export function ownConnectionNotice(state: ConnectionState, dismissedState: ConnectionState | null, videoMode: boolean): MessageDescriptor | null {
-    if (state === 'good' || state === dismissedState) {
+    if (state === 'good' || (dismissedState && SEVERITY[state] <= SEVERITY[dismissedState])) {
         return null;
     }
     if (state === 'reconnecting') {

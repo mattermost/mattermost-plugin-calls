@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {defineMessage, MessageDescriptor} from 'react-intl';
-import {CallAlertConfig, CallAlertType} from 'src/types/types';
+import {CallAlertConfig, CallAlertStatesDefault, CallAlertType} from 'src/types/types';
 
 export const MAX_NUM_REACTIONS_IN_REACTION_STREAM = 50;
 export const REACTION_TIMEOUT_IN_REACTION_STREAM = 10000;
@@ -121,6 +121,15 @@ export const CallAlertConfigs: { [key: string]: CallAlertConfig } = {
         dismissable: true,
     },
 };
+
+// Microphone and screen sharing problems need the user to act, so they outrank the notice for your own connection.
+export const ALERTS_BEFORE_CONNECTION_NOTICE: ReadonlySet<string> = new Set<keyof typeof CallAlertStatesDefault>([
+    'missingAudioInput',
+    'missingAudioInputPermissions',
+    'missingScreenPermissions',
+    'screenShareBlockedByRemote',
+    'screenShareCaptureError',
+]);
 
 export const CallRecordingDisclaimerStrings: {[key: string]: {[key: string]: MessageDescriptor}} = {
     host: {

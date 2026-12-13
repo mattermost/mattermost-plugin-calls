@@ -51,6 +51,7 @@ import {RingbackContainer} from 'src/components/incoming_calls/ringback_containe
 import {LeaveCallMenu} from 'src/components/leave_call_menu';
 import {JoinLoadingOverlay} from 'src/components/loading_overlays';
 import {
+    ALERTS_BEFORE_CONNECTION_NOTICE,
     CallAlertConfigs,
     CallRecordingDisclaimerStrings,
     CallTranscribingDisclaimerStrings,
@@ -66,13 +67,11 @@ import {
     reverseKeyMappings,
     SHARE_UNSHARE_SCREEN,
 } from 'src/shortcuts';
-import {CONNECTION_NOTICE_REARM_WAIT, ownConnectionNotice} from 'src/state/connection_quality/own_connection_notice';
 import type {ConnectionState} from 'src/state/connection_quality/reducer';
 import {ModalData} from 'src/types/mattermost-webapp';
 import {
     CallAlertStates,
     CallAlertStatesDefault,
-    CallAlertType,
     CallJobReduxState,
     HostControlNotice,
     IncomingCallNotification,
@@ -101,6 +100,7 @@ import DeviceControl, {DeviceControlKind} from './device_control';
 import {getSelectableDevices, getSelectedAudioDeviceId} from './device_selection';
 import JoinNotification from './join_notification';
 import MediaArea from './media_area';
+import OwnConnectionBanner from './own_connection_banner';
 import UnavailableIconWrapper from './unavailable_icon_wrapper';
 import WidgetBanner from './widget_banner';
 import WidgetButton from './widget_button';
@@ -188,9 +188,6 @@ interface State {
     removeConfirmation: RemoveConfirmationData | null,
     leaveMenuOpen: boolean,
     micStatus: DeviceStatus,
-
-    // The connection state whose notice was dismissed; a change of state shows the notice again.
-    dismissedConnectionState: ConnectionState | null,
 }
 
 export default class CallWidget extends React.PureComponent<Props, State> {
@@ -202,7 +199,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     private deviceMenuResizeObserver: ResizeObserver | null = null;
     private prevDevicePixelRatio = 0;
     private unsubscribers: (() => void)[] = [];
-    private connectionNoticeRearmTimer?: number;
     private readonly expandedViewWindowRef: React.MutableRefObject<Window | null>;
 
     private genStyle: () => Record<string, React.CSSProperties> = () => {
@@ -314,7 +310,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             removeConfirmation: null,
             leaveMenuOpen: false,
             micStatus: 'starting',
-            dismissedConnectionState: null,
         };
         this.node = React.createRef();
         this.menuNode = React.createRef();
@@ -625,10 +620,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         if (!prevProps.isCameraOn && this.props.isCameraOn) {
             this.setCameraErrorAlert(null);
         }
-
-        if (prevProps.ownConnectionState !== this.props.ownConnectionState) {
-            this.rearmConnectionNoticeWhenStable();
-        }
     }
 
     public componentWillUnmount() {
@@ -644,7 +635,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         }
 
         this.deviceMenuResizeObserver?.disconnect();
-        window.clearTimeout(this.connectionNoticeRearmTimer);
     }
 
     // Only the newest camera error shows, and all of them clear once the camera turns on.
@@ -1505,42 +1495,12 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         );
     };
 
-    rearmConnectionNoticeWhenStable = () => {
-        window.clearTimeout(this.connectionNoticeRearmTimer);
-        if (this.props.ownConnectionState === 'good' && this.state.dismissedConnectionState) {
-            this.connectionNoticeRearmTimer = window.setTimeout(() => {
-                this.setState({dismissedConnectionState: null});
-            }, CONNECTION_NOTICE_REARM_WAIT);
-        }
-    };
-
-    dismissOwnConnectionNotice = () => {
-        this.setState({dismissedConnectionState: this.props.ownConnectionState});
-    };
-
-    renderOwnConnectionBanner = () => {
-        const notice = ownConnectionNotice(this.props.ownConnectionState, this.state.dismissedConnectionState, this.isVideoMode());
-        if (!notice) {
-            return null;
-        }
-
-        return (
-            <WidgetBanner
-                id={'calls-widget-banner-connection'}
-                key={`widget_banner_own_connection_${this.props.ownConnectionState}`}
-                type={CallAlertType.Warning}
-                icon='alert-outline'
-                header={this.props.intl.formatMessage(notice)}
-                onCloseButtonClick={this.dismissOwnConnectionNotice}
-            />
-        );
-    };
-
-    renderAlertBanners = () => {
+    // Microphone and screen sharing alerts go before the notice for your own connection, and the rest after it.
+    renderAlertBanners = (beforeConnectionNotice: boolean) => {
         const {formatMessage} = this.props.intl;
         return Object.entries(this.state.alerts).map((keyVal) => {
             const [alertID, alertState] = keyVal;
-            if (!alertState.show) {
+            if (!alertState.show || ALERTS_BEFORE_CONNECTION_NOTICE.has(alertID) !== beforeConnectionNotice) {
                 return null;
             }
 
@@ -2042,8 +2002,12 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                     {showLeaveMenuShim && <div style={this.style.leaveMenuShim}/>}
                     {this.renderIncomingCalls()}
                     {this.renderNotificationBar()}
-                    {this.renderOwnConnectionBanner()}
-                    {this.renderAlertBanners()}
+                    {this.renderAlertBanners(true)}
+                    <OwnConnectionBanner
+                        ownConnectionState={this.props.ownConnectionState}
+                        videoMode={this.isVideoMode()}
+                    />
+                    {this.renderAlertBanners(false)}
                     {this.renderRecordingDisclaimer()}
                     {Boolean(this.state.removeConfirmation) &&
                         Boolean(this.props.sessionsMap[this.state.removeConfirmation?.sessionID || '']) &&

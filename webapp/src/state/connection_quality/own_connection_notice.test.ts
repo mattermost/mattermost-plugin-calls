@@ -25,8 +25,12 @@ describe('ownConnectionNotice', () => {
         expect(noticeText(state, null, videoMode)).toBe(message);
     });
 
-    test('stays hidden for the dismissed state only', () => {
-        expect(noticeText('poor', 'poor', true)).toBeUndefined();
-        expect(noticeText('reconnecting', 'poor', true)).toBe('Reconnecting to the call…');
+    test.each<[ConnectionState, ConnectionState, string | undefined]>([
+        ['poor', 'poor', undefined],
+        ['poor', 'reconnecting', undefined],
+        ['reconnecting', 'reconnecting', undefined],
+        ['reconnecting', 'poor', 'Reconnecting to the call…'],
+    ])('%s connection with %s dismissed', (state, dismissedState, message) => {
+        expect(noticeText(state, dismissedState, true)).toBe(message);
     });
 });
