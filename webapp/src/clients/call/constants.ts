@@ -125,14 +125,12 @@ export {ConnectionQuality as CONNECTION_QUALITY};
 export const CALL_TOKEN_API_PATH = 'livekit-token';
 export const USER_ID_SESSION_ID_SEPARATOR = '___';
 
-// Applies to every track published in the room; the *_PUBLISH_OPTIONS below
-// override it per track. The audio fields are voice settings for the mic, as
-// screen share audio overrides them.
-// When upload bandwidth runs short, the browser splits it between the screen
-// share and the camera by priority. Text in a shared screen needs its full
-// resolution more than a face does, so the share gets bandwidth first and the
-// camera gives way. Chrome reads a simulcast track's priority from its lowest
-// layer, which LiveKit derives from this encoding.
+// Defaults for every track in the room; *_PUBLISH_OPTIONS override them per
+// track. The audio fields end up as the mic's voice settings.
+//
+// On short upload bandwidth the browser favours higher-priority tracks, so the
+// screen share keeps sharp text while the camera gives way. Chrome reads a
+// simulcast track's priority from its lowest layer, derived from this encoding.
 export const ROOM_PUBLISH_DEFAULTS: TrackPublishDefaults = {
     dtx: true,
     red: true,
@@ -156,10 +154,9 @@ export const SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS: AudioCaptureOptions = {
     restrictOwnAudio: true,
 };
 
-// Passed to screen share audio publish. forceStereo switches Chrome to music
-// mode, avoiding the mic's voice settings. DTX is disabled to preserve quiet
-// passages. dtx is set here and RED stays on from the defaults to
-// keep loss protection.
+// Stereo puts Chrome's Opus encoder in music mode. DTX would cut out quiet
+// passages; it's set explicitly because LiveKit only disables it for stereo
+// when unset. RED stays on from the defaults for loss protection.
 export const SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS: TrackPublishOptions = {
     forceStereo: true,
     audioPreset: AudioPresets.musicStereo,
