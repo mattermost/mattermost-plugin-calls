@@ -118,6 +118,23 @@ describe('isParticipantLimitReached', () => {
     test('is false when there is no limit', () => {
         expect(isParticipantLimitReached(stateWithCall(0), CHANNEL_ID)).toBe(false);
     });
+
+    test('counts sessions, as the server does, so a user on two devices counts twice', () => {
+        const state = stateWithCall(2) as unknown as {[key: string]: {sessions: Record<string, unknown>}};
+        state[`plugins-${pluginId}`].sessions = {
+            [CHANNEL_ID]: {
+                s1: {session_id: 's1', user_id: USER_ID},
+                s2: {session_id: 's2', user_id: USER_ID},
+            },
+        };
+        expect(isParticipantLimitReached(state as unknown as GlobalState, CHANNEL_ID)).toBe(true);
+    });
+
+    test('counts sessions whose profiles have not been fetched', () => {
+        const state = stateWithCall(2) as unknown as {entities: {users: {profiles: Record<string, unknown>}}};
+        state.entities.users.profiles = {};
+        expect(isParticipantLimitReached(state as unknown as GlobalState, CHANNEL_ID)).toBe(true);
+    });
 });
 
 describe('call state for the Start call menu', () => {
@@ -168,6 +185,14 @@ describe('call state for the Start call menu', () => {
 
         test('is true while the desktop app is in a call in the channel', () => {
             expect(isInCall(makeCallState({clientStateReducer: {channelID: CHANNEL_ID, sessionID: 's'}}), CHANNEL_ID)).toBe(true);
+        });
+
+        test('is true while connecting to a call in the channel', () => {
+            expect(isInCall(makeCallState({clientConnecting: true, clientConnectingChannelID: CHANNEL_ID}), CHANNEL_ID)).toBe(true);
+        });
+
+        test('is false while connecting to a call in another channel', () => {
+            expect(isInCall(makeCallState({clientConnecting: true, clientConnectingChannelID: OTHER_CHANNEL_ID}), CHANNEL_ID)).toBe(false);
         });
 
         test('is false for another channel', () => {

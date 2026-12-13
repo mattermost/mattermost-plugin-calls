@@ -15,6 +15,7 @@ import {getCurrentUserLocale} from 'mattermost-redux/selectors/entities/i18n';
 import {getTheme} from 'mattermost-redux/selectors/entities/preferences';
 import {getCurrentTeam, getCurrentTeamId} from 'mattermost-redux/selectors/entities/teams';
 import {getCurrentUserId, isCurrentUserSystemAdmin} from 'mattermost-redux/selectors/entities/users';
+import {isMinimumServerVersion} from 'mattermost-redux/utils/helpers';
 import React, {useEffect} from 'react';
 import {createRoot, Root} from 'react-dom/client';
 import {defineMessage, FormattedMessage, injectIntl, IntlProvider} from 'react-intl';
@@ -439,9 +440,11 @@ export default class Plugin {
                         return;
                     }
 
-                    // Older core shows this in the plugin's header button tooltip, but core's Start call menu replaces
-                    // that button, so say it here.
-                    store.dispatch(displayParticipantLimitReachedModal());
+                    // Older core says so in the plugin's header button tooltip. Core's Start call menu replaces that
+                    // button, so say it here.
+                    if (isMinimumServerVersion(getServerVersion(store.getState()), 12, 3)) {
+                        store.dispatch(displayParticipantLimitReachedModal());
+                    }
                     return;
                 }
 
@@ -691,8 +694,11 @@ export default class Plugin {
             if (window.desktopAPI?.joinCall) {
                 logDebug('desktopAPI.joinCall');
                 store.dispatch(setClientConnecting(true, channelID));
-                handleDesktopJoinedCall(store, await window.desktopAPI.joinCall(payload));
-                store.dispatch(setClientConnecting(false));
+                try {
+                    handleDesktopJoinedCall(store, await window.desktopAPI.joinCall(payload));
+                } finally {
+                    store.dispatch(setClientConnecting(false));
+                }
                 return;
             } else if (shouldRenderDesktopWidget()) {
                 logDebug('sending join call message to desktop app');
@@ -819,6 +825,7 @@ export default class Plugin {
                     delete window.callsClient;
                 });
             } catch (err) {
+                store.dispatch(setClientConnecting(false));
                 delete window.callsClient;
                 logErr(err);
             }

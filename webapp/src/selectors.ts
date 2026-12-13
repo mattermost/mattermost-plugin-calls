@@ -38,7 +38,7 @@ import {
 } from 'src/reducers';
 import {channelIDForCurrentCall, pluginReduxStore} from 'src/state/root_selectors';
 import {
-    numProfilesInCallInChannel,
+    numSessionsInCallInChannel,
     profilesInCurrentCall,
     sessionsForOtherUsersInCall,
     sessionsInCurrentCall,
@@ -389,9 +389,10 @@ export const defaultEnabled = (state: GlobalState) =>
 export const maxParticipants = (state: GlobalState) =>
     callsConfig(state).MaxCallParticipants;
 
+// isParticipantLimitReached counts sessions, as the server's joinAllowed does, so a user on two devices counts twice.
 export const isParticipantLimitReached = (state: GlobalState, channelID: string): boolean => {
     const max = maxParticipants(state);
-    return max > 0 && numProfilesInCallInChannel(state, channelID) >= max;
+    return max > 0 && numSessionsInCallInChannel(state, channelID) >= max;
 };
 
 export const isLimitRestricted = (state: GlobalState): boolean =>
@@ -619,15 +620,15 @@ export const clientConnectingChannelID = (state: GlobalState) => {
 // isInCall and isConnecting feed core's Start call menu through registerCallButtonAction. Core runs them on every store
 // update, so they stay cheap and return booleans.
 
-// isInCall is true while this client is connecting to, waiting for an answer in, or connected to a call in the
-// channel. It looks only at this client's own connection, so a call the user joined from another device doesn't count.
-export const isInCall = (state: GlobalState, channelId: string): boolean => {
-    return channelIDForCurrentCall(state) === channelId;
-};
-
 // isConnecting is true while this client is starting or joining a call in the channel and hasn't connected yet.
 export const isConnecting = (state: GlobalState, channelId: string): boolean => {
     return clientConnecting(state) && clientConnectingChannelID(state) === channelId;
+};
+
+// isInCall is true while this client is connecting to, waiting for an answer in, or connected to a call in the
+// channel. It looks only at this client's own connection, so a call the user joined from another device doesn't count.
+export const isInCall = (state: GlobalState, channelId: string): boolean => {
+    return channelIDForCurrentCall(state) === channelId || isConnecting(state, channelId);
 };
 
 export const callsVersionInfo = (state: GlobalState): CallsVersionInfo =>

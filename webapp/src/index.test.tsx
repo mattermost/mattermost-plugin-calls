@@ -35,6 +35,7 @@ jest.mock('src/clients/call', () => ({
 jest.mock('src/actions', () => ({
     ...jest.requireActual('src/actions'),
     displayParticipantLimitReachedModal: jest.fn(() => ({type: 'mock/displayParticipantLimitReachedModal'})),
+    setClientConnecting: jest.fn((value: boolean, channelID?: string) => ({type: 'mock/setClientConnecting', value, channelID})),
 }));
 
 jest.mock('src/clients/rest', () => ({
@@ -252,9 +253,9 @@ describe('Plugin', () => {
         const GET_CALL_LINK = 8;
         const IS_CONNECTING = 9;
 
-        const registeredArgs = () => {
+        const registeredArgs = (state = makeState(false)) => {
             const registry = makeRegistry();
-            const store = makeStore(makeState(false));
+            const store = makeStore(state);
             initializePlugin(plugin, registry, store);
             expect(registry.registerCallButtonAction).toHaveBeenCalledTimes(1);
             return {args: registry.registerCallButtonAction.mock.calls[0], store};
@@ -274,22 +275,25 @@ describe('Plugin', () => {
         });
 
         test('builds the call link from the current state', () => {
-            const {args} = registeredArgs();
+            const state = makeState(false) as unknown as {entities: {teams: unknown}};
+            state.entities.teams = {currentTeamId: 'team-id', teams: {'team-id': {id: 'team-id', name: 'alpha'}}};
+            const {args} = registeredArgs(state as unknown as GlobalState);
             const channel = {id: CHANNEL_ID, type: 'D', team_id: '', name: `${USER_ID}__other-id`};
-            expect(args[GET_CALL_LINK](channel)).toMatch(new RegExp(`/channels/${CHANNEL_ID}\\?join_call=true$`));
+            expect(args[GET_CALL_LINK](channel)).toMatch(new RegExp(`/alpha/channels/${CHANNEL_ID}\\?join_call=true$`));
         });
 
-        const makeFullCallState = () => {
+        const makeFullCallState = (serverVersion = '12.3.0') => {
             const OTHER_ID = 'other-id';
             const state = makeState(false);
 
             // makeState builds fresh nested objects, so they can be filled in place.
             const writable = state as unknown as {
-                entities: {users: {profiles: Record<string, unknown>}, channels: {currentChannelId: string}},
+                entities: {users: {profiles: Record<string, unknown>}, channels: {currentChannelId: string}, general: {serverVersion: string}},
                 'plugins-com.mattermost.calls': {callsConfig: {MaxCallParticipants: number}, calls: unknown, sessions: unknown},
             };
             writable.entities.users.profiles[OTHER_ID] = {id: OTHER_ID};
             writable.entities.channels.currentChannelId = 'town-square-id';
+            writable.entities.general = {...writable.entities.general, serverVersion};
             writable['plugins-com.mattermost.calls'].callsConfig.MaxCallParticipants = 1;
             writable['plugins-com.mattermost.calls'].calls = {[CHANNEL_ID]: {ID: 'call-id', channelID: CHANNEL_ID, startAt: 1, ownerID: OTHER_ID, threadID: ''}};
             writable['plugins-com.mattermost.calls'].sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: OTHER_ID}}};
@@ -312,6 +316,13 @@ describe('Plugin', () => {
             expect(CallClient).not.toHaveBeenCalled();
         });
 
+        test('leaves a full call to the header button tooltip before core 12.3', async () => {
+            const store = await startCall(makeFullCallState('12.2.0'));
+
+            expect(store.dispatch).not.toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
         test('does nothing when already in the full call', async () => {
             window.callsClient = {channelID: CHANNEL_ID, reSyncMuteAndHandState: jest.fn(), disconnect: jest.fn()} as unknown as CallClient;
 
@@ -319,6 +330,19 @@ describe('Plugin', () => {
 
             expect(store.dispatch).not.toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
             expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('stops connecting when the call client fails to start', async () => {
+            (CallClient as unknown as jest.Mock).mockImplementation(() => {
+                throw new Error('boom');
+            });
+            const state = makeFullCallState();
+            (state as unknown as {'plugins-com.mattermost.calls': {callsConfig: {MaxCallParticipants: number}}})['plugins-com.mattermost.calls'].callsConfig.MaxCallParticipants = 0;
+
+            const store = await startCall(state);
+
+            await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith({type: 'mock/setClientConnecting', value: false, channelID: undefined}));
+            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/setClientConnecting', value: true, channelID: CHANNEL_ID});
         });
 
         test('opens User Settings on the Calls tab', async () => {

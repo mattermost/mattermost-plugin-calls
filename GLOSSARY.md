@@ -27,5 +27,5 @@ Core's call button in the channel header, DM header and profile popover. It list
 _Avoid_: Call button dropdown, header button
 
 **Call link**:
-A URL that opens a channel and joins the call in it. It names the channel, never the other user, so it means the same thing to everyone who opens it.
+A URL that opens a channel and joins the call in it. It names the channel, never the other user. A DM or GM link goes through the team the copier is viewing, as `/call link` does, so it works for anyone who is a member of that team.
 _Avoid_: Join link, invite link

@@ -31,6 +31,11 @@ describe('getCallLink', () => {
         expect(getCallLink(makeLinkState(), channel({type: 'D', team_id: '', name: 'u1__u2'}))).toBe('https://chat.example.com/alpha/channels/channel-id?join_call=true');
     });
 
+    test('throws for a DM when there is no current team', () => {
+        const state = makeLinkState({teams: {currentTeamId: '', teams: {}}});
+        expect(() => getCallLink(state, channel({type: 'D', team_id: '', name: 'u1__u2'}))).toThrow();
+    });
+
     test('drops a trailing slash from the site URL', () => {
         const state = makeLinkState({general: {config: {SiteURL: 'https://chat.example.com/sub/'}}});
         expect(getCallLink(state, channel({}))).toBe('https://chat.example.com/sub/beta/channels/channel-id?join_call=true');
