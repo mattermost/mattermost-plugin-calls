@@ -761,9 +761,6 @@ export default class CallClient extends EventEmitter {
             // key the share on the video track and treat audio as an addition to it.
             await tracks.reduce(
                 (chain, track) => chain.then(async () => {
-                    // Content hints tell the browser what the share holds: 'detail'
-                    // keeps text sharp over frame rate, and 'music' is for browsers
-                    // that tune audio by hint (Chrome doesn't yet).
                     let options: TrackPublishOptions | undefined;
                     if (track.source === Track.Source.ScreenShare) {
                         track.mediaStreamTrack.contentHint = 'detail';
