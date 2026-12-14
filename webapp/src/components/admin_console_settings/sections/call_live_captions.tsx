@@ -9,17 +9,19 @@ import {
     SectionTitle,
     UnavailableSubtitle,
 } from 'src/components/admin_console_settings/common';
-import {isCloud, isOnPremNotEnterprise, recordingsEnabled, transcriptionsEnabled} from 'src/selectors';
+import {isCloud, isFIPSEnabled, isOnPremNotEnterprise, recordingsEnabled, transcriptionsEnabled} from 'src/selectors';
 import {untranslatable} from 'src/utils';
 
 export default function CallLiveCaptionsSection(props: {settingsList: React.ReactNode[]}) {
     const {formatMessage} = useIntl();
     const cloud = useSelector(isCloud);
     const restricted = useSelector(isOnPremNotEnterprise);
+    const fips = useSelector(isFIPSEnabled);
     const recordingEnabled = useSelector(recordingsEnabled);
     const transcriptionEnabled = useSelector(transcriptionsEnabled);
 
-    if (restricted || cloud) {
+    // The call recordings section explains why these features are off in FIPS mode.
+    if (restricted || cloud || fips) {
         return null;
     }
 

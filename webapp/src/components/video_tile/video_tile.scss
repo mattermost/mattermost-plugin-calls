@@ -1,0 +1,319 @@
+@keyframes video-tile-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes video-tile-avatar-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes video-tile-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.56;
+  }
+}
+
+.VideoTile {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  aspect-ratio: 16 / 9;
+  background: color-mix(in srgb, var(--calls-bg) 40%, #000);
+  color: #fff;
+  isolation: isolate;
+
+  // Drawn above the video so the speaking border is never covered.
+  &::after {
+    position: absolute;
+    z-index: 3;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px transparent;
+    content: '';
+    inset: 0;
+    pointer-events: none;
+    transition: box-shadow 0.15s ease-out;
+  }
+
+  &.VideoTile--speaking::after {
+    box-shadow: inset 0 0 0 2px var(--online-indicator);
+  }
+
+  &.VideoTile--small {
+    border-radius: 6px;
+  }
+
+  &.VideoTile--stage {
+    height: 100%;
+    aspect-ratio: auto;
+
+    .VideoTile__label {
+      bottom: 12px;
+      left: 12px;
+      padding: 4px 8px;
+      font-size: 14px;
+      line-height: 20px;
+    }
+
+    .VideoTile__badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 16px;
+      font-size: 18px;
+
+      svg {
+        width: 18px;
+        height: 18px;
+      }
+    }
+
+    .VideoTile__corner {
+      top: 12px;
+      right: 12px;
+    }
+
+    .VideoTile__muteIcon,
+    .VideoTile__screenIcon {
+      width: 16px;
+      height: 16px;
+    }
+
+    .VideoTile__statusText {
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+
+  .VideoTile__video {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.3s ease-out, filter 0.3s ease-out;
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &.VideoTile--fitContain .VideoTile__video video {
+    object-fit: contain;
+  }
+
+  .VideoTile__video--visible {
+    opacity: 1;
+  }
+
+  .VideoTile__video--mirrored video {
+    transform: scaleX(-1);
+  }
+
+  &.VideoTile--poor .VideoTile__video {
+    filter: brightness(0.56);
+  }
+
+  &.VideoTile--reconnecting .VideoTile__video {
+    filter: grayscale(1) brightness(0.48);
+  }
+
+  // The video is already gone when a camera turns off (LiveKit stops or detaches it), so the avatar
+  // fades in instead. Short enough to finish inside the stage's 300ms shrink.
+  .VideoTile__avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: video-tile-avatar-in 200ms ease-out;
+  }
+
+  &.VideoTile--loading .VideoTile__avatar {
+    animation: video-tile-pulse 1.6s ease-in-out infinite;
+  }
+
+  // The spinner stays on the tile center. The caption hangs below it, so the
+  // pair is not centered as one block (that lifted the spinner off the avatar).
+  .VideoTile__status {
+    position: absolute;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inset: 0;
+  }
+
+  .VideoTile__spinner {
+    width: 24px;
+    height: 24px;
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.24);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: video-tile-spin 0.8s linear infinite;
+  }
+
+  &.VideoTile--small .VideoTile__spinner {
+    width: 16px;
+    height: 16px;
+  }
+
+  .VideoTile__statusText {
+    position: absolute;
+    top: calc(50% + 20px);
+    right: 8px;
+    left: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.48);
+  }
+
+  .VideoTile__badge {
+    position: absolute;
+    z-index: 2;
+    top: 8px;
+    display: flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.56);
+    font-size: 14px;
+
+    svg {
+      width: 14px;
+      height: 14px;
+      fill: currentColor;
+    }
+
+    i::before {
+      margin: 0;
+    }
+  }
+
+  .VideoTile__reaction {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .VideoTile__corner {
+    position: absolute;
+    z-index: 2;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    gap: 4px;
+
+    .VideoTile__badge {
+      position: static;
+    }
+  }
+
+  // Yellow with a dark glyph, so a raised hand stands out from the other badges.
+  .VideoTile__badge--hand {
+    background: var(--color-yellow-500);
+    color: var(--color-neutral-1050);
+  }
+
+  .VideoTile__badge--warning {
+    color: var(--away-indicator);
+  }
+
+  .VideoTile__label {
+    position: absolute;
+    z-index: 2;
+    bottom: 8px;
+    left: 8px;
+    display: flex;
+    max-width: calc(100% - 16px);
+    min-height: 20px;
+    align-items: center;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.56);
+    font-size: 12px;
+    font-weight: 600;
+    gap: 4px;
+    line-height: 16px;
+  }
+
+  &.VideoTile--small {
+    .VideoTile__badge {
+      width: 20px;
+      height: 20px;
+    }
+
+    .VideoTile__corner {
+      top: 4px;
+      right: 4px;
+    }
+
+    .VideoTile__label {
+      bottom: 4px;
+      left: 4px;
+      max-width: calc(100% - 8px);
+      min-height: 14px;
+      padding: 0 4px;
+      font-size: 10px;
+      line-height: 14px;
+    }
+
+  }
+
+  .VideoTile__name {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .VideoTile__muteIcon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    fill: #fff;
+  }
+
+  .VideoTile__muteIcon--muted {
+    fill: rgba(255, 255, 255, 0.64);
+  }
+
+  .VideoTile__screenIcon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    fill: var(--dnd-indicator);
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .VideoTile {
+    &::after,
+    .VideoTile__video {
+      transition: none;
+    }
+
+    .VideoTile__avatar,
+    &.VideoTile--loading .VideoTile__avatar {
+      animation: none;
+    }
+  }
+}

@@ -9,6 +9,7 @@ services:
       - "7880:7880"       # Signaling (HTTP/WebSocket)
       - "7881:7881"       # WebRTC/TCP media (fallback when UDP is blocked)
       - "7882:7882/udp"   # WebRTC/UDP media
+      - "127.0.0.1:6789:6789" # Prometheus metrics (local scraping only)
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml
     command: >

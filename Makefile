@@ -6,6 +6,8 @@ MANIFEST_FILE ?= plugin.json
 GOPATH ?= $(shell go env GOPATH)
 GO_TEST_FLAGS ?= -race
 GO_BUILD_FLAGS ?=
+# Pinned mattermost/mattermost commit for tools/mmgotool. Bump with the monthly maintenance PR; must build with the Go version in go.mod.
+MMGOTOOL_VERSION ?= 3c6e3e099092
 MM_UTILITIES_DIR ?= ../mattermost-utilities
 DLV_DEBUG_PORT := 2346
 DEFAULT_GOOS := $(shell go env GOOS)
@@ -450,6 +452,7 @@ ifneq ($(HAS_SERVER),)
 endif
 ifneq ($(HAS_WEBAPP),)
 	cd webapp && $(NPM) run test-ci;
+	cd standalone && $(NPM) run test-ci;
 endif
 else
 test: setup-go-work apply webapp/node_modules standalone/node_modules gotestsum
@@ -458,6 +461,7 @@ ifneq ($(HAS_SERVER),)
 endif
 ifneq ($(HAS_WEBAPP),)
 	cd webapp && $(NPM) run test;
+	cd standalone && $(NPM) run test;
 endif
 ifneq ($(wildcard ./build/sync/plan/.),)
 	cd ./build/sync && $(GOBIN)/gotestsum -- -v $(GO_TEST_FLAGS) ./...

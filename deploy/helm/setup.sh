@@ -183,7 +183,7 @@ data:
     rtp_port: 10000-10100
     use_external_ip: true
     health_port: 8080
-    prometheus_port: 6789
+    prometheus_port: 6790
 EOF
 else
   rm -f sip-site.yaml

@@ -36,9 +36,33 @@ export const reducer: Reducer<State, Actions> = (initialState = emptyState, acti
     }
 
     case SESSIONS_RECEIVED: {
+        const currentSessions = initialState[action.data.channelID];
+        const receivedSessions = action.data.sessions;
+
+        // Mute and raised hand live in LiveKit, so the server's copy is stale.
+        // Keep the values already in the store for sessions that are still in the call.
+        if (!currentSessions) {
+            return {
+                ...initialState,
+                [action.data.channelID]: receivedSessions,
+            };
+        }
+
+        const sessions = {...receivedSessions};
+        for (const sessionID of Object.keys(receivedSessions)) {
+            const currentSession = currentSessions[sessionID];
+            if (currentSession) {
+                sessions[sessionID] = {
+                    ...receivedSessions[sessionID],
+                    unmuted: currentSession.unmuted,
+                    raised_hand: currentSession.raised_hand,
+                };
+            }
+        }
+
         return {
             ...initialState,
-            [action.data.channelID]: action.data.sessions,
+            [action.data.channelID]: sessions,
         };
     }
 

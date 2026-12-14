@@ -116,4 +116,19 @@ describe('CallLiveCaptionsSection', () => {
 
         expect(screen.queryByText('Live captions')).not.toBeInTheDocument();
     });
+
+    test('renders nothing in FIPS mode', () => {
+        renderComponent({
+            'plugins-com.mattermost.calls': {
+                callsConfig: {
+                    EnableRecordings: true,
+                    EnableTranscriptions: true,
+                    FIPSEnabled: true,
+                },
+            },
+        });
+
+        expect(screen.queryByText('Live captions')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('setting1')).not.toBeInTheDocument();
+    });
 });

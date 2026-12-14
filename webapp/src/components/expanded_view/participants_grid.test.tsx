@@ -7,6 +7,7 @@ import {render, screen} from '@testing-library/react';
 import React from 'react';
 import {useDMCallingState} from 'src/components/use_dm_calling_state';
 
+import {TileSize} from './participant_cell';
 import {ParticipantsGrid} from './participants_grid';
 
 // The grid reaches participant_cell for TileSize, which pulls in @floating-ui, whose UMD build
@@ -21,10 +22,11 @@ jest.mock('src/components/dot_menu/dot_menu', () => ({
 
 // Each tile has its own tests; here they only have to say who they were pointed at.
 jest.mock('./participant_tile', () => ({
-    ParticipantTile: ({session, showHostBadge}: { session: UserSessionState, showHostBadge?: boolean }) => (
+    ParticipantTile: ({session, showHostBadge, tileSize}: { session: UserSessionState, showHostBadge?: boolean, tileSize: string }) => (
         <li
             data-testid={'participant-tile'}
             data-show-host-badge={String(showHostBadge)}
+            data-tile-size={tileSize}
         >{session.user_id}</li>
     ),
 }));
@@ -78,6 +80,18 @@ describe('ParticipantsGrid', () => {
             unobserve() { /* no-op */ }
             disconnect() { /* no-op */ }
         };
+    });
+
+    test('sizes the tiles from the space it has as soon as it is laid out', () => {
+        jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+        jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+        try {
+            renderGrid([session(callerID, 'caller-session-id'), session(calleeID, 'callee-session-id')]);
+
+            expect(screen.getAllByTestId('participant-tile').map((tile) => tile.dataset.tileSize)).toEqual([String(TileSize.ExtraLarge), String(TileSize.ExtraLarge)]);
+        } finally {
+            jest.restoreAllMocks();
+        }
     });
 
     test('should show a tile per session in the call', () => {

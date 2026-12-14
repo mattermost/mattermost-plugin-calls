@@ -75,6 +75,11 @@ export const getCallIDForChannel = (state: GlobalState, channelID: string) => {
     return callsStateInPluginReduxStore(state)[channelID]?.ID ?? '';
 };
 
+export const getCallIDsByChannel = (state: GlobalState): Record<string, string> => {
+    const calls = callsStateInPluginReduxStore(state);
+    return Object.fromEntries(Object.keys(calls).map((channelID) => [channelID, calls[channelID].ID]));
+};
+
 export const threadIDForCurrentCall: (state: GlobalState) => string | undefined =
     createSelector(
         callsStateInPluginReduxStore,
@@ -232,6 +237,10 @@ const hostsInCalls = (state: GlobalState): hostsState => {
     return pluginReduxStore(state).hosts;
 };
 
+export const hostChangeAtForCallInChannel = (state: GlobalState, channelID: string): number => {
+    return hostsInCalls(state)[channelID]?.hostChangeAt || 0;
+};
+
 export const hostIDForCallInChannel = (state: GlobalState, channelID: string): string | undefined => {
     return hostsInCalls(state)[channelID]?.hostID;
 };
@@ -325,8 +334,9 @@ export const isRecordingInCurrentCall: (state: GlobalState) => boolean =
 
             // Toggle wise (start/stop) we don't care whether the recording job is actually running.
             // We should be able to stop a recording even during the initialization phase.
+            // A job that failed isn't running, even if its end hasn't arrived yet.
 
-            return recording.init_at > recording.end_at;
+            return recording.init_at > recording.end_at && !recording.err;
         },
     );
 
@@ -391,14 +401,19 @@ export const allowScreenSharing = (state: GlobalState) =>
 export const dmVideoEnabled = (state: GlobalState) =>
     callsConfig(state).EnableDMVideo;
 
+export const isFIPSEnabled = (state: GlobalState): boolean =>
+    Boolean(callsConfig(state).FIPSEnabled);
+
+// The FIPS check mirrors the server: the admin console writes the stored
+// settings into callsConfig, so they can be true even in FIPS mode.
 export const recordingsEnabled = (state: GlobalState) =>
-    callsConfig(state).EnableRecordings;
+    !isFIPSEnabled(state) && callsConfig(state).EnableRecordings;
 
 export const transcriptionsEnabled = (state: GlobalState) =>
-    callsConfig(state).EnableTranscriptions;
+    !isFIPSEnabled(state) && callsConfig(state).EnableTranscriptions;
 
 export const liveCaptionsEnabled = (state: GlobalState) =>
-    callsConfig(state).EnableLiveCaptions;
+    !isFIPSEnabled(state) && callsConfig(state).EnableLiveCaptions;
 
 export const recordingMaxDuration = (state: GlobalState) =>
     callsConfig(state).MaxRecordingDuration;

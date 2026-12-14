@@ -74,8 +74,16 @@ export type CameraTrack = {
 };
 
 /**
- * The first four values match LiveKit's MediaDeviceFailure. Disconnected is
- * ours: LiveKit has no value for a camera lost mid-call.
+ * A mic or camera's availability. starting: being set up and can't be used yet.
+ * blocked: access was denied. missing: no device was found.
+ */
+export type DeviceStatus = 'starting' | 'ready' | 'blocked' | 'missing';
+
+/**
+ * The first four values match LiveKit's MediaDeviceFailure. The rest are ours:
+ * a camera lost mid-call, the camera we turn off because LiveKit moved it to
+ * another camera, and a previously selected camera that isn't connected, when we
+ * turn on no other camera in its place.
  */
 export enum CameraError {
     PermissionDenied = 'PermissionDenied',
@@ -83,6 +91,8 @@ export enum CameraError {
     DeviceInUse = 'DeviceInUse',
     Other = 'Other',
     Disconnected = 'Disconnected',
+    SwitchedBySystem = 'SwitchedBySystem',
+    SavedCameraNotConnected = 'SavedCameraNotConnected',
 }
 
 /**

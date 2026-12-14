@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {defineMessage, MessageDescriptor} from 'react-intl';
-import {CallAlertConfig, CallAlertType} from 'src/types/types';
+import {CallAlertConfig, CallAlertStatesDefault, CallAlertType} from 'src/types/types';
 
 export const MAX_NUM_REACTIONS_IN_REACTION_STREAM = 50;
 export const REACTION_TIMEOUT_IN_REACTION_STREAM = 10000;
@@ -19,7 +19,6 @@ export const CALL_RECORDING_POST_TYPE = 'custom_calls_recording';
 export const CALL_TRANSCRIPTION_POST_TYPE = 'custom_calls_transcription';
 export const LIVE_CAPTION_TIMEOUT = 5000;
 export const HOST_CONTROL_NOTICE_TIMEOUT = 5000;
-export const DEGRADED_CALL_QUALITY_ALERT_WAIT = 20000;
 
 // From mattermost-webapp/webapp/channels/src/utils/constants.tsx, importing causes tsc to throw fits.
 export const MESSAGE_DISPLAY = 'message_display';
@@ -68,12 +67,6 @@ export const CallAlertConfigs: { [key: string]: CallAlertConfig } = {
         bannerText: defineMessage({defaultMessage: 'Unable to start screen sharing.'}),
         dismissable: true,
     },
-    degradedCallQuality: {
-        type: CallAlertType.Warning,
-        icon: 'alert-outline',
-        bannerText: defineMessage({defaultMessage: 'Call quality may be degraded due to unstable network conditions.'}),
-        dismissable: true,
-    },
     audioInputDeviceFallback: {
         type: CallAlertType.Info,
         icon: 'microphone',
@@ -93,7 +86,62 @@ export const CallAlertConfigs: { [key: string]: CallAlertConfig } = {
         actionText: defineMessage({defaultMessage: 'Enable audio'}),
         dismissable: false,
     },
+    cameraPermissionDenied: {
+        type: CallAlertType.Error,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'Allow camera access to Mattermost to turn on your camera.'}),
+        tooltipText: defineMessage({defaultMessage: 'No camera permissions'}),
+        tooltipSubtext: defineMessage({defaultMessage: 'Allow camera access to Mattermost.'}),
+        dismissable: true,
+    },
+    cameraNotFound: {
+        type: CallAlertType.Error,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'No camera found. Try plugging in a camera.'}),
+        tooltipText: defineMessage({defaultMessage: 'No camera found'}),
+        tooltipSubtext: defineMessage({defaultMessage: 'Try plugging in a camera.'}),
+        dismissable: true,
+    },
+    cameraInUse: {
+        type: CallAlertType.Error,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'Your camera is being used by another app.'}),
+        dismissable: true,
+    },
+    cameraDisconnected: {
+        type: CallAlertType.Warning,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'Your camera was disconnected.'}),
+        dismissable: true,
+    },
+    cameraSwitchedBySystem: {
+        type: CallAlertType.Warning,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'Your camera was turned off to protect your privacy because your computer switched to a different camera.'}),
+        dismissable: true,
+    },
+    cameraSavedNotConnected: {
+        type: CallAlertType.Warning,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'Your previously selected camera isn\'t connected. Choose a camera to turn on video.'}),
+        dismissable: true,
+    },
+    cameraFailed: {
+        type: CallAlertType.Error,
+        icon: 'video-outline',
+        bannerText: defineMessage({defaultMessage: 'Unable to turn on your camera.'}),
+        dismissable: true,
+    },
 };
+
+// Microphone and screen sharing problems need the user to act, so they outrank the notice for your own connection.
+export const ALERTS_BEFORE_CONNECTION_NOTICE: ReadonlySet<string> = new Set<keyof typeof CallAlertStatesDefault>([
+    'missingAudioInput',
+    'missingAudioInputPermissions',
+    'missingScreenPermissions',
+    'screenShareBlockedByRemote',
+    'screenShareCaptureError',
+]);
 
 export const CallRecordingDisclaimerStrings: {[key: string]: {[key: string]: MessageDescriptor}} = {
     host: {

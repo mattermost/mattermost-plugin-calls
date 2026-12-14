@@ -20,7 +20,7 @@ import {parseSemVer} from 'semver-parser';
 import type CallClient from 'src/clients/call';
 import {SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS} from 'src/clients/call/constants';
 import RestClient from 'src/clients/rest';
-import {STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, STORAGE_CALLS_SHARE_AUDIO_WITH_SCREEN} from 'src/constants';
+import {STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, STORAGE_CALLS_MIRROR_VIDEO, STORAGE_CALLS_SHARE_AUDIO_WITH_SCREEN} from 'src/constants';
 import {CallPostStatus, CallsPostProps} from 'src/types/types';
 import {notificationSounds} from 'src/webapp_globals';
 
@@ -88,6 +88,14 @@ export function getCallsClientChannelID(): string {
 // LiveKit events and the channel-wide join/leave broadcast must be ignored to avoid racing it.
 export function hasLiveCallClient(channelID: string): boolean {
     return getCallsClient()?.channelID === channelID;
+}
+
+// The server's unmuted/raised_hand are stale (those fields live in LiveKit now), so call
+// this after loading server call state to overlay the live values for the current call.
+export function resyncLiveCallState(channelID: string) {
+    if (hasLiveCallClient(channelID)) {
+        getCallsClient()?.reSyncMuteAndHandState();
+    }
 }
 
 export function getCallsClientSessionID(): string {
@@ -256,7 +264,7 @@ export async function getScreenStream(sourceID?: string, withAudio?: boolean): P
             });
         } catch (err) {
             logErr('getScreenStream error:', err);
-            return null;
+            throw err;
         }
     } else {
         // browser
@@ -360,7 +368,9 @@ export function playSound(name: string) {
     }
 
     const audio = new Audio(src);
-    audio.play();
+
+    // Blocked until the page has been interacted with; a missed sound isn't an error.
+    audio.play().catch((err) => logDebug(`sound ${name} not played`, err));
     audio.onended = () => {
         audio.src = '';
         audio.remove();
@@ -621,8 +631,14 @@ export function shareAudioWithScreen() {
     return window.localStorage.getItem(STORAGE_CALLS_SHARE_AUDIO_WITH_SCREEN) !== 'off';
 }
 
+export function mirrorSelfView() {
+    // Defaults to on when unset, like a mirror. Only this device's own view is flipped.
+    return window.localStorage.getItem(STORAGE_CALLS_MIRROR_VIDEO) !== 'off';
+}
+
 export function lowerHandOnUnmute() {
-    return window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE) === 'on';
+    // Defaults to on when unset.
+    return window.localStorage.getItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE) !== 'off';
 }
 
 // Ported from mattermost-redux/src/utils/browser_info.ts

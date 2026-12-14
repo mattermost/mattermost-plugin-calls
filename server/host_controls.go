@@ -323,23 +323,32 @@ func (p *Plugin) hostRemoveParticipant(requesterID, channelID, sessionID string)
 // that call, so a late request for a call that has already ended can't end a
 // newer one in the same channel.
 func (p *Plugin) hostEnd(requesterID, channelID, callID string) error {
+	_, err := p.hostEndCall(requesterID, channelID, callID)
+	return err
+}
+
+// hostEndCall is hostEnd that also reports whether the LiveKit room was
+// deleted. A failed room deletion is logged and the call state is cleaned up
+// anyway, so callers that need to know participants may still be connected
+// (e.g. end-all) can't rely on the error alone.
+func (p *Plugin) hostEndCall(requesterID, channelID, callID string) (roomDeleted bool, err error) {
 	state, err := p.lockCallReturnState(channelID)
 	if err != nil {
-		return fmt.Errorf("failed to lock call: %w", err)
+		return false, fmt.Errorf("failed to lock call: %w", err)
 	}
 	defer p.unlockCall(channelID)
 
 	if state == nil {
-		return ErrNoCallOngoing
+		return false, ErrNoCallOngoing
 	}
 
 	if callID != "" && callID != state.Call.ID {
-		return ErrCallMismatch
+		return false, ErrCallMismatch
 	}
 
 	if requesterID != state.Call.GetHostID() {
 		if isAdmin := p.API.HasPermissionTo(requesterID, model.PermissionManageSystem); !isAdmin {
-			return ErrNoPermissions
+			return false, ErrNoPermissions
 		}
 	}
 
@@ -357,7 +366,7 @@ func (p *Plugin) hostEnd(requesterID, channelID, callID string) error {
 	// participant; each client's LiveKit SDK fires RoomEvent.Disconnected
 	// (reason=ROOM_DELETED), driving in-call UI teardown independently of
 	// plugin-WebSocket delivery.
-	roomDeleted := true
+	roomDeleted = true
 	if err := p.livekitDeleteRoom(channelID); err != nil && !errors.Is(err, errLiveKitNotConfigured) {
 		roomDeleted = false
 		p.LogError("hostEnd: failed to delete LiveKit room",
@@ -378,8 +387,8 @@ func (p *Plugin) hostEnd(requesterID, channelID, callID string) error {
 	p.publishCallEnd(channelID, state.Call.ID, endReason)
 
 	if err := p.cleanCallState(&state.Call, "host_end", endReason); err != nil {
-		return fmt.Errorf("failed to clean call state: %w", err)
+		return roomDeleted, fmt.Errorf("failed to clean call state: %w", err)
 	}
 
-	return nil
+	return roomDeleted, nil
 }

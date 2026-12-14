@@ -24,4 +24,51 @@ li.participantCell {
         overflow-wrap: break-word;
         width: 100%;
     }
+
+    .participantCell__avatarWrap {
+        position: relative;
+        display: flex;
+    }
+
+    .participantCell__avatar {
+        display: flex;
+        transform-origin: center;
+    }
+
+    .participantCell__talkingRing {
+        position: absolute;
+        inset: -4px;
+        border-radius: 50%;
+        border: 3px solid var(--online-indicator);
+        pointer-events: none;
+    }
+
+    // Back from the video stage, the avatar waits for its tile to shrink (300ms), then slides in (300ms);
+    // the name and badges stay hidden until it lands, so nothing shows around an empty spot.
+    &.participantCell--morphIn {
+        span.participantName,
+        .participantCell__badge,
+        .participantCell__talkingRing {
+            animation: calls-morph-fade-in 150ms ease-out 600ms both;
+        }
+    }
+
+    &.participantCell--fadeIn {
+        animation: calls-morph-fade-in 150ms ease-out 300ms both;
+    }
+}
+
+@keyframes calls-morph-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    li.participantCell--morphIn span.participantName,
+    li.participantCell--morphIn .participantCell__badge,
+    li.participantCell--morphIn .participantCell__talkingRing,
+    li.participantCell--fadeIn {
+        animation: none;
+    }
 }

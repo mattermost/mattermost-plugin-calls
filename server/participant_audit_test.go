@@ -4,6 +4,8 @@
 package main
 
 import (
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/mattermost/mattermost-plugin-calls/server/db"
@@ -14,6 +16,7 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
 
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -132,4 +135,153 @@ func TestRecordScreenShareBackstopNoEnd(t *testing.T) {
 	got, err := store.GetScreenSharesForCalls([]string{callID}, db.GetCallOpts{FromWriter: true})
 	require.NoError(t, err)
 	require.Equal(t, int64(0), got[callID][0].StopAt, "a live call must not have shares backstopped")
+}
+
+func TestLogCallAttendance(t *testing.T) {
+	store, tearDown := NewTestStore(t)
+	defer tearDown()
+
+	expectLine := func(mockAPI *pluginMocks.MockAPI, call *public.Call, userIDs, phoneNumbers []string) {
+		sort.Strings(userIDs)
+		sort.Strings(phoneNumbers)
+		mockAPI.On("LogInfo", "calls audit: call ended",
+			"origin", mock.AnythingOfType("string"),
+			"event", "call_ended",
+			"complete", true,
+			"callID", call.ID,
+			"channelID", call.ChannelID,
+			"participantCount", len(userIDs)+len(phoneNumbers),
+			"participantUserIDs", strings.Join(userIDs, ","),
+			"participantPhoneNumbers", strings.Join(phoneNumbers, ",")).Once()
+	}
+
+	t.Run("lists users and phone numbers from the participants table and the call", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}, store: store}
+
+		recorded, legacy := model.NewId(), model.NewId()
+		const phone = "+15551234567"
+		call := &public.Call{
+			ID:           model.NewId(),
+			ChannelID:    model.NewId(),
+			EndAt:        9000,
+			Participants: []string{recorded, legacy},
+		}
+		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypeUser, recorded, 1000))
+		require.NoError(t, store.RecordParticipantJoin(call.ID, public.IdentityTypePhone, phone, 1500))
+
+		// The line carries only the masked number (full one lives in the CSV) and
+		// resolves no channel: the friendly name is logged at call start.
+		expectLine(mockAPI, call, []string{recorded, legacy}, []string{"***4567"})
+
+		p.logCallAttendance(call)
+	})
+
+	t.Run("marks the line incomplete when the participant lookup fails", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+
+		// A closed store makes GetParticipantsForCalls fail, standing in for a
+		// line written while the store is down. The in-memory call.Participants
+		// still make it into the line, but the store-only data (phone numbers)
+		// is lost, so the line must advertise itself as incomplete.
+		failing, tearDownFailing := NewTestStore(t)
+		require.NoError(t, failing.Close())
+		defer tearDownFailing()
+
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}, store: failing}
+
+		u1 := model.NewId()
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId(), EndAt: 9000, Participants: []string{u1}}
+
+		mockAPI.On("LogError", "calls audit: failed to get participants for ended call",
+			"origin", mock.AnythingOfType("string"),
+			"callID", call.ID,
+			"err", mock.AnythingOfType("string")).Once()
+		mockAPI.On("LogInfo", "calls audit: call ended",
+			"origin", mock.AnythingOfType("string"),
+			"event", "call_ended",
+			"complete", false,
+			"callID", call.ID,
+			"channelID", call.ChannelID,
+			"participantCount", 1,
+			"participantUserIDs", u1,
+			"participantPhoneNumbers", "").Once()
+
+		p.logCallAttendance(call)
+	})
+}
+
+func TestLogCallStarted(t *testing.T) {
+	expectStart := func(mockAPI *pluginMocks.MockAPI, call *public.Call, name, display string) {
+		mockAPI.On("LogInfo", "calls audit: call started",
+			"origin", mock.AnythingOfType("string"),
+			"event", "call_started",
+			"callID", call.ID,
+			"channelID", call.ChannelID,
+			"channelName", name,
+			"channelDisplayName", display).Once()
+	}
+
+	t.Run("logs the channel display name", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}}
+
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId()}
+		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
+			Id: call.ChannelID, Name: "town-square", DisplayName: "Town Square", Type: model.ChannelTypeOpen,
+		}, nil)
+		expectStart(mockAPI, call, "town-square", "Town Square")
+
+		p.logCallStarted(call)
+	})
+
+	t.Run("synthesizes a direct message display name from its members", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}}
+		p.botID = model.NewId()
+
+		alice, bob := model.NewId(), model.NewId()
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId()}
+		mockAPI.On("GetChannel", call.ChannelID).Return(&model.Channel{
+			Id: call.ChannelID, Name: "a__b", Type: model.ChannelTypeDirect,
+		}, nil)
+		mockAPI.On("GetUsersInChannel", call.ChannelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{
+			{Id: bob, Username: "bob"},
+			{Id: p.botID, Username: "calls"},
+			{Id: alice, Username: "alice"},
+		}, nil)
+		expectStart(mockAPI, call, "a__b", "alice, bob")
+
+		p.logCallStarted(call)
+	})
+
+	t.Run("logs blank names when the channel can't be fetched", func(t *testing.T) {
+		mockAPI := &pluginMocks.MockAPI{}
+		defer mockAPI.AssertExpectations(t)
+		p := &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: mockAPI}}
+
+		call := &public.Call{ID: model.NewId(), ChannelID: model.NewId()}
+		mockAPI.On("GetChannel", call.ChannelID).Return(nil, &model.AppError{Message: "boom"})
+		expectStart(mockAPI, call, "", "")
+
+		p.logCallStarted(call)
+	})
+}
+
+func TestMaskPhoneNumber(t *testing.T) {
+	cases := map[string]string{
+		"+15551234567":   "***4567", // full E.164 number keeps only the last four digits
+		"5551234567":     "***4567", // no country code, same tail
+		"+1 (555) 12-99": "***1299", // separators are ignored, digits counted
+		"1234":           "***",     // four or fewer digits would expose the whole thing
+		"12":             "***",
+		"":               "***",
+	}
+	for input, want := range cases {
+		require.Equal(t, want, maskPhoneNumber(input), "input %q", input)
+	}
 }

@@ -1,0 +1,195 @@
+// No position here, so the menu sizes against the widget's controls row and spans the widget.
+.DeviceControl {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 4px;
+  color: rgba(var(--center-channel-color-rgb), 0.64);
+
+  .DeviceControl__toggle,
+  .DeviceControl__chevron {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    app-region: no-drag;
+
+    &:hover {
+      background: rgba(var(--center-channel-color-rgb), 0.12);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--button-bg);
+      outline-offset: -2px;
+    }
+
+    &:disabled,
+    &[aria-disabled='true'] {
+      cursor: not-allowed;
+
+      &:hover {
+        background: none;
+      }
+    }
+
+    i::before {
+      margin: 0;
+    }
+  }
+
+  .DeviceControl__toggle {
+    padding: 5px;
+    border-radius: 4px 0 0 4px;
+
+    svg {
+      fill: rgba(var(--center-channel-color-rgb), 0.64);
+    }
+
+    i {
+      font-size: 16px;
+    }
+  }
+
+  .DeviceControl__chevron {
+    width: 18px;
+    padding: 0;
+    border-radius: 0 4px 4px 0;
+
+    i {
+      font-size: 14px;
+    }
+  }
+
+  &.DeviceControl--active {
+    background: rgba(61, 184, 135, 0.16);
+
+    .DeviceControl__toggle {
+      color: rgb(61, 184, 135);
+
+      svg {
+        fill: rgb(61, 184, 135);
+      }
+    }
+
+    .DeviceControl__toggle:hover,
+    .DeviceControl__chevron:hover {
+      background: rgba(61, 184, 135, 0.16);
+    }
+  }
+
+  &.DeviceControl--disabled {
+    color: rgba(var(--center-channel-color-rgb), 0.32);
+
+    .DeviceControl__toggle svg {
+      fill: rgba(var(--center-channel-color-rgb), 0.32);
+    }
+  }
+
+  .DeviceControl__chevron:disabled {
+    color: rgba(var(--center-channel-color-rgb), 0.32);
+  }
+
+  .DeviceControl__menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+    left: 0;
+    z-index: 1;
+    max-height: 320px;
+    margin: 0;
+    padding: 8px 0;
+    overflow: auto;
+    background: var(--center-channel-bg);
+    border: 1px solid rgba(var(--center-channel-color-rgb), 0.16);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  }
+}
+
+// The call window's dark controls bar: a 36px toggle and a 20px chevron, as tall as its other 40px buttons.
+.DeviceControl.DeviceControl--popout {
+  position: relative;
+  height: 40px;
+  border-radius: var(--radius-s);
+  background: rgba(var(--button-color-rgb), 0.08);
+  color: rgba(var(--button-color-rgb), 0.56);
+
+  .DeviceControl__toggle,
+  .DeviceControl__chevron {
+    &:hover {
+      background: rgba(var(--button-color-rgb), 0.12);
+      color: var(--button-color);
+    }
+
+    &:focus-visible {
+      outline-color: var(--button-color);
+    }
+  }
+
+  .DeviceControl__toggle {
+    box-sizing: border-box;
+    width: 36px;
+    padding: 0;
+    border-radius: var(--radius-s) 0 0 var(--radius-s);
+
+    svg {
+      width: 20px;
+      height: 20px;
+      fill: rgba(var(--button-color-rgb), 0.56);
+    }
+
+    &:hover svg {
+      fill: var(--button-color);
+    }
+  }
+
+  .DeviceControl__chevron {
+    width: 20px;
+    border-radius: 0 var(--radius-s) var(--radius-s) 0;
+  }
+
+  &.DeviceControl--active {
+    background: rgba(61, 184, 135, 0.16);
+
+    .DeviceControl__toggle {
+      color: rgba(61, 184, 135, 0.8);
+
+      svg {
+        fill: rgba(61, 184, 135, 0.8);
+      }
+    }
+
+    .DeviceControl__toggle:hover,
+    .DeviceControl__chevron:hover {
+      background: rgba(61, 184, 135, 0.2);
+    }
+  }
+
+  &.DeviceControl--disabled {
+    color: rgba(var(--button-color-rgb), 0.32);
+
+    .DeviceControl__toggle svg {
+      fill: rgba(var(--button-color-rgb), 0.32);
+    }
+  }
+
+  .DeviceControl__chevron:disabled {
+    color: rgba(var(--button-color-rgb), 0.32);
+  }
+
+  // Kept clear of the call header above the controls bar.
+  .DeviceControl__menu {
+    right: auto;
+    left: 0;
+    width: 320px;
+    max-height: min(480px, calc(100vh - 180px));
+    color: var(--center-channel-color);
+  }
+}
+
+.DeviceControl__tooltipSubtext {
+  opacity: 0.56;
+}

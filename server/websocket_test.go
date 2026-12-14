@@ -511,11 +511,15 @@ func TestHandleJoin(t *testing.T) {
 		"xForwardedFor", mock.AnythingOfType("string"),
 	)
 
-	mockAPI.On("LogInfo", mock.AnythingOfType("string"),
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything).Maybe()
+	// Absorb LogInfo of any arity; the audit "call ended" line grows as fields
+	// are added, so match on the call rather than a fixed argument count.
+	for n := 1; n <= 24; n++ {
+		args := make([]any, n)
+		for i := range args {
+			args[i] = mock.Anything
+		}
+		mockAPI.On("LogInfo", args...).Maybe()
+	}
 
 	store, tearDown := NewTestStore(t)
 	t.Cleanup(tearDown)

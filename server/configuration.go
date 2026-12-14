@@ -146,6 +146,8 @@ type ClientConfig struct {
 	SIPOutboundAllowed bool
 	// Let the server determine whether or not group calls are allowed (through license checks or otherwise)
 	GroupCallsAllowed bool
+	// Whether the server runs in FIPS mode, in which case recordings, transcriptions and live captions are unavailable.
+	FIPSEnabled bool
 }
 
 const (
@@ -430,7 +432,13 @@ func (c *configuration) getJobServiceURL() string {
 	return c.JobServiceURL
 }
 
+// recordingsEnabled also gates transcriptions and live captions, which depend
+// on it. All three are off in FIPS mode because their job images aren't FIPS
+// compliant.
 func (c *configuration) recordingsEnabled() bool {
+	if fipsEnabled() {
+		return false
+	}
 	if c.EnableRecordings != nil && *c.EnableRecordings {
 		return true
 	}
@@ -470,15 +478,22 @@ func (p *Plugin) getClientConfig(c *configuration) ClientConfig {
 		skuShortName = license.SkuShortName
 	}
 
+	enableRecordings, enableTranscriptions, enableLiveCaptions := c.EnableRecordings, c.EnableTranscriptions, c.EnableLiveCaptions
+	if fipsEnabled() {
+		// Override only in FIPS mode, so non-FIPS clients keep getting the stored values.
+		enableRecordings, enableTranscriptions, enableLiveCaptions = model.NewPointer(false), model.NewPointer(false), model.NewPointer(false)
+	}
+
 	return ClientConfig{
 		AllowEnableCalls:     model.NewPointer(true), // always true
 		DefaultEnabled:       c.DefaultEnabled,
 		MaxCallParticipants:  c.MaxCallParticipants,
 		AllowScreenSharing:   c.AllowScreenSharing,
 		EnableDMVideo:        c.EnableDMVideo,
-		EnableRecordings:     c.EnableRecordings,
-		EnableTranscriptions: c.EnableTranscriptions,
-		EnableLiveCaptions:   c.EnableLiveCaptions,
+		EnableRecordings:     enableRecordings,
+		EnableTranscriptions: enableTranscriptions,
+		EnableLiveCaptions:   enableLiveCaptions,
+		FIPSEnabled:          fipsEnabled(),
 		MaxRecordingDuration: c.MaxRecordingDuration,
 		EnableRinging:        c.EnableRinging,
 		EnableSIPOutbound:    c.EnableSIPOutbound,

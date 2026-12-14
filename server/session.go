@@ -204,6 +204,9 @@ func (p *Plugin) addUserSession(state *callState, callsEnabled *bool, userID, co
 			"channelID", channelID,
 			"userID", userID,
 			"nodeID", p.nodeID)
+		// Log the friendly channel name once, keyed by call ID, so the "call
+		// ended" attendance line needs no channel lookup under the call lock.
+		p.logCallStarted(&state.Call)
 	} else {
 		if err := p.store.UpdateCall(&state.Call); err != nil {
 			return nil, fmt.Errorf("%w: failed to update call: %w", errStoreFailure, err)
@@ -306,6 +309,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 		return fmt.Errorf("failed to delete call session: %w", err)
 	}
 	delete(state.sessions, originalConnID)
+	state.Call.BankVideo(originalConnID, time.Now().Unix())
 
 	// Durable attendance timestamp for audit reporting. This is the WebSocket
 	// leave path; the LiveKit webhook leave path records in removeParticipantSession.
@@ -524,6 +528,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 
 	// Call has ended
 	if len(state.sessions) == 0 {
+		state.Call.BankAllVideo(time.Now().Unix())
 		if state.Call.Props.ScreenStartAt > 0 {
 			state.Call.Stats.ScreenDuration += secondsSinceTimestamp(state.Call.Props.ScreenStartAt)
 		}
@@ -548,6 +553,7 @@ func (p *Plugin) removeUserSession(state *callState, userID, originalConnID, con
 			"nodeID", p.nodeID,
 			"reason", "last_left",
 			"sessionCount", 0)
+		p.logCallAttendance(&state.Call)
 
 		p.publishCallEnd(channelID, state.Call.ID, endReason)
 

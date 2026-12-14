@@ -21,6 +21,7 @@ interface Props {
     callHostID: UserProfile['id'];
     callID: string;
     showHostBadge?: boolean;
+    morphAvatar?: boolean;
     onParticipantRemove?: (sessionID: string, userID: string) => void,
 }
 
@@ -74,6 +75,7 @@ export function ParticipantTile(props: Props) {
             userID={props.session.user_id}
             sessionID={props.session.session_id}
             isSharingScreen={false}
+            morphAvatar={props.morphAvatar}
             onRemove={handleHostRemoveParticipant}
         />
     );

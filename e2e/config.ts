@@ -9,6 +9,7 @@ import {getHTTPHeaders} from './utils';
 type CallsConfig = {
     enabletranscriptions?: boolean;
     enablelivecaptions?: boolean;
+    enabledmvideo?: boolean;
 };
 
 export const apiPatchConfig = async (cfg: CallsConfig) => {
@@ -44,5 +45,11 @@ export const apiSetEnableTranscriptions = async (enabled: boolean) => {
 export const apiSetEnableLiveCaptions = async (enabled: boolean) => {
     return apiPatchConfig({
         enablelivecaptions: enabled,
+    });
+};
+
+export const apiSetEnableDMVideo = async (enabled: boolean) => {
+    return apiPatchConfig({
+        enabledmvideo: enabled,
     });
 };

@@ -68,6 +68,37 @@ describe('VideoTrackPlayer', () => {
         expect(track.detach).toHaveBeenCalledWith(video);
     });
 
+    test.each(['loadedmetadata', 'resize'])('reports the frame size on %s', (eventName) => {
+        const onDimensions = jest.fn();
+        const {container} = render(
+            <VideoTrackPlayer
+                track={asTrack(makeTrack())}
+                onDimensions={onDimensions}
+            />,
+        );
+        const video = getVideo(container);
+        Object.defineProperty(video, 'videoWidth', {value: 720, configurable: true});
+        Object.defineProperty(video, 'videoHeight', {value: 1280, configurable: true});
+
+        fireEvent(video, new Event(eventName));
+
+        expect(onDimensions).toHaveBeenCalledWith(720, 1280);
+    });
+
+    test('does not report a frame size before the video has one', () => {
+        const onDimensions = jest.fn();
+        const {container} = render(
+            <VideoTrackPlayer
+                track={asTrack(makeTrack())}
+                onDimensions={onDimensions}
+            />,
+        );
+
+        fireEvent(getVideo(container), new Event('resize'));
+
+        expect(onDimensions).not.toHaveBeenCalled();
+    });
+
     test('does not attach again when re-rendered with the same track', () => {
         const track = makeTrack();
         const onPlaying = jest.fn();
@@ -158,5 +189,71 @@ describe('VideoTrackPlayer', () => {
         const video = getVideo(container);
         expect(video).toHaveClass('preview');
         expect(video.muted).toBe(true);
+    });
+
+    describe('in the call window', () => {
+        const originalOpener = Object.getOwnPropertyDescriptor(window, 'opener');
+        let play: jest.SpyInstance;
+
+        const setOpener = (opener: unknown) => {
+            Object.defineProperty(window, 'opener', {value: opener, configurable: true, writable: true});
+        };
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            play = jest.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+            setOpener({callsClient: {}});
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+            play.mockRestore();
+            if (originalOpener) {
+                Object.defineProperty(window, 'opener', originalOpener);
+            }
+        });
+
+        test('plays inline and starts playback once attach() has returned', () => {
+            const track = makeTrack();
+            const {container} = render(<VideoTrackPlayer track={asTrack(track)}/>);
+            const video = getVideo(container);
+
+            expect(video.playsInline).toBe(true);
+            expect(play).not.toHaveBeenCalled();
+
+            jest.runOnlyPendingTimers();
+
+            expect(play).toHaveBeenCalledTimes(1);
+            expect(play.mock.instances[0]).toBe(video);
+        });
+
+        test('ignores a rejected play()', async () => {
+            play.mockRejectedValue(new Error('NotAllowedError'));
+            render(<VideoTrackPlayer track={asTrack(makeTrack())}/>);
+
+            jest.runOnlyPendingTimers();
+            await Promise.resolve();
+
+            expect(play).toHaveBeenCalledTimes(1);
+        });
+
+        test('cancels the deferred play when unmounted first', () => {
+            const {unmount} = render(<VideoTrackPlayer track={asTrack(makeTrack())}/>);
+
+            unmount();
+            jest.runOnlyPendingTimers();
+
+            expect(play).not.toHaveBeenCalled();
+        });
+
+        test('leaves playback to attach() outside the call window', () => {
+            setOpener(null);
+            const {container} = render(<VideoTrackPlayer track={asTrack(makeTrack())}/>);
+
+            jest.runOnlyPendingTimers();
+
+            expect(getVideo(container).playsInline).toBe(false);
+            expect(play).not.toHaveBeenCalled();
+        });
     });
 });

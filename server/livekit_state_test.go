@@ -5,7 +5,9 @@ package main
 
 import (
 	"context"
+	"encoding/gob"
 	"encoding/json"
+	"io"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -58,9 +61,15 @@ func setupStatePlugin(t *testing.T) (*Plugin, *pluginMocks.MockAPI) {
 	mockMetrics.On("ObserveClusterMutexLockedTime", mock.Anything, mock.AnythingOfType("float64")).Maybe()
 	mockAPI.On("KVSetWithOptions", mock.Anything, mock.Anything, mock.Anything).Return(true, nil).Maybe()
 	mockAPI.On("KVDelete", mock.Anything).Return(nil).Maybe()
-	mockAPI.On("PublishWebSocketEvent", mock.Anything, mock.Anything, mock.Anything).Maybe()
+	// Payloads cross the plugin RPC boundary gob-encoded. A value gob can't
+	// encode (e.g. a named type such as public.JobType inside an interface)
+	// leaves a partial request on the connection and shuts it down for good
+	// (MM-72745), so make sure every payload published here would encode.
+	mockAPI.On("PublishWebSocketEvent", mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		assertGobEncodable(t, args.Get(1).(map[string]any))
+	}).Maybe()
 	for _, method := range []string{"LogDebug", "LogInfo", "LogWarn", "LogError"} {
-		for n := 1; n <= 20; n++ {
+		for n := 1; n <= 24; n++ {
 			args := make([]any, n)
 			for i := range args {
 				args[i] = mock.Anything
@@ -458,11 +467,21 @@ func TestHostSwitchOffParticipantScreen(t *testing.T) {
 	})
 }
 
+// assertGobEncodable fails the test if payload can't be gob-encoded the way
+// the plugin RPC client encodes API arguments. Importing the plugin package
+// registers the same interface types (map[string]any, []any, ...) the server
+// accepts.
+func assertGobEncodable(t *testing.T, payload map[string]any) {
+	t.Helper()
+	assert.NoError(t, gob.NewEncoder(io.Discard).Encode(payload), "websocket payload must be gob-encodable")
+}
+
 func TestTranscriptionJobTimeoutChecker(t *testing.T) {
 	// A transcriber that never joins ends both the transcription job and the
 	// live-captions job that rides along with it. The live-captions row used to
 	// be left open because the update persisted the transcription job twice.
 	t.Run("ends the live captions job too", func(t *testing.T) {
+		setFIPSEnabled(t, false)
 		p, _ := setupStatePlugin(t)
 
 		cfg := p.configuration.Clone()
@@ -550,7 +569,7 @@ func TestRoomMetadataPublisherShutdown(t *testing.T) {
 		mockMetrics.On("ObserveClusterMutexGrabTime", mock.Anything, mock.AnythingOfType("float64")).Maybe()
 		mockMetrics.On("IncClusterMutexLockRetries", mock.Anything).Maybe()
 		for _, method := range []string{"LogDebug", "LogInfo", "LogWarn", "LogError"} {
-			for n := 1; n <= 20; n++ {
+			for n := 1; n <= 24; n++ {
 				args := make([]any, n)
 				for i := range args {
 					args[i] = mock.Anything

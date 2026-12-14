@@ -19,7 +19,7 @@ jobs:
       go-version-file: .go-version
     secrets: inherit
 
-  dist-fips:
+  build-fips:
     # Fork PRs don't get the Chainguard identity secret.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest

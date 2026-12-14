@@ -91,11 +91,11 @@ func (p *Plugin) handleTranscriptionJobTimeout(callID, jobID string) {
 		}
 
 		// MM-57265: This message is delayed and not shown to the client correctly.
-		jobState := clientState.toMap()
-		jobState["type"] = public.JobTypeTranscribing
+		// Payloads must be gob-encodable: a public.JobType here breaks the
+		// plugin RPC connection for good (MM-72745). toMap() sets "type" as a string.
 		p.publishWebSocketEvent(wsEventCallJobState, map[string]interface{}{
 			"callID":   callID,
-			"jobState": jobState,
+			"jobState": clientState.toMap(),
 		}, &WebSocketBroadcast{
 			ChannelID:           callID,
 			ReliableClusterSend: true,

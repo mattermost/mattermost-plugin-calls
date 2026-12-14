@@ -27,6 +27,7 @@ import {
     channelIDForCurrentCall,
     hostIDForCallInChannel,
     hostIDForCurrentCall,
+    isFIPSEnabled,
     isRecordingInCurrentCall,
 } from './selectors';
 import {Store} from './types/mattermost-webapp';
@@ -257,6 +258,14 @@ export default async function slashCommandsHandler(store: Store, joinCall: joinC
         const isHost = hostIDForCurrentCall(state) === getCurrentUserId(state);
 
         if (fields[2] === 'start') {
+            if (isFIPSEnabled(state)) {
+                store.dispatch(displayGenericErrorModal(
+                    startErrorTitle,
+                    defineMessage({defaultMessage: 'Call recordings aren\'t available when Mattermost runs in FIPS mode.'}),
+                ));
+                return {};
+            }
+
             if (!isHost) {
                 store.dispatch(displayGenericErrorModal(
                     startErrorTitle,

@@ -17,5 +17,5 @@ export const screenSharingSessionForCurrentCall: (state: GlobalState) => UserSes
         screenSharingIDsForCalls,
         channelIDForCurrentCall,
         sessionsInCalls,
-        (ids, channelID, sessions) => sessions[channelID]?.[ids[channelID]],
+        (ids, channelID, sessions) => (ids && channelID ? sessions?.[channelID]?.[ids[channelID]] : undefined),
     );

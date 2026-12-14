@@ -5,6 +5,7 @@ import {
     AudioCaptureOptions,
     AudioPresets,
     ConnectionQuality,
+    ScreenSharePresets,
     TrackPublishDefaults,
     TrackPublishOptions,
     VideoCaptureOptions,
@@ -22,6 +23,9 @@ export const CALL_EVENT = {
     RECONNECTED: 'reconnected',
     ERROR: 'error',
     INIT_AUDIO: 'initaudio',
+
+    // MIC_STATUS_CHANGED carries the local mic's DeviceStatus, also readable with getMicStatus().
+    MIC_STATUS_CHANGED: 'micStatusChanged',
     MUTE: 'mute',
     UNMUTE: 'unmute',
     USERS_VOICE_ACTIVITY_CHANGED: 'usersVoiceActivityChanged',
@@ -67,6 +71,10 @@ export const CALL_EVENT = {
     // CAMERA_ERROR carries a CameraError when the local camera fails to start
     // or is lost mid-call.
     CAMERA_ERROR: 'cameraError',
+
+    // CAMERA_DEVICE_CHANGED fires when the camera LiveKit captures from changes,
+    // read with getActiveVideoInputDeviceId(). It carries nothing.
+    CAMERA_DEVICE_CHANGED: 'cameraDeviceChanged',
 
     // Phone legs bridged in over SIP are not call participants (no USER_JOINED/
     // USER_LEFT). Their progress is reported through these two events instead,
@@ -137,17 +145,23 @@ export const SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS: AudioCaptureOptions = {
     restrictOwnAudio: true,
 };
 
+// When upload bandwidth runs short, the browser splits it between the screen
+// share and the camera by priority. Text in a shared screen needs its full
+// resolution more than a face does, so the share gets bandwidth first and the
+// camera gives way. Chrome reads a simulcast track's priority from its lowest
+// layer, which LiveKit derives from this encoding.
 export const TRACK_PUBLISHING_DEFAULTS: TrackPublishDefaults = {
     dtx: true,
     red: true,
     audioPreset: AudioPresets.speech,
+    screenShareEncoding: {...ScreenSharePresets.h1080fps15.encoding, priority: 'high'},
 };
 
 // Passed to each camera publish rather than set in publishDefaults, which
 // applies to every track and would change screen share too.
 export const CAMERA_PUBLISH_OPTIONS: TrackPublishOptions = {
     simulcast: false,
-    videoEncoding: VideoPresets.h720.encoding,
+    videoEncoding: {...VideoPresets.h720.encoding, priority: 'low'},
 };
 
 export const CAMERA_CAPTURE_DEFAULTS: VideoCaptureOptions = {

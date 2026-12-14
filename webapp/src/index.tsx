@@ -2,7 +2,9 @@
 // See LICENSE.txt for license information.
 
 /* eslint-disable max-lines */
-import {CallChannelState, CallJobState, EmojiData} from '@mattermost/calls-common/lib/types';
+import '@mattermost/compass-ui/styles';
+
+import {CallChannelState} from '@mattermost/calls-common/lib/types';
 import {PluginAnalyticsRow} from '@mattermost/types/admin';
 import {GlobalState} from '@mattermost/types/store';
 import {getChannel as getChannelAction} from 'mattermost-redux/actions/channels';
@@ -17,8 +19,6 @@ import React, {useEffect} from 'react';
 import {createRoot, Root} from 'react-dom/client';
 import {defineMessage, FormattedMessage, injectIntl, IntlProvider} from 'react-intl';
 import {Provider} from 'react-redux';
-import {AnyAction} from 'redux';
-import {batchActions} from 'redux-batched-actions';
 import {
     displayCallErrorModal,
     displayCallsTestModeUser,
@@ -30,20 +30,18 @@ import {
     getCallsConfigEnvOverrides,
     getCallsStats,
     getCallsVersionInfo,
-    incomingCallOnChannel,
-    joinUser,
     leaveUser,
-    loadCallState,
     loadProfilesByIdsIfMissing,
     openCallsUserSettings,
     selectRHSPost,
     setClientConnecting,
     showScreenSourceModal,
     showSwitchCallModal,
+    syncChannelsCallState,
 } from 'src/actions';
 import {navigateToURL} from 'src/browser_routing';
-import CallClient, {CALL_EVENT, CameraState, DisconnectReason} from 'src/clients/call';
-import type {ScreenSharingSession} from 'src/clients/call/types';
+import {syncCallClientToStore} from 'src/call_store_sync';
+import CallClient, {CALL_EVENT, DisconnectReason} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
 import AllowScreenSharing from 'src/components/admin_console_settings/allow_screen_sharing';
 import EnableDMVideo from 'src/components/admin_console_settings/enable_dm_video';
@@ -118,21 +116,15 @@ import {
     phoneDialingSupported,
     registerPhoneDialer,
     registerTelLinkDialing,
-    trackSIPCallStatus,
     watchPhoneCall,
 } from 'src/phone_call';
-import {getPhoneCallProps, withoutSIPSessions} from 'src/phone_utils';
-import {applyScreenSharingChanged} from 'src/screen_sharing';
 import slashCommandsHandler from 'src/slash_commands';
-import {userCameraChanged} from 'src/state/camera_on_ids/actions';
-import {getSessionsMapFromSessions, localSessionClose, sessionsReceived, unInitialized, userLoweredHand, userMuted, userRaisedHand, usersVoiceActivityChanged, userUnmuted} from 'src/state/session/actions';
+import {localSessionClose, unInitialized} from 'src/state/session/actions';
 import {sessionsInCurrentCall} from 'src/state/session/selectors';
-import {CurrentCallDataDefault, PhoneCallState} from 'src/types/types';
+import {CurrentCallDataDefault} from 'src/types/types';
 import {modals} from 'src/webapp_globals';
 
 import {
-    CALL_STATE,
-    DISMISS_CALL,
     RECEIVED_CHANNEL_STATE,
 } from './action_types';
 import CallWidget from './components/call_widget';
@@ -158,18 +150,16 @@ import {
     areGroupCallsAllowed,
     callsExplicitlyDisabled,
     callsExplicitlyEnabled,
-    callStartAtForCallInChannel,
     channelHasCall,
     channelIDForCurrentCall,
     clientConnecting,
     defaultEnabled,
     dmVideoEnabled,
-    getCallIDForChannel,
+    getCallIDsByChannel,
     hasPermissionsToEnableCalls,
     hostIDForCallInChannel,
     isCloudStarter,
     isLimitRestricted,
-    ringingEnabled,
 } from './selectors';
 import {JOIN_CALL, keyToAction} from './shortcuts';
 import {convertStatsToPanels} from './stats';
@@ -185,15 +175,12 @@ import {
     isDMChannel,
     logClientEnvironment,
     playSound,
+    resyncLiveCallState,
     sendDesktopEvent,
     setCallsGlobalCSSVars,
     shouldRenderDesktopWidget,
 } from './utils';
 import {
-    applyCallHostChanged,
-    applyCallJobState,
-    dispatchCaption,
-    dispatchReaction,
     handleCallEnd,
     handleCallHostChanged,
     handleCallJobState,
@@ -366,11 +353,11 @@ export default class Plugin {
                     component: AudioDevicesSettingsSection,
                 },
                 {
-                    title: 'Screen sharing settings',
+                    title: 'Screen sharing',
                     component: ScreenSharingSettingsSection,
                 },
                 {
-                    title: 'Raise hand settings',
+                    title: 'Raise hand',
                     component: RaiseHandSettingsSection,
                 },
             ],
@@ -792,76 +779,7 @@ export default class Plugin {
                     store.dispatch(displayCallErrorModal(err, window.callsClient?.channelID));
                 });
 
-                window.callsClient.on(CALL_EVENT.MUTE, (session_id: string, userID: string) => {
-                    store.dispatch(userMuted(window.callsClient?.channelID ?? '', session_id, userID));
-                });
-
-                window.callsClient.on(CALL_EVENT.UNMUTE, (session_id: string, userID: string) => {
-                    store.dispatch(userUnmuted(window.callsClient?.channelID ?? '', session_id, userID));
-                });
-
-                window.callsClient.on(CALL_EVENT.CAMERA_CHANGED, (session_id: string, userID: string, cameraState: CameraState) => {
-                    store.dispatch(userCameraChanged(window.callsClient?.channelID ?? '', session_id, userID, cameraState));
-                });
-
-                window.callsClient.on(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, (sessionIDs: string[], userIDs: string[]) => {
-                    store.dispatch(usersVoiceActivityChanged(window.callsClient?.channelID ?? '', sessionIDs, userIDs));
-                });
-
-                window.callsClient.on(CALL_EVENT.USER_JOINED, (session_id: string, userID: string, isFromInitialSync?: boolean) => {
-                    store.dispatch(joinUser(window.callsClient?.channelID ?? '', userID, session_id, Boolean(isFromInitialSync)));
-                });
-
-                window.callsClient.on(CALL_EVENT.USER_LEFT, (session_id: string, userID: string) => {
-                    store.dispatch(leaveUser(window.callsClient?.channelID ?? '', userID, session_id));
-                });
-
-                window.callsClient.on(CALL_EVENT.RAISE_HAND, (session_id: string, userID: string, raisedHandTimestamp: number) => {
-                    store.dispatch(userRaisedHand(window.callsClient?.channelID ?? '', session_id, userID, raisedHandTimestamp));
-                });
-
-                window.callsClient.on(CALL_EVENT.LOWER_HAND, (session_id: string, userID: string) => {
-                    store.dispatch(userLoweredHand(window.callsClient?.channelID ?? '', session_id, userID));
-                });
-
-                window.callsClient.on(CALL_EVENT.REACTION, (session_id: string, userID: string, emoji: EmojiData, timestamp: number) => {
-                    dispatchReaction(store, window.callsClient?.channelID ?? '', {
-                        user_id: userID,
-                        session_id,
-                        emoji,
-                        timestamp,
-                    });
-                });
-
-                window.callsClient.on(CALL_EVENT.CAPTION, (session_id: string, userID: string, text: string) => {
-                    dispatchCaption(store, window.callsClient?.channelID ?? '', userID, session_id, text);
-                });
-
-                // The snapshot returned by the join request, which replaces the
-                // call_state the Calls WebSocket used to push on join.
-                window.callsClient.on(CALL_EVENT.CALL_STATE, (callState: PhoneCallState) => {
-                    store.dispatch(loadCallState(window.callsClient?.channelID ?? '', callState));
-                });
-
-                // Host and job state arrive over LiveKit room metadata. Observers
-                // still get them over the main WebSocket, which is why the server
-                // publishes both.
-                window.callsClient.on(CALL_EVENT.HOST_CHANGED, (hostID: string) => {
-                    const callChannelID = window.callsClient?.channelID ?? '';
-                    applyCallHostChanged(store, callChannelID, hostID, getCallIDForChannel(store.getState(), callChannelID));
-                });
-
-                window.callsClient.on(CALL_EVENT.JOB_STATE, (jobState: CallJobState) => {
-                    // Job state is keyed on the channel id, matching the callID the
-                    // server sends on the call_job_state broadcast.
-                    applyCallJobState(store, window.callsClient?.channelID ?? '', jobState);
-                });
-
-                trackSIPCallStatus(store, window.callsClient);
-
-                window.callsClient.on(CALL_EVENT.SCREEN_SHARING_CHANGED, (session: ScreenSharingSession | null) => {
-                    applyScreenSharingChanged(store, window.callsClient?.channelID ?? '', session);
-                });
+                syncCallClientToStore(window.callsClient, store, {getClient: () => window.callsClient});
 
                 store.dispatch(setClientConnecting(true));
 
@@ -952,84 +870,39 @@ export default class Plugin {
         );
         this.unsubscribers.push(() => registry.unregisterComponent(channelHeaderMenuID));
 
-        // Returns null if the channels request fails.
-        const fetchChannels = async (skipChannelID?: string): Promise<AnyAction[] | null> => {
-            const actions = [];
+        // Returns false if the channels request fails.
+        // fromWriter reads from the writer database instead of the read replica database, whose
+        // lag could drop a live call that the sync would then end.
+        const fetchChannels = async (skipChannelID: string, fromWriter: boolean): Promise<boolean> => {
+            // Taken before the request so a call that starts while it is in flight isn't treated as ended.
+            const knownCallIDs = getCallIDsByChannel(store.getState());
+
+            const params = new URLSearchParams();
+            if (fromWriter) {
+                params.set('fresh', 'true');
+            }
 
             let data: CallChannelState[];
             try {
-                data = await RestClient.fetch<CallChannelState[]>(`${getPluginPath()}/channels`, {method: 'get'});
+                data = await RestClient.fetch<CallChannelState[]>(`${getPluginPath()}/channels?${params}`, {method: 'get'});
             } catch (err) {
                 logErr(err);
-                return null;
+                return false;
+            }
+
+            // The current call is skipped: its state comes from LiveKit and fetchCallState,
+            // and loading it from this response could race those.
+            if (skipChannelID) {
+                logDebug('skipping channel from state loading', skipChannelID);
             }
 
             try {
-                for (let i = 0; i < data.length; i++) {
-                    // Skipping the channel for the current call here is important
-                    // as it can avoid an inconsistent state for the current call due to a race.
-                    // State for the current call should ONLY be mutated as a result of websocket events, not HTTP calls.
-                    if (skipChannelID === data[i].channel_id) {
-                        logDebug('skipping channel from state loading', skipChannelID);
-                        continue;
-                    }
-
-                    actions.push({
-                        type: RECEIVED_CHANNEL_STATE,
-                        data: {
-                            id: data[i].channel_id,
-                            enabled: data[i].enabled,
-                        },
-                    });
-
-                    const call = data[i].call as PhoneCallState | undefined;
-
-                    if (!call || !call.sessions?.length) {
-                        continue;
-                    }
-
-                    const sessions = withoutSIPSessions(call.sessions);
-                    store.dispatch(loadProfilesByIdsIfMissing(getUserIDsForSessions(sessions)));
-
-                    if (!callStartAtForCallInChannel(store.getState(), data[i].channel_id)) {
-                        actions.push({
-                            type: CALL_STATE,
-                            data: {
-                                ID: call.id,
-                                channelID: data[i].channel_id,
-                                startAt: call.start_at,
-                                ownerID: call.owner_id,
-                                threadID: call.thread_id,
-                                phone: getPhoneCallProps(call),
-                            },
-                        });
-
-                        actions.push(sessionsReceived(data[i].channel_id, getSessionsMapFromSessions(sessions)));
-
-                        if (ringingEnabled(store.getState()) && data[i].call) {
-                            // dismissedNotification is populated after the actions array has been batched, so manually check:
-                            const dismissed = call.dismissed_notification;
-                            if (dismissed) {
-                                const currentUserID = getCurrentUserId(store.getState());
-                                if (Object.hasOwn(dismissed, currentUserID) && dismissed[currentUserID]) {
-                                    actions.push({
-                                        type: DISMISS_CALL,
-                                        data: {
-                                            callID: call.id,
-                                        },
-                                    });
-                                    continue;
-                                }
-                            }
-                            store.dispatch(incomingCallOnChannel(data[i].channel_id, call.id, call.owner_id, call.start_at));
-                        }
-                    }
-                }
+                store.dispatch(syncChannelsCallState(data, {skipChannelID, knownCallIDs}));
             } catch (err) {
                 logErr(err);
             }
 
-            return actions;
+            return true;
         };
 
         // Run onActivate once we're logged in.
@@ -1039,7 +912,7 @@ export default class Plugin {
             }
         });
 
-        const onActivate = async () => {
+        const onActivate = async (isReconnect = false) => {
             if (!getCurrentUserId(store.getState())) {
                 // not logged in, returning. Shouldn't happen, but being defensive.
                 return;
@@ -1064,11 +937,11 @@ export default class Plugin {
                     component: VideoDevicesSettingsSection,
                 }] : []),
                 {
-                    title: 'Screen sharing settings',
+                    title: 'Screen sharing',
                     component: ScreenSharingSettingsSection,
                 },
                 {
-                    title: 'Raise hand settings',
+                    title: 'Raise hand',
                     component: RaiseHandSettingsSection,
                 },
             ];
@@ -1082,36 +955,36 @@ export default class Plugin {
 
             const currentCallChannelID = channelIDForCurrentCall(store.getState());
 
-            // We don't care about fetching other calls states in pop out.
-            // Current call state will be requested over websocket
-            // from the ExpandedView component itself.
+            // The pop out only tracks the current call. ExpandedView fetches its state on mount,
+            // so only a reconnect needs to refetch it here.
             if (isCallsPopOut()) {
                 await Promise.all([
                     store.dispatch(loadProfilesByIdsIfMissing(getUserIDsForSessions(sessionsInCurrentCall(store.getState())))),
                     store.dispatch(getChannelAction(currentCallChannelID)),
                 ]);
+                if (isReconnect && currentCallChannelID) {
+                    logDebug('fetching call state via HTTP');
+                    await store.dispatch(fetchCallState(currentCallChannelID));
+                    resyncLiveCallState(currentCallChannelID);
+                }
                 return;
             }
 
-            // We pass currentCallChannelID so that we
-            // can skip loading its state as a result of the HTTP calls in
-            // fetchChannels since it would be racy.
-            const actions = await fetchChannels(currentCallChannelID);
-            if (actions) {
-                store.dispatch(batchActions(actions));
-            }
+            const channelsLoaded = await fetchChannels(currentCallChannelID, isReconnect);
 
             // Failed config or channels fetches leave defaults or missing state
             // in place, which would make link joins gate on wrong values. Link
             // joins time out instead.
-            if (!configResult.error && actions) {
+            if (!configResult.error && channelsLoaded) {
                 resolveInitialStateLoaded();
             }
 
-            // If indeed we are in a call, fetch up-to-date state via HTTP.
+            // If indeed we are in a call, fetch up-to-date state via HTTP. The server's
+            // mute and raised hand are stale, so read the live values once that has landed.
             if (currentCallChannelID) {
                 logDebug('fetching call state via HTTP');
-                store.dispatch(fetchCallState(currentCallChannelID));
+                await store.dispatch(fetchCallState(currentCallChannelID));
+                resyncLiveCallState(currentCallChannelID);
             }
         };
 
@@ -1149,7 +1022,7 @@ export default class Plugin {
                         logDebug('resetting state');
                         store.dispatch(unInitialized());
                     }
-                    onActivate();
+                    onActivate(true);
                 });
             }, []);
 

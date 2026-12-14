@@ -23,6 +23,8 @@ import (
 const testLiveKitAPISecret = "this-is-a-32-plus-character-test-secret"
 
 func TestConfigurationIsValid(t *testing.T) {
+	setFIPSEnabled(t, false)
+
 	var defaultConfig configuration
 	defaultConfig.SetDefaults()
 

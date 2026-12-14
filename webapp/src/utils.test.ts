@@ -6,7 +6,7 @@ import {Post} from '@mattermost/types/posts';
 import {Duration} from 'luxon';
 import {createIntl} from 'react-intl';
 import type CallClient from 'src/clients/call';
-import {STORAGE_CALLS_LOWER_HAND_ON_UNMUTE} from 'src/constants';
+import {STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, STORAGE_CALLS_MIRROR_VIDEO} from 'src/constants';
 
 import {flushLogsToAccumulated, getClientLogs} from './log';
 import {pluginId, version as pluginVersion} from './manifest';
@@ -24,6 +24,9 @@ import {
     logClientEnvironment,
     lowerHandOnUnmute,
     maxAttemptsReachedErr,
+    mirrorSelfView,
+    playSound,
+    resyncLiveCallState,
     runWithRetry,
     selfFirstSortSessions,
     shouldRenderCallsIncoming,
@@ -629,6 +632,35 @@ describe('utils', () => {
         });
     });
 
+    describe('resyncLiveCallState', () => {
+        beforeEach(() => {
+            delete window.callsClient;
+        });
+        afterEach(() => {
+            delete window.callsClient;
+        });
+
+        test('re-syncs the client of the call in the channel', () => {
+            const reSyncMuteAndHandState = jest.fn();
+            window.callsClient = {channelID: 'channelID', reSyncMuteAndHandState} as unknown as CallClient;
+
+            resyncLiveCallState('channelID');
+
+            expect(reSyncMuteAndHandState).toHaveBeenCalledTimes(1);
+        });
+
+        test('does nothing for another channel or without a client', () => {
+            const reSyncMuteAndHandState = jest.fn();
+            window.callsClient = {channelID: 'other-channel', reSyncMuteAndHandState} as unknown as CallClient;
+
+            resyncLiveCallState('channelID');
+            delete window.callsClient;
+            resyncLiveCallState('channelID');
+
+            expect(reSyncMuteAndHandState).not.toHaveBeenCalled();
+        });
+    });
+
     describe('getWebappUtils', () => {
         test('undefined', () => {
             const utils = getWebappUtils();
@@ -957,6 +989,46 @@ describe('utils', () => {
 
             expect(getDisplayMedia).toHaveBeenCalledWith({video: true, audio: false});
         });
+
+        test('the desktop app re-throws a denied capture so the caller can show the permission warning', async () => {
+            const denied = Object.assign(new Error('Permission denied'), {name: 'NotAllowedError'});
+            const getUserMedia = jest.fn().mockRejectedValue(denied);
+            Object.defineProperty(navigator, 'mediaDevices', {
+                value: {getDisplayMedia, getUserMedia},
+                configurable: true,
+                writable: true,
+            });
+            window.desktop = {version: '5.13.0'};
+
+            try {
+                await expect(getScreenStream('screen:1:0', false)).rejects.toBe(denied);
+            } finally {
+                delete window.desktop;
+                Object.defineProperty(navigator, 'mediaDevices', {
+                    value: {getDisplayMedia},
+                    configurable: true,
+                    writable: true,
+                });
+            }
+        });
+    });
+});
+
+describe('mirrorSelfView', () => {
+    afterEach(() => {
+        window.localStorage.removeItem(STORAGE_CALLS_MIRROR_VIDEO);
+    });
+
+    test.each([
+        ['unset', null, true],
+        ['on', 'on', true],
+        ['off', 'off', false],
+    ])('is %s -> %s', (_, stored, expected) => {
+        if (stored) {
+            window.localStorage.setItem(STORAGE_CALLS_MIRROR_VIDEO, stored);
+        }
+
+        expect(mirrorSelfView()).toBe(expected);
     });
 });
 
@@ -965,15 +1037,36 @@ describe('lowerHandOnUnmute', () => {
         window.localStorage.removeItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE);
     });
 
-    test('defaults to off when unset', () => {
-        expect(lowerHandOnUnmute()).toBe(false);
+    test('defaults to on when unset', () => {
+        expect(lowerHandOnUnmute()).toBe(true);
     });
 
-    test('is on only when explicitly set to on', () => {
-        window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'on');
-        expect(lowerHandOnUnmute()).toBe(true);
-
+    test('is off only when explicitly set to off', () => {
         window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'off');
         expect(lowerHandOnUnmute()).toBe(false);
+
+        window.localStorage.setItem(STORAGE_CALLS_LOWER_HAND_ON_UNMUTE, 'on');
+        expect(lowerHandOnUnmute()).toBe(true);
+    });
+});
+
+describe('playSound', () => {
+    const originalAudio = window.Audio;
+
+    afterEach(() => {
+        window.Audio = originalAudio;
+    });
+
+    test('logs a sound the browser blocked instead of leaving the rejection unhandled', async () => {
+        const play = jest.fn().mockRejectedValue(new DOMException('blocked', 'NotAllowedError'));
+        window.Audio = jest.fn(() => ({play, remove: jest.fn()})) as unknown as typeof Audio;
+
+        playSound('join_self');
+        await Promise.resolve();
+        await Promise.resolve();
+        flushLogsToAccumulated();
+
+        expect(play).toHaveBeenCalled();
+        expect(getClientLogs()).toContain('sound join_self not played');
     });
 });

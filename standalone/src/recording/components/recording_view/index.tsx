@@ -1,18 +1,18 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import './recording_view.scss';
+
 import {GlobalState} from '@mattermost/types/store';
 import {UserProfile} from '@mattermost/types/users';
 import Avatar from 'plugin/components/avatar/avatar';
 import {ParticipantsGrid} from 'plugin/components/expanded_view/participants_grid';
 import ScreenSharePlayer from 'plugin/components/screen_share_player';
-import {logErr} from 'plugin/log';
+import {useScreenShareTrack} from 'plugin/components/use_screen_share_track';
 import {alphaSortSessions, getUserDisplayName, stateSortSessions, untranslatable} from 'plugin/utils';
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import {useIntl} from 'react-intl';
 import {useSelector} from 'react-redux';
-import {CALL_EVENT} from 'src/clients/call';
-import type {ScreenShareTrack, ScreenSharingSession} from 'src/clients/call/types';
 import ScreenIcon from 'src/components/icons/screen_icon';
 import {ReactionStream} from 'src/components/reaction_stream/reaction_stream';
 import Timestamp from 'src/components/timestamp';
@@ -20,13 +20,17 @@ import {callProfileImages} from 'src/recording/selectors';
 import {
     hostIDForCurrentCall,
 } from 'src/selectors';
+import {cameraOnIdsForCurrentCall} from 'src/state/camera_on_ids/selectors';
 import {screenSharingSessionForCurrentCall} from 'src/state/screen_sharing_ids/selectors';
 import {profilesInCurrentCallMap, sessionsInCurrentCall} from 'src/state/session/selectors';
 
+import CameraTiles from './camera_tiles';
+import {getRecordingLayout, orderCameraTiles} from './recording_layout';
+
 const RecordingView = () => {
     const {formatMessage} = useIntl();
-    const [screenTrack, setScreenTrack] = useState<ScreenShareTrack | null>(null);
     const callsClient = window.callsClient;
+    const screenTrack = useScreenShareTrack()?.track ?? null;
     const screenSharingSession = useSelector(screenSharingSessionForCurrentCall);
 
     const profiles = useSelector(profilesInCurrentCallMap);
@@ -34,27 +38,16 @@ const RecordingView = () => {
         .sort(alphaSortSessions(profiles))
         .sort(stateSortSessions(screenSharingSession?.session_id || '', true)));
     const profileImages = useSelector((state: GlobalState) => callProfileImages(state, callsClient?.channelID || ''));
+    const anyCameraOn = useSelector((state: GlobalState) => Object.values(cameraOnIdsForCurrentCall(state)).some(Boolean));
 
     const hostID = useSelector((state: GlobalState) => hostIDForCurrentCall(state));
-
-    useEffect(() => {
-        if (!callsClient) {
-            logErr('callsClient should be defined');
-            return;
-        }
-
-        setScreenTrack(callsClient.getRemoteScreenTrack());
-
-        // One derived sharer, which also clears when sharing stops — the recorder
-        // previously only handled the ON event and never cleared.
-        callsClient.on(CALL_EVENT.SCREEN_SHARING_CHANGED, (session: ScreenSharingSession | null) => {
-            setScreenTrack(session?.track ?? null);
-        });
-    }, [callsClient]);
 
     if (!callsClient) {
         return null;
     }
+
+    const layout = getRecordingLayout({anyCameraOn, sharing: Boolean(screenSharingSession)});
+    const cameraSessions = orderCameraTiles(sessions, (userID) => getUserDisplayName(profiles[userID]), screenSharingSession?.session_id);
 
     const renderScreenSharingPlayer = () => {
         let profile: UserProfile | null = null;
@@ -71,34 +64,18 @@ const RecordingView = () => {
         const msg = `You're viewing ${getUserDisplayName(profile)}'s screen`;
 
         return (
-            <div style={style.screenContainer}>
+            <div className='RecordingView__share'>
                 <ScreenSharePlayer
                     track={screenTrack}
-                    style={style.screenPlayer}
+                    className='RecordingView__sharePlayer'
                     muted={true}
                     autoPlay={true}
                     onClick={(ev) => ev.preventDefault()}
                     controls={false}
                 />
 
-                <div
-                    style={{
-                        position: 'absolute',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        bottom: '24px',
-                        padding: '4px 6px',
-                        borderRadius: '12px',
-                        background: 'rgba(9, 10, 11, 0.72)',
-                        color: '#DDDFE4',
-                        fontSize: '10px',
-                        lineHeight: '12px',
-                    }}
-                >
-                    <ScreenIcon
-                        style={{width: '12px', height: '12px', margin: '0 6px', fill: 'rgba(221, 223, 228, 0.72)'}}
-                    />
+                <div className='RecordingView__sharePill'>
+                    <ScreenIcon/>
                     <span>{msg}</span>
                 </div>
             </div>
@@ -121,14 +98,7 @@ const RecordingView = () => {
         }
 
         return (
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    marginLeft: 'auto',
-                    whiteSpace: 'pre',
-                }}
-            >
+            <div className='RecordingView__speaking'>
                 <Avatar
                     size={20}
                     fontSize={14}
@@ -136,41 +106,58 @@ const RecordingView = () => {
                     borderGlowWidth={3}
                     url={profileImages[speakingProfile.id]}
                 />
-                <span style={{marginLeft: '8px'}}>{getUserDisplayName(speakingProfile)}</span>
-                <span style={{fontWeight: 400}}>{untranslatable(' ')}{formatMessage({defaultMessage: 'is talking…'})}</span>
+                <span className='RecordingView__speakingName'>{getUserDisplayName(speakingProfile)}</span>
+                <span className='RecordingView__speakingLabel'>{untranslatable(' ')}{formatMessage({defaultMessage: 'is talking…'})}</span>
             </div>
         );
     };
 
-    const hasScreenShare = Boolean(screenSharingSession);
+    const hasScreenShare = layout === 'share' || layout === 'share-cameras';
 
     return (
         <div
             id='calls-recording-view'
-            style={style.root}
+            className='RecordingView'
+            data-layout={layout}
         >
-            {!hasScreenShare &&
-            <ParticipantsGrid
-                callID={callsClient.channelID}
-                callHostID={hostID}
-                profiles={profiles}
-                sessions={sessions}
-                profileImages={profileImages}
-            />
-            }
-            {hasScreenShare && renderScreenSharingPlayer()}
+            <div className={`RecordingView__stage RecordingView__stage--${layout}`}>
+                {layout === 'avatars' &&
+                <ParticipantsGrid
+                    callID={callsClient.channelID}
+                    callHostID={hostID}
+                    profiles={profiles}
+                    sessions={sessions}
+                    profileImages={profileImages}
+                />
+                }
+                {layout === 'cameras' &&
+                <CameraTiles
+                    className='RecordingView__cameraGrid'
+                    sessions={cameraSessions}
+                    profileImages={profileImages}
+                    size='large'
+                />
+                }
+                {hasScreenShare && renderScreenSharingPlayer()}
+                {layout === 'share-cameras' &&
+                <CameraTiles
+                    className='RecordingView__cameraStrip'
+                    sessions={cameraSessions}
+                    profileImages={profileImages}
+                    size='small'
+                />
+                }
+            </div>
 
-            <div
-                style={style.footer}
-            >
+            <div className='RecordingView__footer'>
                 <div><Timestamp/></div>
-                <span style={{marginLeft: '4px'}}>
+                <span className='RecordingView__count'>
                     {untranslatable('• ')}{formatMessage({defaultMessage: '{count, plural, =1 {# participant} other {# participants}}'}, {count: sessions.length})}
                 </span>
                 {hasScreenShare && renderSpeaking()}
             </div>
 
-            <div style={style.reactionsContainer}>
+            <div className='RecordingView__reactions'>
                 <ReactionStream/>
             </div>
         </div>
@@ -178,43 +165,3 @@ const RecordingView = () => {
 };
 
 export default RecordingView;
-
-const style = {
-    root: {
-        position: 'absolute',
-        display: 'flex',
-        flexDirection: 'column',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        background: '#1E1E1E',
-        color: 'white',
-    },
-    screenContainer: {
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-        alignItems: 'center',
-        width: '100%',
-        height: 'calc(100vh - 32px)',
-    },
-    screenPlayer: {
-        width: '100%',
-        minHeight: '100%',
-    },
-    reactionsContainer: {
-        position: 'absolute',
-        bottom: '48px',
-    },
-    footer: {
-        display: 'flex',
-        background: '#000000',
-        alignItems: 'center',
-        fontWeight: 600,
-        lineHeight: '20px',
-        fontSize: '14px',
-        padding: '6px',
-    },
-} as Record<string, React.CSSProperties>;

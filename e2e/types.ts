@@ -11,6 +11,11 @@ declare global {
         e2eNotificationsSoundStoppedAt?: number[],
         e2eRingLength?: number,
         e2eCallStateLoaded?: (channelID?: string) => boolean,
+        e2eWebSocket?: {
+            reconnects: number,
+            drop: () => void,
+            restore: () => void,
+        },
         plugins: any,
 
         // Desktop Mocking

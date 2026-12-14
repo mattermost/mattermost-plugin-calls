@@ -154,6 +154,8 @@ webhook:
     - ${MM_URL}/plugins/com.mattermost.calls/livekit-webhook
 logging:
   level: info
+prometheus:
+  port: 6789
 EOF
 
 cat > livekit-sip.yaml <<EOF

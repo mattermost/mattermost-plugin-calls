@@ -33,9 +33,10 @@ export type ReactionButtonRef = {
 
 interface Props {
     isHandRaised: boolean,
+    hideRaiseHand?: boolean,
 }
 
-export const ReactionButton = forwardRef(({isHandRaised}: Props, ref) => {
+export const ReactionButton = forwardRef(({isHandRaised, hideRaiseHand = false}: Props, ref) => {
     const [showPicker, setShowPicker] = useState(false);
     const [showBar, setShowBar] = useState(false);
     const {formatMessage} = useIntl();
@@ -143,26 +144,31 @@ export const ReactionButton = forwardRef(({isHandRaised}: Props, ref) => {
                 </PickerContainer>
             }
             {showBar &&
-                <Bar id={'calls-popout-emoji-bar'}>
-                    <OverlayTrigger
-                        key={'calls-popout-raisehand-button'}
-                        placement='top'
-                        overlay={
-                            <StyledTooltip id={'tooltip-calls-popout-raisehand-button'}>
-                                <div>{raiseHandText}</div>
-                                <Shortcut shortcut={reverseKeyMappings.popout[RAISE_LOWER_HAND][0]}/>
-                            </StyledTooltip>
-                        }
-                    >
-                        <HandsButton
-                            data-testid={isHandRaised ? 'lower-hand-button' : 'raise-hand-button'}
-                            onClick={onRaiseHandToggle}
-                            $active={isHandRaised}
+                <Bar
+                    id={'calls-popout-emoji-bar'}
+                    $compact={hideRaiseHand}
+                >
+                    {!hideRaiseHand && (
+                        <OverlayTrigger
+                            key={'calls-popout-raisehand-button'}
+                            placement='top'
+                            overlay={
+                                <StyledTooltip id={'tooltip-calls-popout-raisehand-button'}>
+                                    <div>{raiseHandText}</div>
+                                    <Shortcut shortcut={reverseKeyMappings.popout[RAISE_LOWER_HAND][0]}/>
+                                </StyledTooltip>
+                            }
                         >
-                            {handIcon}
-                            <HandText>{raiseHandText}</HandText>
-                        </HandsButton>
-                    </OverlayTrigger>
+                            <HandsButton
+                                data-testid={isHandRaised ? 'lower-hand-button' : 'raise-hand-button'}
+                                onClick={onRaiseHandToggle}
+                                $active={isHandRaised}
+                            >
+                                {handIcon}
+                                <HandText>{raiseHandText}</HandText>
+                            </HandsButton>
+                        </OverlayTrigger>
+                    )}
                     <QuickSelectContainer>
                         <QuickSelect
                             emoji={{name: '+1', unified: '1f44d'}}
@@ -290,7 +296,7 @@ const PickerContainer = styled.div`
     }
 `;
 
-const Bar = styled.div`
+const Bar = styled.div<{ $compact?: boolean }>`
     position: absolute;
     z-index: 10;
     top: -68px;
@@ -305,6 +311,12 @@ const Bar = styled.div`
     border-radius: 8px;
     padding: 8px;
     gap: 8px;
+
+    ${({$compact}) => $compact && css`
+        left: 50%;
+        width: max-content;
+        transform: translateX(-50%);
+    `}
 `;
 
 const HandsButton = styled.button<{ $active: boolean }>`
