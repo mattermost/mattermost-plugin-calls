@@ -621,10 +621,7 @@ export default class CallClient extends EventEmitter {
                 logDebug('CallClient: screen share was either cancelled or permissions were denied');
                 return fail('permission-denied');
             }
-            const e = err as Error;
             logErr('CallClient: sharing screen failed', {
-                name: e?.name,
-                message: e?.message,
                 failure: MediaDeviceFailure.getFailure(err),
                 sourceID,
                 withAudio,
@@ -2240,8 +2237,6 @@ export default class CallClient extends EventEmitter {
         }
 
         logErr('CallClient: media device error occurred', {
-            name: err?.name,
-            message: err?.message,
             failure: MediaDeviceFailure.getFailure(err),
             kind,
         }, err);
