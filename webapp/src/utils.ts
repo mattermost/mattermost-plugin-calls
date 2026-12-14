@@ -16,7 +16,7 @@ import {General} from 'mattermost-redux/constants';
 import {getRedirectChannelNameForTeam} from 'mattermost-redux/selectors/entities/channels';
 import {getCurrentRelativeTeamUrl, getCurrentTeamId, getTeam} from 'mattermost-redux/selectors/entities/teams';
 import {IntlShape} from 'react-intl';
-import {parseSemVer} from 'semver-parser';
+import {compareSemVer, parseSemVer} from 'semver-parser';
 import type CallClient from 'src/clients/call';
 import {SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS} from 'src/clients/call/constants';
 import RestClient from 'src/clients/rest';
@@ -394,6 +394,16 @@ export function desktopGTE(major: number, minor: number) {
     }
 
     return version.major > major || version.minor >= minor;
+}
+
+// Desktop 6.4.2 added the optional pluginID to joinCall; earlier versions reject unknown keys.
+export function desktopAcceptsPluginID() {
+    const win = getCallsWindow();
+    if (!win.desktop) {
+        return false;
+    }
+
+    return compareSemVer(win.desktop.version, '6.4.2') >= 0;
 }
 
 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
