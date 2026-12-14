@@ -165,6 +165,7 @@ import {JOIN_CALL, keyToAction} from './shortcuts';
 import {convertStatsToPanels} from './stats';
 import {PhoneCallRequest, PluginRegistry, Store} from './types/mattermost-webapp';
 import {
+    desktopAcceptsPluginID,
     getCallsClient,
     getChannelURL,
     getPluginPath,
@@ -670,6 +671,7 @@ export default class Plugin {
                 channelURL: getChannelURL(store.getState(), channel, getCurrentTeamId(store.getState())),
                 rootID: rootId || '',
                 startingCall: !channelHasCall(store.getState(), channelID),
+                ...(desktopAcceptsPluginID() && {pluginID: pluginId}),
             };
             if (window.desktopAPI?.joinCall) {
                 logDebug('desktopAPI.joinCall');
