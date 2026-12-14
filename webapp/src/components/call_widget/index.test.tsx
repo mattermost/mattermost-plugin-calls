@@ -28,9 +28,10 @@ type StateOptions = {
     sessions?: typeof selfSession[];
     cameraOn?: string[];
     enableDMVideo?: boolean;
+    degradedConnections?: Record<string, 'poor' | 'reconnecting'>;
 };
 
-const makeStore = ({sessions = [selfSession, otherSession], cameraOn = [], enableDMVideo = false}: StateOptions = {}) => createStore(
+const makeStore = ({sessions = [selfSession, otherSession], cameraOn = [], enableDMVideo = false, degradedConnections = {}}: StateOptions = {}) => createStore(
     combineReducers({
         'plugins-com.mattermost.calls': reducer,
         entities: (state = {}) => state,
@@ -40,6 +41,7 @@ const makeStore = ({sessions = [selfSession, otherSession], cameraOn = [], enabl
             sessions: {[CHANNEL_ID]: Object.fromEntries(sessions.map((s) => [s.session_id, s]))},
             cameraOnIDs: {[CHANNEL_ID]: Object.fromEntries(cameraOn.map((id) => [id, true]))},
             callsConfig: {EnableDMVideo: enableDMVideo},
+            connectionQuality: {[CHANNEL_ID]: degradedConnections},
         },
         entities: {
             general: {config: {}, license: {}},
@@ -112,5 +114,21 @@ describe('ConnectedCallWidget', () => {
         expect(props.otherSessions).toEqual([]);
         expect(props.isCameraOn).toBe(true);
         expect(props.isOtherCameraOn).toBe(false);
+    });
+
+    test.each([
+        ['good', {}],
+        ['poor', {'session-id': 'poor'}],
+        ['reconnecting', {'session-id': 'reconnecting'}],
+    ] as const)('passes our own connection state when it is %s', (state, degradedConnections) => {
+        const props = renderWidget({degradedConnections});
+
+        expect(props.ownConnectionState).toBe(state);
+    });
+
+    test('ignores another participant\'s connection state', () => {
+        const props = renderWidget({degradedConnections: {'other-session': 'reconnecting'}});
+
+        expect(props.ownConnectionState).toBe('good');
     });
 });

@@ -152,10 +152,6 @@ export const CallAlertStatesDefault = {
         active: false,
         show: false,
     },
-    degradedCallQuality: {
-        active: false,
-        show: false,
-    },
     audioInputDeviceFallback: {
         active: false,
         show: false,
