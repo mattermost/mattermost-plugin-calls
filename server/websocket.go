@@ -252,6 +252,14 @@ func (p *Plugin) handleJoin(userID, connID, authSessionID string, joinData calls
 	channelID := joinData.ChannelID
 	p.LogDebug("handleJoin", "userID", userID, "connID", connID, "channelID", channelID)
 
+	// A connection can only be part of one call.
+	p.mut.RLock()
+	_, hasSession := p.sessions[connID]
+	p.mut.RUnlock()
+	if hasSession {
+		return fmt.Errorf("session is already connected")
+	}
+
 	// We should go through only if the user has permissions to the requested channel
 	// or if the user is the Calls bot.
 	if !(p.isBot(userID) || p.API.HasPermissionToChannel(userID, channelID, model.PermissionCreatePost)) {

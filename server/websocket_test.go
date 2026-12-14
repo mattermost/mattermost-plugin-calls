@@ -12,6 +12,7 @@ import (
 
 	"github.com/mattermost/mattermost-plugin-calls/server/batching"
 	"github.com/mattermost/mattermost-plugin-calls/server/cluster"
+	"github.com/mattermost/mattermost-plugin-calls/server/db"
 	"github.com/mattermost/mattermost-plugin-calls/server/enterprise"
 
 	serverMocks "github.com/mattermost/mattermost-plugin-calls/server/mocks/github.com/mattermost/mattermost-plugin-calls/server/interfaces"
@@ -528,6 +529,31 @@ func TestHandleJoin(t *testing.T) {
 	mockMetrics.On("ObserveClusterMutexGrabTime", "mutex_call", mock.AnythingOfType("float64"))
 	mockMetrics.On("ObserveClusterMutexLockedTime", "mutex_call", mock.AnythingOfType("float64"))
 	mockMetrics.On("ObserveAppHandlersTime", mock.AnythingOfType("string"), mock.AnythingOfType("float64"))
+
+	t.Run("connection already in a call", func(t *testing.T) {
+		defer ResetTestStore(t, p.store)
+
+		channelID := model.NewId()
+		connID := model.NewId()
+
+		p.mut.Lock()
+		p.sessions[connID] = newUserSession("userID", model.NewId(), connID, model.NewId())
+		p.mut.Unlock()
+		defer func() {
+			p.mut.Lock()
+			delete(p.sessions, connID)
+			p.mut.Unlock()
+		}()
+
+		err := p.handleJoin("userID", connID, "", callsJoinData{
+			CallsClientJoinData: CallsClientJoinData{ChannelID: channelID},
+		})
+		require.EqualError(t, err, "session is already connected")
+
+		call, err := p.store.GetActiveCallByChannelID(channelID, db.GetCallOpts{})
+		require.ErrorIs(t, err, db.ErrNotFound)
+		require.Nil(t, call)
+	})
 
 	t.Run("no batching", func(t *testing.T) {
 		defer mockAPI.AssertExpectations(t)
