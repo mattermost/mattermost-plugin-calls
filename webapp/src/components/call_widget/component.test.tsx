@@ -1314,6 +1314,8 @@ describe('camera video and device controls', () => {
         [CameraError.NotFound, 'No camera found. Try plugging in a camera.'],
         [CameraError.DeviceInUse, 'Your camera is being used by another app.'],
         [CameraError.Disconnected, 'Your camera was disconnected.'],
+        [CameraError.SwitchedBySystem, 'Your camera was turned off to protect your privacy because your computer switched to a different camera.'],
+        [CameraError.SavedCameraNotConnected, "Your previously selected camera isn't connected. Choose a camera to turn on video."],
         [CameraError.Other, 'Unable to turn on your camera.'],
     ])('a %s camera error shows a banner', (err, text) => {
         renderWidget();
@@ -1488,6 +1490,8 @@ describe('camera video and device controls', () => {
             [CameraError.NotFound, 'missing', true],
             [CameraError.DeviceInUse, 'ready', false],
             [CameraError.Disconnected, 'ready', false],
+            [CameraError.SwitchedBySystem, 'ready', false],
+            [CameraError.SavedCameraNotConnected, 'ready', false],
             [CameraError.Other, 'ready', false],
         ])('a %s error while starting ends it as %s', async (err, status, badge) => {
             const user = userEvent.setup();

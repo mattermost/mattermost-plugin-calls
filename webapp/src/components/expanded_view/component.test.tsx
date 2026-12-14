@@ -102,6 +102,8 @@ describe('ExpandedView call client events', () => {
         [CameraError.NotFound, 'cameraNotFound'],
         [CameraError.DeviceInUse, 'cameraInUse'],
         [CameraError.Disconnected, 'cameraDisconnected'],
+        [CameraError.SwitchedBySystem, 'cameraSwitchedBySystem'],
+        [CameraError.SavedCameraNotConnected, 'cameraSavedNotConnected'],
         [CameraError.Other, 'cameraFailed'],
     ])('shows only the %s camera alert for a camera error', (error, alertID) => {
         const {view, callsClient} = mountView();

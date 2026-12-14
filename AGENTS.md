@@ -16,6 +16,20 @@ Mattermost Calls plugin: SIP, voice/video calling, and screen sharing, powered b
 
 Call media never flows through the plugin. The server issues LiveKit tokens and drives the LiveKit server through its admin API (`server/livekit_admin.go`); clients connect to LiveKit directly using `livekit-client` (`webapp/src/clients/call/`). A change to call media usually belongs in the client or in LiveKit config, not in the plugin server.
 
+### Camera device rule
+
+The client never moves the camera to a camera the user didn't pick, and never switches cameras on its own to recover. Another camera can point at something private, and the call may be recorded. When the camera fails, disappears or is moved, turn it off and tell the user why through `CAMERA_ERROR`:
+
+- `CameraError.Disconnected`: the camera was unplugged, or a switch failed or landed on another camera.
+- `CameraError.SwitchedBySystem`: LiveKit moved the camera to another one while the user's camera was still plugged in. The banner says the camera was turned off to protect their privacy.
+- `CameraError.SavedCameraNotConnected`: the user turned the camera on, but their previously selected camera isn't connected. No other camera is turned on in its place; the banner asks them to choose one. Only with no saved camera at all does turn-on use the first camera.
+
+Never fall back to another camera, not even one that was live a moment earlier. The user turns the camera back on themselves.
+
+LiveKit switches cameras by itself in two places: `Room.selectDefaultDevices` follows the OS default on `devicechange`, and `LocalParticipant.handleTrackEnded` recaptures with the track's existing constraints. `CallClient.keepChosenCamera` catches both through `RoomEvent.ActiveDeviceChanged` and turns the camera off at once. Keep that guard in place when changing camera code, and test any new path that could land on a different camera.
+
+While the browser hides device IDs (before camera permission), the browser can open a different camera from the one asked for. `CallClient.publishConfirmedCamera` captures without publishing, checks which camera opened, and publishes only the saved camera. Never publish a capture before you know which camera it is.
+
 Recording and transcription run as separate job containers launched by `server/job_service.go`. The recorder joins a call by loading the standalone recording page in a headless browser, which is why that page authenticates from a URL token rather than a session.
 
 ## Commands

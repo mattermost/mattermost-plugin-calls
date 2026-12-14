@@ -317,6 +317,8 @@ export default function VideoDevicesSettingsSection() {
         case CameraError.DeviceInUse:
             return formatMessage({defaultMessage: 'Your camera is being used by another app. Close that app and try again.'});
         case CameraError.Disconnected:
+        case CameraError.SwitchedBySystem:
+        case CameraError.SavedCameraNotConnected:
             return formatMessage({defaultMessage: 'Camera disconnected.'});
         case CameraError.Other:
             return formatMessage({defaultMessage: 'Couldn\'t start your camera. Try again.'});
