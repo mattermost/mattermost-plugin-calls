@@ -31,7 +31,7 @@
     "emoji-picker-react": "4.22.3",
     "livekit-client": "2.26.3",
     "mattermost-redux": "11.8.0",
-    "media-chrome": "0.21.1",
+    "media-chrome": "4.19.5",
     "motion": "15.0.3",
     "react": "18.2.0",
     "react-dom": "18.2.0",
