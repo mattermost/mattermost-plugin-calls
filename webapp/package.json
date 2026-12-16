@@ -32,7 +32,7 @@
     "livekit-client": "2.26.3",
     "mattermost-redux": "11.8.0",
     "media-chrome": "0.21.1",
-    "motion": "14.14.0",
+    "motion": "15.0.3",
     "react": "18.2.0",
     "react-dom": "18.2.0",
     "react-redux": "8.1.3",

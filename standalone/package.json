@@ -27,7 +27,7 @@
     "core-js": "3.51.0",
     "luxon": "3.7.2",
     "mattermost-redux": "11.8.0",
-    "motion": "14.14.0",
+    "motion": "15.0.3",
     "react": "18.2.0",
     "react-bootstrap": "github:mattermost/react-bootstrap#c6957962364e0818a51bbfd13e89919903b422d6",
     "react-dom": "18.2.0",
