@@ -50,7 +50,7 @@ describe('incomingCalls', () => {
 });
 
 describe('clientConnectingChannelID', () => {
-    const connecting = (data: boolean, cID?: string) => ({type: CLIENT_CONNECTING, data, channelID: cID});
+    const connecting = (data: boolean, cID?: string) => ({type: CLIENT_CONNECTING, data, channelID: cID, phase: 'starting'});
 
     test('records the channel this client is connecting to', () => {
         expect(apply(connecting(true, channelID)).clientConnectingChannelID).toBe(channelID);

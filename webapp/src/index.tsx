@@ -108,7 +108,7 @@ import AudioDevicesSettingsSection from 'src/components/user_settings/audio_devi
 import RaiseHandSettingsSection from 'src/components/user_settings/raise_hand_settings_section';
 import ScreenSharingSettingsSection from 'src/components/user_settings/screen_sharing_settings_section';
 import VideoDevicesSettingsSection from 'src/components/user_settings/video_devices_settings_section';
-import {CALL_EVENT_POST_TYPE, CALL_RECORDING_POST_TYPE, CALL_TRANSCRIPTION_POST_TYPE, DisabledCallsErr} from 'src/constants';
+import {CALL_EVENT_POST_TYPE, CALL_RECORDING_POST_TYPE, CALL_TRANSCRIPTION_POST_TYPE, DisabledCallsErr, LEGACY_DESKTOP_JOIN_TIMEOUT_MS} from 'src/constants';
 import {desktopNotificationHandler} from 'src/desktop_notifications';
 import {
     dialPhoneNumber,
@@ -156,6 +156,7 @@ import {
     channelHasCall,
     channelIDForCurrentCall,
     clientConnecting,
+    connectingPhase,
     defaultEnabled,
     dmVideoEnabled,
     getCallIDsByChannel,
@@ -163,7 +164,6 @@ import {
     hostIDForCallInChannel,
     isCallsAvailable,
     isCloudStarter,
-    isConnecting,
     isInCall,
     isParticipantLimitReached,
 } from './selectors';
@@ -442,9 +442,12 @@ export default class Plugin {
                         return;
                     }
 
-                    // Older core says so in the plugin's header button tooltip. Core's Start call menu replaces that
-                    // button, so say it here.
-                    if (isMinimumServerVersion(getServerVersion(store.getState()), 12, 3)) {
+                    // Before 12.3, core shows the plugin's header button, whose tooltip explains a full call in the
+                    // open channel. Core's Start call menu replaces that button, and the profile popover joins calls in
+                    // other channels, so explain everything else here.
+                    const explainedByTooltip = !isMinimumServerVersion(getServerVersion(store.getState()), 12, 3) &&
+                        channelId === getCurrentChannelId(store.getState());
+                    if (!explainedByTooltip) {
                         store.dispatch(displayParticipantLimitReachedModal());
                     }
                     return;
@@ -518,8 +521,7 @@ export default class Plugin {
                 return;
             }
 
-            // Positional on purpose, see registerCallButtonAction's type: older core drops the arguments it
-            // doesn't know, and keeps today's button.
+            // Positional on purpose: see registerCallButtonAction's type.
             channelHeaderMenuButtonID = registry.registerCallButtonAction(
                 ChannelHeaderButton,
                 ChannelHeaderDropdownButton,
@@ -532,7 +534,7 @@ export default class Plugin {
                 () => store.dispatch(openCallsUserSettings()),
                 isInCall,
                 (channel) => getCallLink(store.getState(), channel),
-                isConnecting,
+                connectingPhase,
                 channelHasCall,
                 isCallsAvailable,
             );
@@ -673,6 +675,14 @@ export default class Plugin {
             }));
         }
 
+        // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
+        let legacyDesktopJoinTimeout: ReturnType<typeof setTimeout> | undefined;
+        const clearLegacyDesktopJoinTimeout = () => {
+            clearTimeout(legacyDesktopJoinTimeout);
+            legacyDesktopJoinTimeout = undefined;
+        };
+        this.unsubscribers.push(clearLegacyDesktopJoinTimeout);
+
         const connectCall = async (channelID: string, title?: string, rootId?: string, phoneSession?: PhoneCallResponse) => {
             const channel = getChannel(store.getState(), channelID);
 
@@ -713,6 +723,14 @@ export default class Plugin {
                 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
                 store.dispatch(setClientConnecting(true, channelID));
                 sendDesktopEvent('calls-join-call', payload);
+
+                // Without an answer, the Start call menu would stay on "Starting call…".
+                clearLegacyDesktopJoinTimeout();
+                legacyDesktopJoinTimeout = setTimeout(() => {
+                    legacyDesktopJoinTimeout = undefined;
+                    logErr('desktop app did not answer calls-join-call');
+                    store.dispatch(setClientConnecting(false));
+                }, LEGACY_DESKTOP_JOIN_TIMEOUT_MS);
                 return;
             }
 
@@ -849,6 +867,7 @@ export default class Plugin {
                 store.dispatch(showScreenSourceModal());
             } else if (ev.data?.type === 'calls-joined-call' && !window.desktopAPI?.joinCall) {
                 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
+                clearLegacyDesktopJoinTimeout();
                 store.dispatch(setClientConnecting(false));
                 handleDesktopJoinedCall(store, ev.data.message);
             } else if (ev.data?.type === 'calls-join-request' && !window.desktopAPI?.onJoinCallRequest) {
@@ -857,6 +876,7 @@ export default class Plugin {
                 store.dispatch(showSwitchCallModal(ev.data.message.callID));
             } else if (ev.data?.type === 'calls-error' && ev.data.message.err === 'client-error' && !window.desktopAPI?.onCallsError) {
                 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
+                clearLegacyDesktopJoinTimeout();
                 store.dispatch(setClientConnecting(false));
                 store.dispatch(displayCallErrorModal(new Error(ev.data.message.errMsg), ev.data.message.callID));
                 endPhoneCallAfterDesktopError(ev.data.message.callID);
@@ -1046,8 +1066,10 @@ export default class Plugin {
 
                     // On Desktop, callsClient lives in the widget renderer so getCallsClient()
                     // is always falsy in the main-window renderer. Guard on channelIDForCurrentCall
-                    // too so we don't wipe clientStateReducer while a call is active.
-                    if (!getCallsClient() && !channelIDForCurrentCall(store.getState())) {
+                    // too so we don't wipe clientStateReducer while a call is active, and on
+                    // clientConnecting so a join still in flight (Desktop's joinCall, a phone call
+                    // being placed) keeps its connecting state and its guard against a second join.
+                    if (!getCallsClient() && !channelIDForCurrentCall(store.getState()) && !clientConnecting(store.getState())) {
                         logDebug('resetting state');
                         store.dispatch(unInitialized());
                     }

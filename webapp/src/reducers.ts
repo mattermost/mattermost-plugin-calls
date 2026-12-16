@@ -733,8 +733,7 @@ const clientConnecting = (state = false, action: { type: string, data: boolean }
     }
 };
 
-// The channel this client is connecting to, or '' when it isn't connecting or the channel isn't known yet (a phone
-// call learns its channel only once the server places it).
+// Also '' while placing a phone call, which learns its channel only once the server places it.
 const clientConnectingChannelID = (state = '', action: { type: string, data: boolean, channelID?: string }) => {
     switch (action.type) {
     case UN_INITIALIZED:
@@ -746,9 +745,8 @@ const clientConnectingChannelID = (state = '', action: { type: string, data: boo
     }
 };
 
-// Whether this client is starting or joining the call it is connecting to, or '' when it isn't connecting. The first
-// phase is kept until connecting ends, so a call this client starts doesn't turn into a join once it appears.
-const clientConnectingPhase = (state: CallConnectingPhase | '' = '', action: { type: string, data: boolean, phase?: CallConnectingPhase }) => {
+// The first phase is kept until connecting ends, so a call this client starts doesn't turn into a join once it appears.
+const clientConnectingPhase = (state: CallConnectingPhase | '' = '', action: { type: string, data: boolean, phase: CallConnectingPhase }) => {
     switch (action.type) {
     case UN_INITIALIZED:
         return '';
@@ -756,7 +754,7 @@ const clientConnectingPhase = (state: CallConnectingPhase | '' = '', action: { t
         if (!action.data) {
             return '';
         }
-        return state || action.phase || 'starting';
+        return state || action.phase;
     default:
         return state;
     }

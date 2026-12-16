@@ -401,5 +401,4 @@ export type CallsDesktopJoinResponse = {
     type?: string;
 }
 
-// Whether this client is starting a new call or joining one already going in the channel, while it connects.
 export type CallConnectingPhase = 'starting' | 'joining';

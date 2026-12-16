@@ -12,6 +12,10 @@ _Avoid_: Joined, active (for the user), ringing (for the caller)
 One connection of a user to a call, from any device. A user can have a session in a call without being **In call** on this client, for example when they joined from mobile.
 _Avoid_: Participant (when the device matters)
 
+**Participant limit**:
+The most **Sessions** a call can hold, set by `MaxCallParticipants`. It counts sessions, as the server does, so a user on two devices counts twice. Code such as `isParticipantLimitReached` keeps the setting's name.
+_Avoid_: User limit
+
 **Connecting**:
 The part of **In call** before this client's connection is established: starting or joining, not yet connected.
 _Avoid_: Loading, pending
