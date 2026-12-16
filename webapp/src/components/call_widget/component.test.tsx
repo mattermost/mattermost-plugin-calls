@@ -152,6 +152,7 @@ const props: Props = {
     isCameraOn: false,
     isOtherCameraOn: false,
     currentSessionID: '',
+    ownConnectionState: 'good',
 };
 
 describe('CallWidget', () => {
@@ -297,6 +298,57 @@ describe('remote audio playback blocked banner', () => {
         await user.click(screen.getByRole('button', {name: /enable audio/i}));
 
         expect(client.startAudio).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('own connection banner', () => {
+    let originalCallsClient: typeof window.callsClient;
+    let client: FakeCallClient;
+
+    const widget = (overrides: Partial<Props>) => (
+        <Provider store={mockStore(stubState(stubChannel))}>
+            <RawIntlProvider value={intl}>
+                <CallWidget
+                    {...props}
+                    {...overrides}
+                />
+            </RawIntlProvider>
+        </Provider>
+    );
+
+    const banner = () => screen.queryByTestId('calls-widget-banner-connection');
+
+    beforeEach(() => {
+        originalCallsClient = window.callsClient;
+        client = installFakeCallClient();
+    });
+
+    afterEach(() => {
+        window.callsClient = originalCallsClient;
+    });
+
+    test.each([
+        ['good', undefined],
+        ['poor', 'Call quality may be degraded due to unstable network conditions.'],
+        ['reconnecting', 'Reconnecting to the call…'],
+    ] as const)('follows your own connection while it is %s', (ownConnectionState, message) => {
+        render(widget({ownConnectionState}));
+
+        expect(banner()?.textContent).toBe(message);
+    });
+
+    test('sits after microphone alerts and before other alerts', () => {
+        render(widget({ownConnectionState: 'poor'}));
+
+        act(() => client.emit(CALL_EVENT.ERROR, AudioInputPermissionsErr));
+        act(() => client.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audioinput', label: 'Headset'}));
+
+        const banners = screen.getAllByTestId(/^calls-widget-banner-(alert|connection)$/).map((element) => element.textContent);
+        expect(banners).toEqual([
+            expect.stringContaining('Allow microphone access to Mattermost.'),
+            expect.stringContaining('Call quality may be degraded due to unstable network conditions.'),
+            expect.stringContaining('The audio input device has changed to Headset.'),
+        ]);
     });
 });
 
@@ -1314,6 +1366,8 @@ describe('camera video and device controls', () => {
         [CameraError.NotFound, 'No camera found. Try plugging in a camera.'],
         [CameraError.DeviceInUse, 'Your camera is being used by another app.'],
         [CameraError.Disconnected, 'Your camera was disconnected.'],
+        [CameraError.SwitchedBySystem, 'Your camera was turned off to protect your privacy because your computer switched to a different camera.'],
+        [CameraError.SavedCameraNotConnected, "Your previously selected camera isn't connected. Choose a camera to turn on video."],
         [CameraError.Other, 'Unable to turn on your camera.'],
     ])('a %s camera error shows a banner', (err, text) => {
         renderWidget();
@@ -1488,6 +1542,8 @@ describe('camera video and device controls', () => {
             [CameraError.NotFound, 'missing', true],
             [CameraError.DeviceInUse, 'ready', false],
             [CameraError.Disconnected, 'ready', false],
+            [CameraError.SwitchedBySystem, 'ready', false],
+            [CameraError.SavedCameraNotConnected, 'ready', false],
             [CameraError.Other, 'ready', false],
         ])('a %s error while starting ends it as %s', async (err, status, badge) => {
             const user = userEvent.setup();

@@ -48,6 +48,8 @@ export const CAMERA_ERROR_ALERT_IDS: Record<CameraError, CallAlertID> = {
     [CameraError.NotFound]: 'cameraNotFound',
     [CameraError.DeviceInUse]: 'cameraInUse',
     [CameraError.Disconnected]: 'cameraDisconnected',
+    [CameraError.SwitchedBySystem]: 'cameraSwitchedBySystem',
+    [CameraError.SavedCameraNotConnected]: 'cameraSavedNotConnected',
     [CameraError.Other]: 'cameraFailed',
 };
 
