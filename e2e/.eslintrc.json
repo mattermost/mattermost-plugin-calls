@@ -1,5 +1,16 @@
 {
   "extends": [
     "../webapp/.eslintrc.json"
-  ]
+  ],
+  "rules": {
+    "@typescript-eslint/ban-types": "off",
+    "@typescript-eslint/indent": "off",
+    "indent": [
+      2,
+      4,
+      {
+        "SwitchCase": 0
+      }
+    ]
+  }
 }
