@@ -396,3 +396,6 @@ export type CallsDesktopJoinResponse = {
     // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
     type?: string;
 }
+
+// Whether this client is starting a new call or joining one already going in the channel, while it connects.
+export type CallConnectingPhase = 'starting' | 'joining';

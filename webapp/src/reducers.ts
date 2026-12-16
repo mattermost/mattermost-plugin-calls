@@ -22,6 +22,7 @@ import {
 import {ActionLocalSessionClose} from 'src/state/session/actions';
 import {reducer as sessions} from 'src/state/session/reducer';
 import {
+    CallConnectingPhase,
     CallsConfig,
     CallsConfigDefault,
     CallsUserPreferences,
@@ -745,6 +746,22 @@ const clientConnectingChannelID = (state = '', action: { type: string, data: boo
     }
 };
 
+// Whether this client is starting or joining the call it is connecting to, or '' when it isn't connecting. The first
+// phase is kept until connecting ends, so a call this client starts doesn't turn into a join once it appears.
+const clientConnectingPhase = (state: CallConnectingPhase | '' = '', action: { type: string, data: boolean, phase?: CallConnectingPhase }) => {
+    switch (action.type) {
+    case UN_INITIALIZED:
+        return '';
+    case CLIENT_CONNECTING:
+        if (!action.data) {
+            return '';
+        }
+        return state || action.phase || 'starting';
+    default:
+        return state;
+    }
+};
+
 type hostControlNoticeAction = {
     type: string;
     data: HostControlNotice;
@@ -855,6 +872,7 @@ const rootReducer = combineReducers({
     liveCaptions,
     clientConnecting,
     clientConnectingChannelID,
+    clientConnectingPhase,
     hostControlNotices,
 });
 

@@ -6,7 +6,7 @@ import {GlobalState} from '@mattermost/types/store';
 
 import CallClient from './clients/call/call_client';
 import {pluginId} from './manifest';
-import {hasPermissionsToEnableCalls, isConnecting, isInCall, isLimitRestricted, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
+import {hasPermissionsToEnableCalls, isCallsAvailable, isConnecting, isInCall, isLimitRestricted, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -150,6 +150,9 @@ describe('call state for the Start call menu', () => {
     type PluginState = {
         clientConnecting?: boolean;
         clientConnectingChannelID?: string;
+        clientConnectingPhase?: '' | 'starting' | 'joining';
+        channels?: Record<string, {enabled?: boolean}>;
+        callsConfig?: {GroupCallsAllowed: boolean};
         clientStateReducer?: {channelID: string, sessionID: string} | null;
         sessions?: Record<string, Record<string, {session_id: string, user_id: string}>>;
     };
@@ -170,6 +173,9 @@ describe('call state for the Start call menu', () => {
         [`plugins-${pluginId}`]: {
             clientConnecting: false,
             clientConnectingChannelID: '',
+            clientConnectingPhase: '',
+            channels: {},
+            callsConfig: {GroupCallsAllowed: true},
             clientStateReducer: null,
             sessions: {},
             ...plugin,
@@ -214,8 +220,13 @@ describe('call state for the Start call menu', () => {
     });
 
     describe('isConnecting', () => {
-        test('is true while this client is connecting to a call in the channel', () => {
-            expect(isConnecting(makeCallState({clientConnecting: true, clientConnectingChannelID: CHANNEL_ID}), CHANNEL_ID)).toBe(true);
+        test('is the phase while this client is connecting to a call in the channel', () => {
+            expect(isConnecting(makeCallState({clientConnecting: true, clientConnectingChannelID: CHANNEL_ID, clientConnectingPhase: 'joining'}), CHANNEL_ID)).toBe('joining');
+            expect(isConnecting(makeCallState({clientConnecting: true, clientConnectingChannelID: CHANNEL_ID, clientConnectingPhase: 'starting'}), CHANNEL_ID)).toBe('starting');
+        });
+
+        test('counts connecting with no phase recorded as starting', () => {
+            expect(isConnecting(makeCallState({clientConnecting: true, clientConnectingChannelID: CHANNEL_ID}), CHANNEL_ID)).toBe('starting');
         });
 
         test('is false while connecting to a call in another channel', () => {
@@ -225,6 +236,30 @@ describe('call state for the Start call menu', () => {
         test('is false once connected', () => {
             setCallsClientChannel(CHANNEL_ID);
             expect(isConnecting(makeCallState({clientConnecting: false, clientConnectingChannelID: ''}), CHANNEL_ID)).toBe(false);
+        });
+    });
+
+    describe('isCallsAvailable', () => {
+        const dm = {id: CHANNEL_ID, type: 'D' as ChannelType};
+        const channel = {id: CHANNEL_ID, type: 'O' as ChannelType};
+
+        test('is true in any channel where calls are on and group calls are allowed', () => {
+            expect(isCallsAvailable(makeCallState(), dm)).toBe(true);
+            expect(isCallsAvailable(makeCallState(), channel)).toBe(true);
+        });
+
+        test('is false where calls are turned off in the channel', () => {
+            expect(isCallsAvailable(makeCallState({channels: {[CHANNEL_ID]: {enabled: false}}}), dm)).toBe(false);
+        });
+
+        test('allows only DMs when the license does not allow group calls', () => {
+            const state = makeCallState({callsConfig: {GroupCallsAllowed: false}});
+            expect(isCallsAvailable(state, dm)).toBe(true);
+            expect(isCallsAvailable(state, channel)).toBe(false);
+        });
+
+        test('allows a DM that does not exist yet', () => {
+            expect(isCallsAvailable(makeCallState({callsConfig: {GroupCallsAllowed: false}}), {id: '', type: 'D'})).toBe(true);
         });
     });
 });

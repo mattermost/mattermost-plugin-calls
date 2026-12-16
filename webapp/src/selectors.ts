@@ -44,6 +44,7 @@ import {
     sessionsInCurrentCall,
 } from 'src/state/session/selectors';
 import {
+    CallConnectingPhase,
     CallJobReduxState,
     CallsConfig,
     CallsUserPreferences,
@@ -54,7 +55,7 @@ import {
     LiveCaptions,
     PhoneCallProps,
 } from 'src/types/types';
-import {getCallsClientInitTime, getChannelURL, getUserIdFromDM} from 'src/utils';
+import {getCallsClientInitTime, getChannelURL, getUserIdFromDM, isDMChannel} from 'src/utils';
 
 export {channelIDForCurrentCall};
 
@@ -617,18 +618,33 @@ export const clientConnectingChannelID = (state: GlobalState) => {
     return pluginReduxStore(state).clientConnectingChannelID;
 };
 
-// isInCall and isConnecting feed core's Start call menu through registerCallButtonAction. Core runs them on every store
-// update, so they stay cheap and return booleans.
+export const clientConnectingPhase = (state: GlobalState) => {
+    return pluginReduxStore(state).clientConnectingPhase;
+};
 
-// isConnecting is true while this client is starting or joining a call in the channel and hasn't connected yet.
-export const isConnecting = (state: GlobalState, channelId: string): boolean => {
-    return clientConnecting(state) && clientConnectingChannelID(state) === channelId;
+// isInCall, isConnecting, channelHasCall and isCallsAvailable feed core's Start call menu through
+// registerCallButtonAction. Core runs them on every store update, so they stay cheap and return primitives.
+
+// isConnecting is whether this client is starting or joining a call in the channel that hasn't connected yet, or
+// false when it isn't connecting there.
+export const isConnecting = (state: GlobalState, channelId: string): CallConnectingPhase | false => {
+    if (!clientConnecting(state) || clientConnectingChannelID(state) !== channelId) {
+        return false;
+    }
+    return clientConnectingPhase(state) || 'starting';
 };
 
 // isInCall is true while this client is connecting to, waiting for an answer in, or connected to a call in the
 // channel. It looks only at this client's own connection, so a call the user joined from another device doesn't count.
 export const isInCall = (state: GlobalState, channelId: string): boolean => {
-    return channelIDForCurrentCall(state) === channelId || isConnecting(state, channelId);
+    return channelIDForCurrentCall(state) === channelId || Boolean(isConnecting(state, channelId));
+};
+
+// isCallsAvailable is whether Calls can run in the channel at all: calls aren't turned off there, and the license
+// allows calls in it, as group calls need a license that allows them. The channel's id is empty for a DM that doesn't
+// exist yet. Test mode doesn't count, so a click can explain it.
+export const isCallsAvailable = (state: GlobalState, channel: Pick<Channel, 'id' | 'type'>): boolean => {
+    return !callsExplicitlyDisabled(state, channel.id) && (isDMChannel(channel) || areGroupCallsAllowed(state));
 };
 
 export const callsVersionInfo = (state: GlobalState): CallsVersionInfo =>

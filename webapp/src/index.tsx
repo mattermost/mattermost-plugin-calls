@@ -161,6 +161,7 @@ import {
     getCallIDsByChannel,
     hasPermissionsToEnableCalls,
     hostIDForCallInChannel,
+    isCallsAvailable,
     isCloudStarter,
     isConnecting,
     isInCall,
@@ -531,6 +532,8 @@ export default class Plugin {
                 isInCall,
                 (channel) => getCallLink(store.getState(), channel),
                 isConnecting,
+                channelHasCall,
+                isCallsAvailable,
             );
         };
 

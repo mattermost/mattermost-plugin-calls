@@ -30,6 +30,7 @@ import {logDebug, logErr} from 'src/log';
 import {getPhoneCallProps, withoutSIPSessions} from 'src/phone_utils';
 import {
     callDismissedNotification,
+    channelHasCall,
     dmCalleeAnsweredAtForCurrentCall,
     getCallIDForChannel,
     getCallIDForCurrentCall,
@@ -47,7 +48,7 @@ import {screenSharingCleared, userScreenShared} from 'src/state/screen_sharing_i
 import {callEnded, getSessionsMapFromSessions, sessionsReceived, userJoined, userLeft} from 'src/state/session/actions';
 import {numSessionsInCallInChannel} from 'src/state/session/selectors';
 import {Store} from 'src/types/mattermost-webapp';
-import {CallsConfig, CallsStats, CallsVersionInfo, ChannelType, PhoneCallState} from 'src/types/types';
+import {CallConnectingPhase, CallsConfig, CallsStats, CallsVersionInfo, ChannelType, PhoneCallState} from 'src/types/types';
 import {
     getCallsClientSessionID,
     getCallsWindow,
@@ -789,11 +790,15 @@ export const syncChannelsCallState = (channels: CallChannelState[], {skipChannel
     };
 };
 
-export const setClientConnecting = (value: boolean, channelID?: string) => (dispatch: Dispatch) => {
+// The phase is read when connecting begins: a call already going in the channel is joined, and anything else, a phone
+// call whose channel isn't known yet included, is started.
+export const setClientConnecting = (value: boolean, channelID?: string) => (dispatch: Dispatch, getState: GetStateFunc) => {
+    const phase: CallConnectingPhase = channelID && channelHasCall(getState(), channelID) ? 'joining' : 'starting';
     dispatch({
         type: CLIENT_CONNECTING,
         data: value,
         channelID,
+        phase,
     });
 };
 

@@ -69,6 +69,27 @@ describe('clientConnectingChannelID', () => {
     });
 });
 
+describe('clientConnectingPhase', () => {
+    const connecting = (data: boolean, phase?: 'starting' | 'joining') => ({type: CLIENT_CONNECTING, data, channelID, phase});
+
+    test('records whether connecting began by starting or joining', () => {
+        expect(apply(connecting(true, 'joining')).clientConnectingPhase).toBe('joining');
+        expect(apply(connecting(true, 'starting')).clientConnectingPhase).toBe('starting');
+    });
+
+    test('keeps the first phase until connecting ends, so a call this client starts does not turn into a join', () => {
+        expect(apply(connecting(true, 'starting'), connecting(true, 'joining')).clientConnectingPhase).toBe('starting');
+    });
+
+    test('clears once connecting ends', () => {
+        expect(apply(connecting(true, 'joining'), connecting(false)).clientConnectingPhase).toBe('');
+    });
+
+    test('clears on uninitialize', () => {
+        expect(apply(connecting(true, 'joining'), unInitialized()).clientConnectingPhase).toBe('');
+    });
+});
+
 describe('recordings', () => {
     const recordingState = (cID: string) => ({
         type: CALL_RECORDING_STATE,

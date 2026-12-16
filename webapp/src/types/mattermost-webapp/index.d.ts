@@ -10,7 +10,7 @@ import {PluginSiteStatsHandler} from '@mattermost/types/store/plugin';
 import {ActionFuncAsync} from 'mattermost-redux/types/actions';
 import {Store as BaseStore} from 'redux';
 import {ThunkDispatch} from 'redux-thunk';
-import {RealNewPostMessageProps} from 'src/types/types';
+import {CallConnectingPhase, RealNewPostMessageProps} from 'src/types/types';
 
 export type Translations = {
     [key: string]: string;
@@ -87,7 +87,9 @@ export interface PluginRegistry {
         callSettingsAction?: () => void,
         isInCall?: (state: GlobalState, channelId: string) => boolean,
         getCallLink?: (channel: Channel) => string,
-        isConnecting?: (state: GlobalState, channelId: string) => boolean,
+        isConnecting?: (state: GlobalState, channelId: string) => CallConnectingPhase | false,
+        channelHasCall?: (state: GlobalState, channelId: string) => boolean,
+        isCallsAvailable?: (state: GlobalState, channel: Pick<Channel, 'id' | 'type'>) => boolean,
     );
 
     unregisterComponent(componentID: string);

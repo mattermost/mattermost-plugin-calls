@@ -13,7 +13,7 @@ import RaiseHandSettingsSection from 'src/components/user_settings/raise_hand_se
 import ScreenSharingSettingsSection from 'src/components/user_settings/screen_sharing_settings_section';
 import VideoDevicesSettingsSection from 'src/components/user_settings/video_devices_settings_section';
 import reducer from 'src/reducers';
-import {isConnecting, isInCall} from 'src/selectors';
+import {channelHasCall, isCallsAvailable, isConnecting, isInCall} from 'src/selectors';
 import {userCameraOff, userCameraOn} from 'src/state/camera_on_ids/actions';
 import {PluginRegistry, Store} from 'src/types/mattermost-webapp';
 
@@ -252,6 +252,8 @@ describe('Plugin', () => {
         const IS_IN_CALL = 7;
         const GET_CALL_LINK = 8;
         const IS_CONNECTING = 9;
+        const CHANNEL_HAS_CALL = 10;
+        const IS_CALLS_AVAILABLE = 11;
 
         const registeredArgs = (state = makeState(false)) => {
             const registry = makeRegistry();
@@ -263,15 +265,17 @@ describe('Plugin', () => {
 
         test('registers positionally, with every core 12.3 argument', () => {
             const {args} = registeredArgs();
-            expect(args).toHaveLength(10);
+            expect(args).toHaveLength(12);
             expect(typeof args[START_CALL_ACTION]).toBe('function');
             expect(typeof args[START_PHONE_CALL_ACTION]).toBe('function');
         });
 
-        test('passes the in-call and connecting selectors', () => {
+        test('passes the in-call, connecting, call and availability selectors', () => {
             const {args} = registeredArgs();
             expect(args[IS_IN_CALL]).toBe(isInCall);
             expect(args[IS_CONNECTING]).toBe(isConnecting);
+            expect(args[CHANNEL_HAS_CALL]).toBe(channelHasCall);
+            expect(args[IS_CALLS_AVAILABLE]).toBe(isCallsAvailable);
         });
 
         test('builds the call link from the current state', () => {
