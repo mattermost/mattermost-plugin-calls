@@ -123,7 +123,8 @@ test.describe('join call', {tag: '@livekit'}, () => {
         await userADevPage.leaveFromWidget();
         await expect(userAPage.locator('#calls-widget')).toBeHidden();
 
-        // We then verify that call button is disabled if the other user is already in a call with us.
+        // We then verify that the profile popover's call button offers to join when the other user is already in a
+        // call with us. It opens the call menu rather than being disabled.
         await userBPage.startCall();
 
         // Wait for userA's Redux to receive the call-start WS event for this channel.
@@ -139,12 +140,13 @@ test.describe('join call', {tag: '@livekit'}, () => {
 
         await userAPage.locator('.post__header').locator('button.user-popover').last().click();
         await expect(userAPage.locator('div.user-profile-popover')).toBeVisible();
-        await expect(userAPage.locator('div.user-profile-popover').locator('#startCallButton')).toBeDisabled();
+        await expect(userAPage.locator('div.user-profile-popover').locator('#startCallButton')).toHaveAccessibleName('Join call');
         await userAPage.locator('button.closeButtonRelativePosition').click();
 
         await userBPage.leaveCall();
 
-        // We also verify that call button is disabled if we are already in a call with the other user.
+        // We also verify that the profile popover's call button says we're in the call when we are already in a call
+        // with the other user.
         await userADevPage.startCall();
 
         // We have both users send a message so it's much easier to
@@ -156,7 +158,7 @@ test.describe('join call', {tag: '@livekit'}, () => {
 
         await userAPage.locator('.post__header').locator('button.user-popover').last().click();
         await expect(userAPage.locator('div.user-profile-popover')).toBeVisible();
-        await expect(userAPage.locator('div.user-profile-popover').locator('#startCallButton')).toBeDisabled();
+        await expect(userAPage.locator('div.user-profile-popover').locator('#startCallButton')).toHaveAccessibleName('In call');
         await userAPage.locator('button.closeButtonRelativePosition').click();
 
         await userADevPage.leaveCall();

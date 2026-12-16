@@ -3,7 +3,7 @@
 
 import {expect, test} from '@playwright/test';
 
-import {adminState, baseURL} from '../constants';
+import {adminState, baseURL, channelHeaderCallButton} from '../constants';
 import PlaywrightDevPage from '../page';
 import {getUserStoragesForTest} from '../utils';
 
@@ -88,7 +88,7 @@ test.describe('livekit framework smoke', {tag: '@livekit-smoke'}, () => {
             await devPage.goto();
 
             // Click the channel header start-call button.
-            const startCallButton = page.locator('#calls-join-button');
+            const startCallButton = page.locator(channelHeaderCallButton);
             await expect(startCallButton).toBeVisible();
             await startCallButton.click();
 
