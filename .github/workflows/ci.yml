@@ -15,7 +15,7 @@ jobs:
   plugin-ci:
     uses: mattermost/actions-workflows/.github/workflows/plugin-ci.yml@272673760d066687d90a736efe61ed68c8644e2e
     with:
-      golangci-lint-version: "v2.15.0"
+      golangci-lint-version: "v2.16.0"
       go-version-file: .go-version
     secrets: inherit
 
@@ -113,7 +113,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          version: v2.16.0
           args: --timeout 5m
           working-directory: ./lt
       - name: mattermost-govet
