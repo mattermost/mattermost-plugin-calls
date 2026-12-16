@@ -68,12 +68,12 @@
     "@types/react-bootstrap": "0.32.37",
     "@types/react-dom": "18.2.18",
     "@types/react-router-dom": "5.3.3",
-    "babel-loader": "8.4.1",
+    "babel-loader": "10.1.1",
     "babel-plugin-formatjs": "10.5.41",
     "babel-plugin-styled-components": "2.4.0",
     "babel-plugin-typescript-to-proptypes": "2.1.0",
     "canvas": "file:test_stubs/canvas",
-    "css-loader": "5.2.7",
+    "css-loader": "7.1.5",
     "eslint": "8.57.1",
     "eslint-import-resolver-webpack": "0.13.11",
     "eslint-plugin-formatjs": "4.13.0",
@@ -94,12 +94,12 @@
     "react-intl": "6.8.9",
     "redux-thunk": "3.1.0",
     "sass": "1.109.0",
-    "sass-loader": "13.3.3",
-    "style-loader": "3.3.4",
+    "sass-loader": "17.1.1",
+    "style-loader": "4.0.0",
     "terser-webpack-plugin": "5.6.1",
     "typescript": "6.0.3",
     "webpack": "5.113.0",
-    "webpack-cli": "4.10.0"
+    "webpack-cli": "7.3.3"
   },
   "overrides": {
     "@formatjs/intl": {
