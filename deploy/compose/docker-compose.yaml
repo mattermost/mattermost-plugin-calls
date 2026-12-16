@@ -16,7 +16,7 @@
 
 services:
   livekit:
-    image: livekit/livekit-server:v1.13.10
+    image: livekit/livekit-server:v1.14.0
     restart: unless-stopped
     command: --config /etc/livekit.yaml
     ports:
@@ -30,7 +30,7 @@ services:
   # renews a Let's Encrypt certificate for LIVEKIT_DOMAIN automatically.
   # Media (7881/7882) is DTLS-SRTP and does not pass through this proxy.
   caddy:
-    image: caddy:2.10-alpine
+    image: caddy:2.11-alpine
     restart: unless-stopped
     ports:
       - "80:80"
@@ -48,7 +48,7 @@ services:
   # (`./setup.sh ... --sip` sets COMPOSE_PROFILES=sip in .env). Not exposed
   # outside the compose network. Do not point this at Mattermost's Redis.
   redis:
-    image: redis:8.10.2-alpine
+    image: redis:8.12.2-alpine
     profiles: ["sip"]
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]

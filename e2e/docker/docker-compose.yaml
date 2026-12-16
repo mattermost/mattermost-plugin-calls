@@ -38,7 +38,7 @@ services:
   livekit:
     # The FIPS e2e job overrides the LiveKit, Redis and SIP images with
     # Chainguard FIPS builds.
-    image: ${IMAGE_LIVEKIT:-livekit/livekit-server:v1.13.10}
+    image: ${IMAGE_LIVEKIT:-livekit/livekit-server:v1.14.0}
     restart: on-failure
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml
@@ -57,7 +57,7 @@ services:
   # Dedicated Redis for the LiveKit <-> SIP PSRPC bus (see the design note in the
   # dev compose, dev/docker-compose.livekit.yaml, for why it isn't shared with anything else).
   redis:
-    image: ${IMAGE_REDIS:-redis:8.10.2-alpine}
+    image: ${IMAGE_REDIS:-redis:8.12.2-alpine}
     restart: on-failure
     networks:
       default:

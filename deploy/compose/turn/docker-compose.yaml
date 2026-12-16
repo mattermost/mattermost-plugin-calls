@@ -11,7 +11,7 @@
 # readable by uid 65534 (setup.sh and renew-hook.sh arrange this).
 services:
   coturn:
-    image: coturn/coturn:4.18.0-r0
+    image: coturn/coturn:4.19.2-r0
     container_name: coturn
     restart: unless-stopped
     network_mode: host
