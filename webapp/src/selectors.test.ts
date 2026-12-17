@@ -236,6 +236,10 @@ describe('call state for the Start call menu', () => {
         test('is false for a channel with no id while not connecting', () => {
             expect(connectingPhase(makeCallState(), '')).toBe(false);
         });
+
+        test('is false for a channel with no id while placing a phone call, whose channel isn\'t known yet', () => {
+            expect(connectingPhase(makeCallState({connectingCall: {channelID: null, phase: 'starting'}}), '')).toBe(false);
+        });
     });
 
     describe('clientConnecting', () => {

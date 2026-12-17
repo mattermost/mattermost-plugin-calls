@@ -442,14 +442,7 @@ export default class Plugin {
                         return;
                     }
 
-                    // Before 12.3, core shows the plugin's header button, whose tooltip explains a full call in the
-                    // open channel. Core's Start call menu replaces that button, and the profile popover joins calls in
-                    // other channels, so explain everything else here.
-                    const explainedByTooltip = !isMinimumServerVersion(getServerVersion(store.getState()), 12, 3) &&
-                        channelId === getCurrentChannelId(store.getState());
-                    if (!explainedByTooltip) {
-                        store.dispatch(displayParticipantLimitReachedModal());
-                    }
+                    store.dispatch(displayParticipantLimitReachedModal());
                     return;
                 }
 
@@ -526,6 +519,16 @@ export default class Plugin {
                 ChannelHeaderButton,
                 ChannelHeaderDropdownButton,
                 async (channel) => {
+                    // Before 12.3 this is the plugin's header button, whose tooltip already explains a full call in the
+                    // open channel. On Cloud Starter that tooltip offers the free trial, which the click opens.
+                    const state = store.getState();
+                    const fullCallExplainedByTooltip = !isMinimumServerVersion(getServerVersion(state), 12, 3) &&
+                        channel.id === getCurrentChannelId(state) &&
+                        isParticipantLimitReached(state, channel.id) &&
+                        !isCloudStarter(state);
+                    if (fullCallExplainedByTooltip) {
+                        return;
+                    }
                     joinCall(channel.id, channel.team_id);
                 },
                 ChannelHeaderIcon,

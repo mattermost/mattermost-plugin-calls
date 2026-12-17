@@ -18,6 +18,7 @@ import VideoDevicesSettingsSection from 'src/components/user_settings/video_devi
 import {LEGACY_DESKTOP_JOIN_TIMEOUT_MS} from 'src/constants';
 import reducer from 'src/reducers';
 import {channelHasCall, connectingPhase, isCallsAvailable, isInCall} from 'src/selectors';
+import {isMac} from 'src/shortcuts';
 import {userCameraOff, userCameraOn} from 'src/state/camera_on_ids/actions';
 import {unInitialized} from 'src/state/session/actions';
 import {PluginRegistry, Store} from 'src/types/mattermost-webapp';
@@ -40,6 +41,7 @@ jest.mock('src/clients/call', () => ({
 
 jest.mock('src/actions', () => ({
     ...jest.requireActual('src/actions'),
+    displayFreeTrial: jest.fn(() => ({type: 'mock/displayFreeTrial'})),
     displayParticipantLimitReachedModal: jest.fn(() => ({type: 'mock/displayParticipantLimitReachedModal'})),
     setClientConnecting: jest.fn((value: boolean, channelID?: string) => ({type: 'mock/setClientConnecting', value, channelID})),
 }));
@@ -379,6 +381,31 @@ describe('Plugin', () => {
             const store = await startCall(makeFullCallState('12.2.0', CHANNEL_ID));
 
             expect(store.dispatch).not.toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('offers the free trial from the full header button on Cloud Starter before core 12.3', async () => {
+            const state = makeFullCallState('12.2.0', CHANNEL_ID);
+            const writable = state as unknown as {
+                entities: {general: {license: Record<string, string>}},
+                'plugins-com.mattermost.calls': {callsConfig: {sku_short_name: string}},
+            };
+            writable.entities.general.license = {Cloud: 'true'};
+            writable['plugins-com.mattermost.calls'].callsConfig.sku_short_name = 'starter';
+
+            const store = await startCall(state);
+
+            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayFreeTrial'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('explains a full call in the open channel before core 12.3 when joined by the shortcut', async () => {
+            const store = makeStore(makeFullCallState('12.2.0', CHANNEL_ID));
+            initializePlugin(plugin, makeRegistry(), store);
+
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 's', code: 'KeyS', altKey: true, metaKey: isMac(), ctrlKey: !isMac()}));
+
+            await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'}));
             expect(CallClient).not.toHaveBeenCalled();
         });
 

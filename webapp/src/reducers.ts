@@ -740,7 +740,7 @@ const connectingCall = (state: ConnectingCall | null = null, action: clientConne
         if (!action.data) {
             return null;
         }
-        return {channelID: action.channelID ?? '', phase: state?.phase ?? action.phase};
+        return {channelID: action.channelID ?? null, phase: state?.phase ?? action.phase};
     default:
         return state;
     }

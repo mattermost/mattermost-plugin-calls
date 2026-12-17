@@ -63,7 +63,7 @@ describe('connectingCall', () => {
     });
 
     test('has no channel while placing a phone call', () => {
-        expect(apply(connecting(true)).connectingCall).toEqual({channelID: '', phase: 'starting'});
+        expect(apply(connecting(true)).connectingCall).toEqual({channelID: null, phase: 'starting'});
     });
 
     test('picks up the channel once a phone call is placed, keeping the phase', () => {

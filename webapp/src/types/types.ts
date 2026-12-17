@@ -403,8 +403,9 @@ export type CallsDesktopJoinResponse = {
 
 export type CallConnectingPhase = 'starting' | 'joining';
 
-// channelID is '' while placing a phone call, which learns its channel only once the server places it.
+// channelID is null while placing a phone call, which learns its channel only once the server places it. It isn't '',
+// which core passes for a direct message that doesn't exist yet.
 export type ConnectingCall = {
-    channelID: string;
+    channelID: string | null;
     phase: CallConnectingPhase;
 };
