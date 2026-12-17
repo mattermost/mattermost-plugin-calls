@@ -599,6 +599,116 @@ func TestHandleLiveKitSIPParticipant(t *testing.T) {
 		}))
 	})
 
+	abortedEvent := func(channelID, identity string, reason ...livekit.DisconnectReason) *livekit.WebhookEvent {
+		r := livekit.DisconnectReason_USER_REJECTED
+		if len(reason) > 0 {
+			r = reason[0]
+		}
+		return &livekit.WebhookEvent{
+			Event: "participant_connection_aborted",
+			Room:  &livekit.Room{Name: channelID},
+			Participant: &livekit.ParticipantInfo{
+				Sid:              model.NewId(),
+				Identity:         identity,
+				Kind:             livekit.ParticipantInfo_SIP,
+				DisconnectReason: r,
+			},
+		}
+	}
+
+	t.Run("SIP connection aborted without a session ends the phone call as declined", func(t *testing.T) {
+		p, mockAPI, mockMetrics := setupPlugin(t)
+		defer ResetTestStore(t, p.store)
+
+		botID := model.NewId()
+		p.botID = botID
+
+		channelID := model.NewId()
+		postID := model.NewId()
+		call := createActiveCall(t, p, channelID, postID)
+		call.Props.PhoneNumber = "+14155551234"
+		require.NoError(t, p.store.UpdateCall(call))
+
+		require.NoError(t, p.store.CreateCallSession(&public.CallSession{
+			ID: model.NewId(), CallID: call.ID, UserID: model.NewId(), JoinAt: time.Now().UnixMilli(),
+		}))
+
+		setupLock(mockAPI, mockMetrics, channelID)
+		mockAPI.On("GetChannel", channelID).Return(&model.Channel{Id: channelID, Type: model.ChannelTypeDirect}, nil)
+		mockAPI.On("GetChannelMembers", channelID, 0, 10).Return(model.ChannelMembers{{ChannelId: channelID, UserId: botID}}, nil)
+		mockAPI.On("GetUsersInChannel", channelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{{Id: botID, Username: "calls"}}, nil)
+		mockAPI.On("UpdatePost", mock.MatchedBy(func(post *model.Post) bool {
+			return post.Id == postID && post.GetProp("call_status") == callStatusDeclined
+		})).Return(&model.Post{Id: postID}, nil).Once()
+
+		apiRouter := p.newAPIRouter()
+		r := newSignedWebhookRequest(t, testAPIKey, testAPISecret, abortedEvent(channelID, "sip:+14155551234"))
+		w := httptest.NewRecorder()
+		apiRouter.ServeHTTP(w, r)
+
+		require.Equal(t, http.StatusOK, w.Result().StatusCode)
+		mockAPI.AssertCalled(t, "UpdatePost", mock.MatchedBy(func(post *model.Post) bool {
+			return post.GetProp("call_status") == callStatusDeclined
+		}))
+	})
+
+	t.Run("SIP connection aborted with no disconnect reason ends the phone call as failed", func(t *testing.T) {
+		p, mockAPI, mockMetrics := setupPlugin(t)
+		defer ResetTestStore(t, p.store)
+
+		botID := model.NewId()
+		p.botID = botID
+
+		channelID := model.NewId()
+		postID := model.NewId()
+		call := createActiveCall(t, p, channelID, postID)
+		call.Props.PhoneNumber = "+14155551234"
+		require.NoError(t, p.store.UpdateCall(call))
+
+		setupLock(mockAPI, mockMetrics, channelID)
+		mockAPI.On("GetChannel", channelID).Return(&model.Channel{Id: channelID, Type: model.ChannelTypeDirect}, nil)
+		mockAPI.On("GetChannelMembers", channelID, 0, 10).Return(model.ChannelMembers{{ChannelId: channelID, UserId: botID}}, nil)
+		mockAPI.On("GetUsersInChannel", channelID, model.ChannelSortByUsername, 0, 100).Return([]*model.User{{Id: botID, Username: "calls"}}, nil)
+		mockAPI.On("UpdatePost", mock.MatchedBy(func(post *model.Post) bool {
+			return post.Id == postID && post.GetProp("call_status") == callStatusFailed
+		})).Return(&model.Post{Id: postID}, nil).Once()
+
+		apiRouter := p.newAPIRouter()
+		r := newSignedWebhookRequest(t, testAPIKey, testAPISecret,
+			abortedEvent(channelID, "sip:+14155551234", livekit.DisconnectReason_UNKNOWN_REASON))
+		w := httptest.NewRecorder()
+		apiRouter.ServeHTTP(w, r)
+
+		require.Equal(t, http.StatusOK, w.Result().StatusCode)
+		mockAPI.AssertCalled(t, "UpdatePost", mock.MatchedBy(func(post *model.Post) bool {
+			return post.GetProp("call_status") == callStatusFailed
+		}))
+	})
+
+	t.Run("SIP connection aborted for another number leaves the call alone", func(t *testing.T) {
+		p, mockAPI, mockMetrics := setupPlugin(t)
+		defer ResetTestStore(t, p.store)
+
+		p.botID = model.NewId()
+
+		channelID := model.NewId()
+		call := createActiveCall(t, p, channelID, model.NewId())
+		call.Props.PhoneNumber = "+14155551234"
+		require.NoError(t, p.store.UpdateCall(call))
+
+		setupLock(mockAPI, mockMetrics, channelID)
+
+		apiRouter := p.newAPIRouter()
+		r := newSignedWebhookRequest(t, testAPIKey, testAPISecret, abortedEvent(channelID, "sip:+14155559999"))
+		w := httptest.NewRecorder()
+		apiRouter.ServeHTTP(w, r)
+
+		require.Equal(t, http.StatusOK, w.Result().StatusCode)
+		active, err := p.store.GetCall(call.ID, db.GetCallOpts{})
+		require.NoError(t, err)
+		require.Equal(t, int64(0), active.EndAt)
+	})
+
 	t.Run("non-bot-DM channel does not end the call on SIP left", func(t *testing.T) {
 		p, mockAPI, mockMetrics := setupPlugin(t)
 		defer ResetTestStore(t, p.store)
