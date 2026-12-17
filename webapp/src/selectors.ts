@@ -628,6 +628,10 @@ export const connectingPhase = (state: GlobalState, channelId: string): CallConn
 
 // Only this client's own connection counts, so a call the user joined from another device doesn't.
 export const isInCall = (state: GlobalState, channelId: string): boolean => {
+    // channelIDForCurrentCall is '' outside a call, so an empty id would match it.
+    if (!channelId) {
+        return false;
+    }
     return channelIDForCurrentCall(state) === channelId || connectingPhase(state, channelId) !== false;
 };
 

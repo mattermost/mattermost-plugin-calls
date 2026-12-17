@@ -211,6 +211,10 @@ describe('call state for the Start call menu', () => {
             expect(isInCall(makeCallState({sessions}), CHANNEL_ID)).toBe(false);
         });
 
+        test('is false for a channel with no id while not in a call, as core passes for a DM that doesn\'t exist yet', () => {
+            expect(isInCall(makeCallState(), '')).toBe(false);
+        });
+
         test('is false for a callee whose call is still ringing', () => {
             const incomingCalls: IncomingCallNotification[] = [{callID: 'call-id', channelID: CHANNEL_ID, callerID: 'caller-id', startAt: 1, type: IncomingChannelType.DM}];
             const sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: 'caller-id'}}};
