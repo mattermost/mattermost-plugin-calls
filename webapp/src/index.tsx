@@ -679,12 +679,22 @@ export default class Plugin {
         }
 
         // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
-        let legacyDesktopJoinTimeout: ReturnType<typeof setTimeout> | undefined;
-        const clearLegacyDesktopJoinTimeout = () => {
-            clearTimeout(legacyDesktopJoinTimeout);
-            legacyDesktopJoinTimeout = undefined;
+        let legacyDesktopJoin: {channelID: string; timeout: ReturnType<typeof setTimeout>} | undefined;
+        const clearLegacyDesktopJoin = () => {
+            clearTimeout(legacyDesktopJoin?.timeout);
+            legacyDesktopJoin = undefined;
         };
-        this.unsubscribers.push(clearLegacyDesktopJoinTimeout);
+        this.unsubscribers.push(clearLegacyDesktopJoin);
+
+        // A reply can arrive after its join timed out and another join began, so only a reply for the pending join's
+        // channel ends it.
+        const settleLegacyDesktopJoin = (channelID: string) => {
+            if (legacyDesktopJoin?.channelID !== channelID) {
+                return;
+            }
+            clearLegacyDesktopJoin();
+            store.dispatch(setClientConnecting(false));
+        };
 
         const connectCall = async (channelID: string, title?: string, rootId?: string, phoneSession?: PhoneCallResponse) => {
             const channel = getChannel(store.getState(), channelID);
@@ -728,12 +738,15 @@ export default class Plugin {
                 sendDesktopEvent('calls-join-call', payload);
 
                 // Without an answer, the Start call menu would stay on "Starting call…".
-                clearLegacyDesktopJoinTimeout();
-                legacyDesktopJoinTimeout = setTimeout(() => {
-                    legacyDesktopJoinTimeout = undefined;
-                    logErr('desktop app did not answer calls-join-call');
-                    store.dispatch(setClientConnecting(false));
-                }, LEGACY_DESKTOP_JOIN_TIMEOUT_MS);
+                clearLegacyDesktopJoin();
+                legacyDesktopJoin = {
+                    channelID,
+                    timeout: setTimeout(() => {
+                        legacyDesktopJoin = undefined;
+                        logErr('desktop app did not answer calls-join-call');
+                        store.dispatch(setClientConnecting(false));
+                    }, LEGACY_DESKTOP_JOIN_TIMEOUT_MS),
+                };
                 return;
             }
 
@@ -870,8 +883,7 @@ export default class Plugin {
                 store.dispatch(showScreenSourceModal());
             } else if (ev.data?.type === 'calls-joined-call' && !window.desktopAPI?.joinCall) {
                 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
-                clearLegacyDesktopJoinTimeout();
-                store.dispatch(setClientConnecting(false));
+                settleLegacyDesktopJoin(ev.data.message.callID);
                 handleDesktopJoinedCall(store, ev.data.message);
             } else if (ev.data?.type === 'calls-join-request' && !window.desktopAPI?.onJoinCallRequest) {
                 // we can assume that we are already in a call, since the global widget sent this.
@@ -879,8 +891,7 @@ export default class Plugin {
                 store.dispatch(showSwitchCallModal(ev.data.message.callID));
             } else if (ev.data?.type === 'calls-error' && ev.data.message.err === 'client-error' && !window.desktopAPI?.onCallsError) {
                 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
-                clearLegacyDesktopJoinTimeout();
-                store.dispatch(setClientConnecting(false));
+                settleLegacyDesktopJoin(ev.data.message.callID);
                 store.dispatch(displayCallErrorModal(new Error(ev.data.message.errMsg), ev.data.message.callID));
                 endPhoneCallAfterDesktopError(ev.data.message.callID);
             } else if (ev.data?.type === 'calls-run-slash-command') {

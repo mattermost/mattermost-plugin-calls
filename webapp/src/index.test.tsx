@@ -535,6 +535,21 @@ describe('Plugin', () => {
                     expect(clearTimeoutSpy).toHaveBeenCalledWith(timer);
                     clearTimeoutSpy.mockRestore();
                 });
+
+                // A join that timed out can still be answered once a join in another channel is pending.
+                test.each([
+                    ['reports the join', {type: 'calls-joined-call', message: {callID: 'other-channel-id', sessionID: 'session-id'}}],
+                    ['reports an error', {type: 'calls-error', message: {err: 'client-error', errMsg: 'boom', callID: 'other-channel-id'}}],
+                ])('keeps the pending join when it %s for another channel', async (_, data) => {
+                    const clearTimeoutSpy = jest.spyOn(window, 'clearTimeout');
+                    const {store, timer} = await startLegacyJoin();
+
+                    window.dispatchEvent(new MessageEvent('message', {origin: window.origin, data}));
+
+                    expect(clearTimeoutSpy).not.toHaveBeenCalledWith(timer);
+                    expect(store.dispatch).not.toHaveBeenCalledWith(stoppedConnecting);
+                    clearTimeoutSpy.mockRestore();
+                });
             });
         });
 

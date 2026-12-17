@@ -140,7 +140,13 @@ test.describe('join call', {tag: '@livekit'}, () => {
 
         await userAPage.locator('.post__header').locator('button.user-popover').last().click();
         await expect(userAPage.locator('div.user-profile-popover')).toBeVisible();
-        await expect(userAPage.locator('div.user-profile-popover').locator('#startCallButton')).toHaveAccessibleName('Join call');
+        const popoverCallButton = userAPage.locator('div.user-profile-popover').locator('#startCallButton');
+        await expect(popoverCallButton).toHaveAccessibleName('Join call');
+        await expect(popoverCallButton).toBeEnabled();
+        await popoverCallButton.click();
+        await expect(userAPage.locator('#profilePopoverStartCallMenu-joinCall')).toBeEnabled();
+        await userAPage.keyboard.press('Escape');
+        await expect(userAPage.locator('#profilePopoverStartCallMenu')).toBeHidden();
         await userAPage.locator('button.closeButtonRelativePosition').click();
 
         await userBPage.leaveCall();
