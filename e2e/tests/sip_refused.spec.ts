@@ -10,6 +10,10 @@ import {getUserStoragesForTest} from '../utils';
 // +15550486xxx gets 486 Busy Here and +15550603xxx gets 603 Decline. LiveKit reports both
 // as USER_REJECTED, which the server turns into a "declined" call outcome. Comprehensive
 // SIP coverage is tracked in MM-69369.
+//
+// The sink rings for 2s before refusing as a workaround for MM-73145: an instant refusal can
+// beat LiveKit's SIP participant connection (usually so on the FIPS images), and the server
+// then misses the refusal and reports "No answer" after 60s.
 test.describe('SIP refused calls', {tag: '@sip'}, () => {
     test.use({storageState: getUserStoragesForTest()[0]});
 

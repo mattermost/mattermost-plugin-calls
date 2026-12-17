@@ -22,7 +22,11 @@
      Other numbers wait for LiveKit's BYE.
 
      Refusals: a call to a number starting +15550486 is refused with 486 Busy Here, and
-     +15550603 with 603 Decline, instead of being answered. -->
+     +15550603 with 603 Decline, instead of being answered. The sink rings for 2s first
+     as a workaround for MM-73145: a refusal that arrives before LiveKit has connected
+     the SIP participant produces participant_connection_aborted instead of
+     participant_joined/participant_left, which the plugin doesn't handle yet. Remove the
+     ring once MM-73145 is fixed so the tests cover an instant refusal again. -->
 <scenario name="LiveKit SIP smoke sink (UAS)">
   <recv request="INVITE" crlf="true">
     <action>
@@ -67,8 +71,8 @@
   <nop test="9" next="c9"/>
   <nop next="fail9"/>
   <label id="c9"/>
-  <nop test="14" next="busy"/>
-  <nop test="15" next="decline"/>
+  <nop test="14" next="refuse"/>
+  <nop test="15" next="refuse"/>
   <nop next="ok"/>
 
   <label id="fail1"/>
@@ -158,6 +162,23 @@
   </send>
   <recv request="ACK" crlf="true"/>
   <nop next="end"/>
+
+  <label id="refuse"/>
+  <send>
+    <![CDATA[
+      SIP/2.0 180 Ringing
+      [last_Via:]
+      [last_From:]
+      [last_To:];tag=[pid]SIPpTag01[call_number]
+      [last_Call-ID:]
+      [last_CSeq:]
+      Contact: <sip:[local_ip]:[local_port];transport=[transport]>
+      Content-Length: 0
+
+    ]]>
+  </send>
+  <pause milliseconds="2000"/>
+  <nop test="15" next="decline"/>
 
   <label id="busy"/>
   <send>

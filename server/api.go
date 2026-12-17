@@ -1510,6 +1510,9 @@ func (p *Plugin) handleLiveKitWebhook(w http.ResponseWriter, r *http.Request) {
 	case webhook.EventParticipantJoined:
 		p.handleLiveKitSIPParticipantJoined(event)
 		p.handleLiveKitParticipantJoined(event)
+	// TODO(MM-73145): a SIP leg refused before LiveKit connects it sends only
+	// EventParticipantConnectionAborted, which isn't handled, so the phone call
+	// lingers until the SIP no-answer timer and ends as no-answer, not declined.
 	case webhook.EventParticipantLeft:
 		p.handleLiveKitSIPParticipantLeft(event)
 		p.handleLiveKitParticipantLeft(event)
