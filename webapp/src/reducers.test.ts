@@ -4,6 +4,7 @@
 import type {AnyAction} from 'redux';
 import {ADD_INCOMING_CALL, CALL_REC_PROMPT_DISMISSED, CALL_RECORDING_STATE, CLIENT_CONNECTING, REMOVE_INCOMING_CALL} from 'src/action_types';
 import {localSessionClose, unInitialized} from 'src/state/session/actions';
+import {CallConnectingPhase} from 'src/types/types';
 
 import reducer from './reducers';
 
@@ -49,44 +50,36 @@ describe('incomingCalls', () => {
     });
 });
 
-describe('clientConnectingChannelID', () => {
-    const connecting = (data: boolean, cID?: string) => ({type: CLIENT_CONNECTING, data, channelID: cID, phase: 'starting'});
+describe('connectingCall', () => {
+    const connecting = (data: boolean, cID?: string, phase: CallConnectingPhase = 'starting') => ({type: CLIENT_CONNECTING, data, channelID: cID, phase});
 
-    test('records the channel this client is connecting to', () => {
-        expect(apply(connecting(true, channelID)).clientConnectingChannelID).toBe(channelID);
+    test('is null while not connecting', () => {
+        expect(apply({type: 'init'}).connectingCall).toBeNull();
     });
 
-    test('is empty while connecting to a call whose channel is not known yet', () => {
-        expect(apply(connecting(true)).clientConnectingChannelID).toBe('');
+    test('records the channel and whether connecting began by starting or joining', () => {
+        expect(apply(connecting(true, channelID, 'joining')).connectingCall).toEqual({channelID, phase: 'joining'});
+        expect(apply(connecting(true, channelID, 'starting')).connectingCall).toEqual({channelID, phase: 'starting'});
     });
 
-    test('clears once connecting ends', () => {
-        expect(apply(connecting(true, channelID), connecting(false)).clientConnectingChannelID).toBe('');
+    test('has no channel while placing a phone call', () => {
+        expect(apply(connecting(true)).connectingCall).toEqual({channelID: '', phase: 'starting'});
     });
 
-    test('clears on uninitialize', () => {
-        expect(apply(connecting(true, channelID), unInitialized()).clientConnectingChannelID).toBe('');
-    });
-});
-
-describe('clientConnectingPhase', () => {
-    const connecting = (data: boolean, phase?: 'starting' | 'joining') => ({type: CLIENT_CONNECTING, data, channelID, phase});
-
-    test('records whether connecting began by starting or joining', () => {
-        expect(apply(connecting(true, 'joining')).clientConnectingPhase).toBe('joining');
-        expect(apply(connecting(true, 'starting')).clientConnectingPhase).toBe('starting');
+    test('picks up the channel once a phone call is placed, keeping the phase', () => {
+        expect(apply(connecting(true), connecting(true, channelID, 'joining')).connectingCall).toEqual({channelID, phase: 'starting'});
     });
 
     test('keeps the first phase until connecting ends, so a call this client starts does not turn into a join', () => {
-        expect(apply(connecting(true, 'starting'), connecting(true, 'joining')).clientConnectingPhase).toBe('starting');
+        expect(apply(connecting(true, channelID, 'starting'), connecting(true, channelID, 'joining')).connectingCall?.phase).toBe('starting');
     });
 
     test('clears once connecting ends', () => {
-        expect(apply(connecting(true, 'joining'), connecting(false)).clientConnectingPhase).toBe('');
+        expect(apply(connecting(true, channelID), connecting(false)).connectingCall).toBeNull();
     });
 
     test('clears on uninitialize', () => {
-        expect(apply(connecting(true, 'joining'), unInitialized()).clientConnectingPhase).toBe('');
+        expect(apply(connecting(true, channelID), unInitialized()).connectingCall).toBeNull();
     });
 });
 

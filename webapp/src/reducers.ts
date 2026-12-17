@@ -30,6 +30,7 @@ import {
     CallsVersionInfo,
     ChannelState,
     ChannelType,
+    ConnectingCall,
     HostControlNotice,
     HostControlNoticeTimeout,
     IncomingCallNotification,
@@ -722,39 +723,24 @@ const dismissedCalls = (state: { [callID: string]: boolean } = {}, action: RingN
     }
 };
 
-const clientConnecting = (state = false, action: { type: string, data: boolean }) => {
-    switch (action.type) {
-    case UN_INITIALIZED:
-        return false;
-    case CLIENT_CONNECTING:
-        return action.data;
-    default:
-        return state;
-    }
-};
+type clientConnectingAction = {
+    type: string;
+    data: boolean;
+    channelID?: string;
+    phase: CallConnectingPhase;
+}
 
-// Also '' while placing a phone call, which learns its channel only once the server places it.
-const clientConnectingChannelID = (state = '', action: { type: string, data: boolean, channelID?: string }) => {
+// The channel follows the latest action, so a phone call picks it up once placed. The first phase is kept until
+// connecting ends, so a call this client starts doesn't turn into a join once it appears.
+const connectingCall = (state: ConnectingCall | null = null, action: clientConnectingAction): ConnectingCall | null => {
     switch (action.type) {
     case UN_INITIALIZED:
-        return '';
-    case CLIENT_CONNECTING:
-        return action.data ? action.channelID ?? '' : '';
-    default:
-        return state;
-    }
-};
-
-// The first phase is kept until connecting ends, so a call this client starts doesn't turn into a join once it appears.
-const clientConnectingPhase = (state: CallConnectingPhase | '' = '', action: { type: string, data: boolean, phase: CallConnectingPhase }) => {
-    switch (action.type) {
-    case UN_INITIALIZED:
-        return '';
+        return null;
     case CLIENT_CONNECTING:
         if (!action.data) {
-            return '';
+            return null;
         }
-        return state || action.phase;
+        return {channelID: action.channelID ?? '', phase: state?.phase ?? action.phase};
     default:
         return state;
     }
@@ -868,9 +854,7 @@ const rootReducer = combineReducers({
     didNotifyForCalls,
     dismissedCalls,
     liveCaptions,
-    clientConnecting,
-    clientConnectingChannelID,
-    clientConnectingPhase,
+    connectingCall,
     hostControlNotices,
 });
 

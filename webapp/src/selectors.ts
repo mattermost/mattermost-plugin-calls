@@ -610,24 +610,20 @@ export const screenSourceModal = (state: GlobalState) => {
     return pluginReduxStore(state).screenSourceModal;
 };
 
+export const connectingCall = (state: GlobalState) => {
+    return pluginReduxStore(state).connectingCall;
+};
+
 export const clientConnecting = (state: GlobalState) => {
-    return pluginReduxStore(state).clientConnecting;
-};
-
-export const clientConnectingChannelID = (state: GlobalState) => {
-    return pluginReduxStore(state).clientConnectingChannelID;
-};
-
-export const clientConnectingPhase = (state: GlobalState) => {
-    return pluginReduxStore(state).clientConnectingPhase;
+    return connectingCall(state) !== null;
 };
 
 // isInCall, connectingPhase, channelHasCall and isCallsAvailable feed core's Start call menu. Core runs them on every
 // store update, so they stay cheap and return primitives.
 
 export const connectingPhase = (state: GlobalState, channelId: string): CallConnectingPhase | false => {
-    const phase = clientConnectingPhase(state);
-    return phase && clientConnectingChannelID(state) === channelId ? phase : false;
+    const call = connectingCall(state);
+    return call?.channelID === channelId ? call.phase : false;
 };
 
 // Only this client's own connection counts, so a call the user joined from another device doesn't.

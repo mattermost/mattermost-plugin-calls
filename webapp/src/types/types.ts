@@ -402,3 +402,9 @@ export type CallsDesktopJoinResponse = {
 }
 
 export type CallConnectingPhase = 'starting' | 'joining';
+
+// channelID is '' while placing a phone call, which learns its channel only once the server places it.
+export type ConnectingCall = {
+    channelID: string;
+    phase: CallConnectingPhase;
+};

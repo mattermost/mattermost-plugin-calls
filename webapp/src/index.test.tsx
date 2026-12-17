@@ -21,6 +21,7 @@ import {channelHasCall, connectingPhase, isCallsAvailable, isInCall} from 'src/s
 import {userCameraOff, userCameraOn} from 'src/state/camera_on_ids/actions';
 import {unInitialized} from 'src/state/session/actions';
 import {PluginRegistry, Store} from 'src/types/mattermost-webapp';
+import {ConnectingCall} from 'src/types/types';
 
 import Plugin from './index';
 
@@ -245,7 +246,7 @@ describe('Plugin', () => {
 
         test('keeps the connecting state of a join still in flight', async () => {
             const state = makeState(false);
-            (state as unknown as {'plugins-com.mattermost.calls': {clientConnecting: boolean}})['plugins-com.mattermost.calls'].clientConnecting = true;
+            (state as unknown as {'plugins-com.mattermost.calls': {connectingCall: ConnectingCall}})['plugins-com.mattermost.calls'].connectingCall = {channelID: CHANNEL_ID, phase: 'joining'};
             const registry = makeRegistry();
             const store = makeStore(state);
             initializePlugin(plugin, registry, store);
