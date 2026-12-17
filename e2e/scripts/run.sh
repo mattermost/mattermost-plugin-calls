@@ -125,9 +125,17 @@ docker run -d --name playwright-e2e \
 	-e SIP_SINK_ADDRESS="sipp:5060" \
 	-e EXPECT_FIPS="${EXPECT_FIPS}" \
 	mm-playwright \
-	bash -c "npm ci && npx playwright install && npx playwright test --project=chromium --grep '@livekit-smoke|@livekit|@sip-smoke|@sip' --shard=${CI_NODE_INDEX}/${CI_NODE_TOTAL}"
+	bash -c "npm ci && npx playwright install && npx playwright test --project=chromium --grep 'SIP refused' --repeat-each=25 --retries=0 --reporter=list"
 
-docker logs -f playwright-e2e
+docker logs -f playwright-e2e || true
+
+echo "=== PROBE: plugin webhook / phone-call end lines ==="
+for N in 1 2; do
+	docker logs ${CONTAINER_SERVER}${N} 2>&1 | grep -a -E 'handleLiveKitWebhook: received event|endPhoneCallFromSIPLeg|handleLiveKitSIP' | grep -a -E 'sip:|SIP|participant_connection_aborted' || true
+done
+echo "=== PROBE: LiveKit SIP participant lines ==="
+docker logs ${CONTAINER_LIVEKIT} 2>&1 | grep -a -E 'sip:\+155504|sip:\+155506|without connection' | cut -c1-400 || true
+echo "=== PROBE: end ==="
 
 docker cp playwright-e2e:/usr/src/calls-e2e/test-results results/test-results-${CI_NODE_INDEX}
 docker cp playwright-e2e:/usr/src/calls-e2e/blob-report results/blob-report-${CI_NODE_INDEX}
