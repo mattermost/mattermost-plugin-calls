@@ -144,10 +144,13 @@ test.describe('start new call', {tag: '@livekit'}, () => {
 
             // Dismiss slash-command autocomplete before sending, as in '/call start' above:
             // otherwise the send key accepts the suggestion instead of submitting.
+            const sendButton = page.locator('#rhsContainer').getByTestId('SendMessageButton');
             await expect(async () => {
                 await page.keyboard.press('Escape');
-                await page.locator('#rhsContainer').getByTestId('SendMessageButton').click({timeout: 2000});
-                await expect(replyBox).toHaveText('', {timeout: 2000});
+                if (await sendButton.isEnabled()) {
+                    await sendButton.click({timeout: 2000});
+                }
+                await expect(replyBox).toHaveText('', {timeout: 5000});
             }).toPass();
         };
 
