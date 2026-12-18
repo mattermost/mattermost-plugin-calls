@@ -1769,7 +1769,8 @@ func TestHandleJoin(t *testing.T) {
 			require.Contains(t, state.sessions, connID)
 
 			// Leave so the session doesn't outlive the test.
-			mockMetrics.On("DecWebSocketConn").Once()
+			leftCh := make(chan struct{})
+			mockMetrics.On("DecWebSocketConn").Run(func(_ mock.Arguments) { close(leftCh) }).Once()
 			mockRTCMetrics.On("DecRTCSessions", "default").Once()
 			mockRTCMetrics.On("IncRTCConnState", "closed").Once()
 			mockMetrics.On("IncWebSocketEvent", "out", wsEventUserLeft).Once()
@@ -1785,11 +1786,15 @@ func TestHandleJoin(t *testing.T) {
 			close(p.sessions[connID].leaveCh)
 			p.mut.RUnlock()
 
-			require.Eventually(t, func() bool {
-				p.mut.RLock()
-				defer p.mut.RUnlock()
-				return p.sessions[connID] == nil
-			}, 5*time.Second, 50*time.Millisecond)
+			select {
+			case <-leftCh:
+			case <-time.After(5 * time.Second):
+				require.FailNow(t, "timed out waiting for the session to leave")
+			}
+
+			p.mut.RLock()
+			require.Nil(t, p.sessions[connID])
+			p.mut.RUnlock()
 		})
 	})
 }
