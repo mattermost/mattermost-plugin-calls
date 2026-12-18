@@ -83,6 +83,11 @@ type CallsClientJoinData struct {
 	AV1Support  bool
 	DCSignaling bool
 
+	// ExpectedPostID makes the join answer-only: it is rejected unless the
+	// channel has an ongoing call whose post matches, so answering a ring
+	// for a call that has since ended never starts a new one.
+	ExpectedPostID string
+
 	// JobID is the id of the job tight to the bot connection to
 	// a call (e.g. recording, transcription). It's a parameter reserved to the
 	// Calls bot only.
@@ -796,6 +801,16 @@ func (p *Plugin) handleJoin(userID, connID, authSessionID string, joinData calls
 	addSessionToCall := func(state *callState) *callState {
 		var err error
 
+		if joinData.ExpectedPostID != "" && (state == nil || state.Call.PostID != joinData.ExpectedPostID) {
+			p.LogDebug("rejecting join for a call that is no longer ongoing",
+				"userID", userID, "connID", connID, "channelID", channelID, "expectedPostID", joinData.ExpectedPostID)
+			p.publishWebSocketEvent(wsEventError, map[string]interface{}{
+				"data":   "call is no longer ongoing",
+				"connID": connID,
+			}, &WebSocketBroadcast{ConnectionID: connID, ReliableClusterSend: true})
+			return state
+		}
+
 		state, err = p.addUserSession(state, callsEnabled, userID, connID, channelID, joinData.JobID, channel.Type)
 		if err != nil {
 			p.LogError("failed to add user session", "err", err.Error())
@@ -1266,6 +1281,10 @@ func (p *Plugin) WebSocketMessageHasBeenPosted(connID, userID string, req *model
 		// it will be an empty string.
 		jobID, _ := req.Data["jobID"].(string)
 
+		// ExpectedPostID is optional, so if it's not present,
+		// it will be an empty string.
+		expectedPostID, _ := req.Data["expectedPostID"].(string)
+
 		av1Support, _ := req.Data["av1Support"].(bool)
 		dcSignaling, _ := req.Data["dcSignaling"].(bool)
 
@@ -1274,12 +1293,13 @@ func (p *Plugin) WebSocketMessageHasBeenPosted(connID, userID string, req *model
 
 		joinData := callsJoinData{
 			CallsClientJoinData{
-				ChannelID:   channelID,
-				Title:       title,
-				ThreadID:    threadID,
-				AV1Support:  av1Support,
-				DCSignaling: dcSignaling,
-				JobID:       jobID,
+				ChannelID:      channelID,
+				Title:          title,
+				ThreadID:       threadID,
+				AV1Support:     av1Support,
+				DCSignaling:    dcSignaling,
+				JobID:          jobID,
+				ExpectedPostID: expectedPostID,
 			},
 			remoteAddr,
 			xff,
