@@ -621,7 +621,11 @@ export default class CallClient extends EventEmitter {
                 logDebug('CallClient: screen share was either cancelled or permissions were denied');
                 return fail('permission-denied');
             }
-            logErr('CallClient: sharing screen failed', err);
+            logErr('CallClient: sharing screen failed', {
+                failure: MediaDeviceFailure.getFailure(err),
+                sourceID,
+                withAudio,
+            }, err);
             return fail('capture-error');
         }
     }
@@ -2232,7 +2236,10 @@ export default class CallClient extends EventEmitter {
             return;
         }
 
-        logErr('CallClient: media device error occurred', err);
+        logErr('CallClient: media device error occurred', {
+            failure: MediaDeviceFailure.getFailure(err),
+            kind,
+        }, err);
         this.updateMicState({starting: false});
         this.emit(CALL_EVENT.ERROR, err);
     }

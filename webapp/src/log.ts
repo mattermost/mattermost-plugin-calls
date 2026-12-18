@@ -29,12 +29,23 @@ function maybeFlush() {
     }
 }
 
+// Formats an error as "name: message" followed by the stack. Firefox's
+// error.stack omits the name and message (Chrome's includes them), so we
+// prepend the header unless the stack already starts with it.
+function formatError(err: Error): string {
+    const header = `${err.name}: ${err.message}`;
+    if (!err.stack) {
+        return header;
+    }
+    return err.stack.startsWith(header) ? err.stack : `${header}\n${err.stack}`;
+}
+
 function stringifyLogArg(arg: unknown): string {
     if (typeof arg === 'string') {
         return arg;
     }
     if (arg instanceof Error) {
-        return arg.stack || `${arg.name}: ${arg.message}`;
+        return formatError(arg);
     }
     try {
         const serialized = JSON.stringify(arg) ?? String(arg);
@@ -92,14 +103,14 @@ if (typeof window !== 'undefined') {
     window.addEventListener('error', (event: ErrorEvent) => {
         const {message, filename, lineno, colno, error} = event;
         const errStr = error instanceof Error ?
-            (error.stack || `${error.name}: ${error.message}`) :
+            formatError(error) :
             String(error || message);
         appendClientLog('error', `[uncaught] ${errStr} (${filename}:${lineno}:${colno})`);
     });
 
     window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
         const reason = event.reason instanceof Error ?
-            (event.reason.stack || `${event.reason.name}: ${event.reason.message}`) :
+            formatError(event.reason) :
             stringifyLogArg(event.reason);
         appendClientLog('error', `[unhandledrejection] ${reason}`);
     });
