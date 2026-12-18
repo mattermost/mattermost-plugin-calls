@@ -1493,7 +1493,7 @@ func (p *Plugin) handleLiveKitWebhook(w http.ResponseWriter, r *http.Request) {
 		// The disconnect reason (CLIENT_INITIATED, DUPLICATE_IDENTITY,
 		// ROOM_DELETED, SERVER_SHUTDOWN, ...) is the highest-value field for
 		// explaining a failed teardown.
-		if event.GetEvent() == webhook.EventParticipantLeft {
+		if event.GetEvent() == webhook.EventParticipantLeft || event.GetEvent() == webhook.EventParticipantConnectionAborted {
 			fields = append(fields, "disconnectReason", participant.GetDisconnectReason().String())
 		}
 	}
@@ -1513,6 +1513,8 @@ func (p *Plugin) handleLiveKitWebhook(w http.ResponseWriter, r *http.Request) {
 	case webhook.EventParticipantLeft:
 		p.handleLiveKitSIPParticipantLeft(event)
 		p.handleLiveKitParticipantLeft(event)
+	case webhook.EventParticipantConnectionAborted:
+		p.handleLiveKitSIPParticipantConnectionAborted(event)
 	case webhook.EventRoomFinished:
 		p.handleLiveKitRoomFinished(event)
 	case webhook.EventTrackPublished:
@@ -1686,32 +1688,7 @@ func (p *Plugin) handleLiveKitSIPParticipantLeft(event *livekit.WebhookEvent) {
 	// Outbound phone calls live in the user<->bot DM channel. When the last SIP
 	// participant hangs up, end the call so the remaining MM user is dropped too.
 	if !sipParticipantsRemain(state.sessions) && p.isPhoneCallChannel(channelID) {
-		p.LogInfo("handleLiveKitSIPParticipantLeft: last SIP participant left phone call, ending call",
-			"channelID", channelID, "callID", state.Call.ID,
-			"disconnectReason", participant.GetDisconnectReason().String(),
-			"callStatus", participant.GetAttributes()[livekit.AttrSIPCallStatus])
-
-		// Tear down the media room so the MM user's client disconnects, mirroring
-		// the host-end path; clients also get wsEventCallEnd as a fallback.
-		// livekitDeleteRoom is a network call; run it outside the call lock to
-		// avoid holding the lock for up to the API timeout.
-		go func() {
-			if err := p.livekitDeleteRoom(channelID); err != nil && !errors.Is(err, errLiveKitNotConfigured) {
-				p.LogError("handleLiveKitSIPParticipantLeft: failed to delete LiveKit room",
-					"channelID", channelID, "err", err.Error())
-			}
-		}()
-
-		p.cancelSIPNoAnswerTimer(channelID)
-
-		answered := participant.GetAttributes()[livekit.AttrSIPCallStatus] == sipCallStatusActive
-		endReason := phoneLegEndReason(participant.GetDisconnectReason(), answered)
-		p.publishCallEnd(channelID, state.Call.ID, endReason)
-
-		if err := p.cleanCallState(&state.Call, "sip_hangup", endReason); err != nil {
-			p.LogError("handleLiveKitSIPParticipantLeft: failed to clean call state",
-				"channelID", channelID, "err", err.Error())
-		}
+		p.endPhoneCallFromSIPLeg(state, channelID, participant, false)
 		return
 	}
 
@@ -1738,6 +1715,93 @@ func (p *Plugin) handleLiveKitSIPParticipantLeft(event *livekit.WebhookEvent) {
 		"user_id":    identity,
 		"session_id": sid,
 	}, &WebSocketBroadcast{ChannelID: channelID, ReliableClusterSend: true})
+}
+
+// endPhoneCallFromSIPLeg ends an outbound phone call once its SIP leg is gone,
+// recording why the leg ended. The caller must hold the call lock.
+//
+// A leg that never connected and has no explanatory disconnect reason is reported
+// as failed, not as a normal hangup.
+func (p *Plugin) endPhoneCallFromSIPLeg(state *callState, channelID string, participant *livekit.ParticipantInfo, neverConnected bool) {
+	p.LogInfo("endPhoneCallFromSIPLeg: SIP leg ended phone call, ending call",
+		"channelID", channelID, "callID", state.Call.ID,
+		"disconnectReason", participant.GetDisconnectReason().String(),
+		"callStatus", participant.GetAttributes()[livekit.AttrSIPCallStatus])
+
+	// Tear down the media room so the MM user's client disconnects, mirroring
+	// the host-end path; clients also get wsEventCallEnd as a fallback.
+	// livekitDeleteRoom is a network call; run it outside the call lock to
+	// avoid holding the lock for up to the API timeout.
+	go func() {
+		if err := p.livekitDeleteRoom(channelID); err != nil && !errors.Is(err, errLiveKitNotConfigured) {
+			p.LogError("endPhoneCallFromSIPLeg: failed to delete LiveKit room",
+				"channelID", channelID, "err", err.Error())
+		}
+	}()
+
+	p.cancelSIPNoAnswerTimer(channelID)
+
+	answered := participant.GetAttributes()[livekit.AttrSIPCallStatus] == sipCallStatusActive
+	endReason := phoneLegEndReason(participant.GetDisconnectReason(), answered)
+	if neverConnected && endReason == callEndReasonNormal {
+		endReason = callEndReasonFailed
+	}
+	p.publishCallEnd(channelID, state.Call.ID, endReason)
+
+	if err := p.cleanCallState(&state.Call, "sip_hangup", endReason); err != nil {
+		p.LogError("endPhoneCallFromSIPLeg: failed to clean call state",
+			"channelID", channelID, "err", err.Error())
+	}
+}
+
+// handleLiveKitSIPParticipantConnectionAborted covers a SIP leg torn down before
+// its media connection was established, e.g. an instantly refused call. LiveKit
+// sends participant_connection_aborted for it instead of participant_joined and
+// participant_left, so no session exists and the left handler never ends the
+// call. Without this the call rings until the no-answer timer fires.
+func (p *Plugin) handleLiveKitSIPParticipantConnectionAborted(event *livekit.WebhookEvent) {
+	participant := event.GetParticipant()
+	if participant == nil || participant.Kind != livekit.ParticipantInfo_SIP {
+		return
+	}
+
+	channelID := event.GetRoom().GetName()
+	if channelID == "" {
+		p.LogError("handleLiveKitSIPParticipantConnectionAborted: empty room name")
+		return
+	}
+
+	state, err := p.lockCallReturnState(channelID)
+	if err != nil {
+		p.LogError("handleLiveKitSIPParticipantConnectionAborted: failed to lock call", "channelID", channelID, "err", err.Error())
+		return
+	}
+	defer p.unlockCall(channelID)
+
+	if state == nil || state.Call.EndAt > 0 {
+		p.LogDebug("handleLiveKitSIPParticipantConnectionAborted: no active call", "channelID", channelID)
+		return
+	}
+
+	// A joined leg is handled by the left webhook.
+	if _, exists := state.sessions[participant.Sid]; exists {
+		return
+	}
+
+	// The bot DM room is reused across calls, so a late event for an earlier
+	// dial must not end the current call.
+	number := state.Call.Props.PhoneNumber
+	if number == "" || participant.Identity != "sip:"+number {
+		p.LogDebug("handleLiveKitSIPParticipantConnectionAborted: not the current call's SIP leg",
+			"channelID", channelID, "identity", participant.Identity)
+		return
+	}
+
+	if sipParticipantsRemain(state.sessions) || !p.isPhoneCallChannel(channelID) {
+		return
+	}
+
+	p.endPhoneCallFromSIPLeg(state, channelID, participant, true)
 }
 
 func (p *Plugin) handleUploadLogsToBot(w http.ResponseWriter, r *http.Request) {
