@@ -1,7 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {errors, expect, Locator, Page} from '@playwright/test';
+import {expect, Locator, Page} from '@playwright/test';
 
 import {apiGetGroupChannel} from './channels';
 import {baseURL, defaultTeam, pluginID} from './constants';
@@ -657,16 +657,18 @@ export default class PlaywrightDevPage {
     }
 
     async confirmLeaveFromMenuIfPresent() {
-        try {
-            await this.page.getByTestId('dropdownmenu').getByText('Leave call').click({timeout: 2000});
-        } catch (err) {
-            if (!(err instanceof errors.TimeoutError)) {
-                throw err;
-            }
-        }
+        const leaveItem = this.page.getByTestId('dropdownmenu').getByText('Leave call');
 
         await expect.poll(
-            () => (this.page.isClosed() ? true : this.page.evaluate(() => !window.callsClient || Boolean(window.callsClient.isDisconnected))),
+            async () => {
+                if (this.page.isClosed() || await this.page.evaluate(() => !window.callsClient || Boolean(window.callsClient.isDisconnected))) {
+                    return true;
+                }
+                if (await leaveItem.isVisible()) {
+                    await leaveItem.click({timeout: 2000}).catch(() => undefined);
+                }
+                return false;
+            },
             {
                 message: 'clicking the leave control did not disconnect the call',
                 timeout: 10000,
