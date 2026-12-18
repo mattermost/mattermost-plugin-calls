@@ -137,6 +137,14 @@ test.describe('start new call', {tag: '@livekit'}, () => {
     });
 
     test('slash command from existing thread', async ({page}) => {
+        const sendReply = async (text: string) => {
+            const replyBox = page.locator('#reply_textbox');
+            await replyBox.fill(text);
+            await expect(replyBox).toHaveText(text);
+            await replyBox.press('Control+Enter');
+            await expect(replyBox).toHaveText('');
+        };
+
         // create a test thread
         await page.locator('#post_textbox').fill('test thread');
         await page.getByTestId('SendMessageButton').click();
@@ -148,8 +156,7 @@ test.describe('start new call', {tag: '@livekit'}, () => {
         await expect(page.locator('#rhsContainer')).toBeVisible();
 
         // send slash command in thread to start a call.
-        await page.locator('#reply_textbox').fill('/call start');
-        await page.locator('#reply_textbox').press('Control+Enter');
+        await sendReply('/call start');
         await expect(page.locator('#calls-widget')).toBeVisible();
         await expect(page.locator('#postCreateFooter .has-error')).toBeHidden();
 
@@ -157,8 +164,7 @@ test.describe('start new call', {tag: '@livekit'}, () => {
         await expect(page.locator('#rhsContainer').filter({has: page.getByText('Call started')})).toBeVisible();
         await expect(page.locator('#rhsContainer').filter({has: page.getByText(`by ${usernames[0]}`)})).toBeVisible();
 
-        await page.locator('#reply_textbox').fill('/call leave');
-        await page.locator('#reply_textbox').press('Control+Enter');
+        await sendReply('/call leave');
         await expect(page.locator('#calls-widget')).toBeHidden();
     });
 
