@@ -35,7 +35,7 @@ describe('EnableDMVideo', () => {
 
     const renderComponent = (props = {}, pluginState = {}) => {
         const store = mockStore({
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 callsConfig: {
                     EnableDMVideo: false,
                 },

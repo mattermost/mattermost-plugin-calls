@@ -181,6 +181,7 @@ func TestOnActivateLogsFIPSMode(t *testing.T) {
 
 		mockAPI := &pluginMocks.MockAPI{}
 		mockAPI.On("LogDebug", "activating", "origin", mock.AnythingOfType("string")).Maybe()
+		mockAPI.On("GetConfig").Return(&model.Config{}).Once()
 		mockAPI.On("LogInfo", "FIPS mode status", "origin", mock.AnythingOfType("string"), "fips_mode", fips).Once()
 		// Stop activation right after the FIPS log line.
 		mockAPI.On("GetBundlePath").Return("", errors.New("no bundle")).Once()

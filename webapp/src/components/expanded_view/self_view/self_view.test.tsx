@@ -34,7 +34,7 @@ jest.mock('src/components/video_tile', () => ({
     ),
 }));
 
-const store = mockStore({'plugins-com.mattermost.calls': {sessions: {}}, entities: {users: {profiles: {}}}});
+const store = mockStore({'plugins-com.mattermost.calls_v2': {sessions: {}}, entities: {users: {profiles: {}}}});
 
 const selfViewElement = (props: Partial<React.ComponentProps<typeof SelfView>> = {}) => (
     <Provider store={store}>

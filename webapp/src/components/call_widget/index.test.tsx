@@ -33,11 +33,11 @@ type StateOptions = {
 
 const makeStore = ({sessions = [selfSession, otherSession], cameraOn = [], enableDMVideo = false, degradedConnections = {}}: StateOptions = {}) => createStore(
     combineReducers({
-        'plugins-com.mattermost.calls': reducer,
+        'plugins-com.mattermost.calls_v2': reducer,
         entities: (state = {}) => state,
     }),
     {
-        'plugins-com.mattermost.calls': {
+        'plugins-com.mattermost.calls_v2': {
             sessions: {[CHANNEL_ID]: Object.fromEntries(sessions.map((s) => [s.session_id, s]))},
             cameraOnIDs: {[CHANNEL_ID]: Object.fromEntries(cameraOn.map((id) => [id, true]))},
             callsConfig: {EnableDMVideo: enableDMVideo},

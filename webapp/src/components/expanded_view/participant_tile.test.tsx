@@ -25,7 +25,7 @@ const profile = {id: 'user-id', username: 'kathryn', first_name: 'Kathryn', last
 const session = {session_id: 'session-id', user_id: 'user-id', unmuted: true, raised_hand: 0} as UserSessionState;
 
 const renderTile = (props: Partial<React.ComponentProps<typeof ParticipantTile>> = {}) => render(
-    <Provider store={mockStore({'plugins-com.mattermost.calls': {callsConfig: {}}, entities: {users: {currentUserId: 'me', profiles: {}}}})}>
+    <Provider store={mockStore({'plugins-com.mattermost.calls_v2': {callsConfig: {}}, entities: {users: {currentUserId: 'me', profiles: {}}}})}>
         <IntlProvider locale='en'>
             <ul>
                 <ParticipantTile

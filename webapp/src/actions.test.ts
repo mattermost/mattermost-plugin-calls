@@ -30,7 +30,7 @@ describe('followThread', () => {
         dispatch: jest.fn(),
         getState: () => ({
             entities: {users: {currentUserId: 'userID'}},
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 calls: {channelID: {threadID}},
             },
         }),
@@ -70,7 +70,7 @@ describe('followThread', () => {
     });
 });
 
-const pluginKey = 'plugins-com.mattermost.calls';
+const pluginKey = 'plugins-com.mattermost.calls_v2';
 
 const makeCall = (id: string, channelID: string, userIDs: string[], extra: Partial<PhoneCallState> = {}) => ({
     id,

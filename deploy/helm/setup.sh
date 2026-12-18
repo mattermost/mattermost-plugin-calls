@@ -126,7 +126,7 @@ livekit:
   webhook:
     api_key: ${KEY_NAME}
     urls:
-      - ${MM_URL}/plugins/com.mattermost.calls/livekit-webhook
+      - ${MM_URL}/plugins/com.mattermost.calls_v2/livekit-webhook
 EOF
 if [ -n "$TURN_HOST" ]; then
   # Credentials are generated per client from the shared secret and expire after ttl seconds.

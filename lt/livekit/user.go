@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	pluginID           = "com.mattermost.calls"
+	pluginID           = "com.mattermost.calls_v2"
 	HTTPRequestTimeout = 10 * time.Second
 )
 

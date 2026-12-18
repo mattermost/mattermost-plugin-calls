@@ -35,7 +35,7 @@ const buildState = ({sessions, recording, hostNotices = []}: CallState) => ({
         preferences: {myPreferences: {}},
         general: {config: {}},
     },
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         clientStateReducer: {channelID: CHANNEL_ID},
         sessions: {[CHANNEL_ID]: sessions},
         calls: {[CHANNEL_ID]: {ID: 'call-id', channelID: CHANNEL_ID}},

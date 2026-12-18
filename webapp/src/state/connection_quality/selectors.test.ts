@@ -7,7 +7,7 @@ import {connectionStateForSession, degradedConnectionsForCurrentCall, ownConnect
 
 describe('connection quality selectors', () => {
     const stateWith = (connectionQuality: Record<string, Record<string, string>>, channelID: string) => ({
-        'plugins-com.mattermost.calls': {
+        'plugins-com.mattermost.calls_v2': {
             connectionQuality,
             clientStateReducer: {channelID},
         },

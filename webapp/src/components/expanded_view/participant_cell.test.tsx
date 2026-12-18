@@ -78,7 +78,7 @@ type StoreOpts = {
 // useHostControls reads the plugin config and the current user's roles straight off the store, so
 // both slices have to be modelled rather than left as the default empty stub.
 const stubState = ({hostControlsAllowed = true, iAmAdmin = false}: StoreOpts) => ({
-    'plugins-com.mattermost.calls': {
+    'plugins-com.mattermost.calls_v2': {
         callsConfig: {HostControlsAllowed: hostControlsAllowed},
     },
     entities: {

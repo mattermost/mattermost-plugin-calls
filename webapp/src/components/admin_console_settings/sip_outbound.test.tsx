@@ -20,7 +20,7 @@ describe('SIPOutboundSection', () => {
 
     const renderComponent = (license: Record<string, string>, sipOutboundAllowed = false) => {
         const store = mockStore({
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 callsConfig: {SIPOutboundAllowed: sipOutboundAllowed},
             },
             entities: {

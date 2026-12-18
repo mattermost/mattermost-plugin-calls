@@ -24,7 +24,7 @@ describe('CallRecordingsSection', () => {
 
     const renderComponent = (storeOverrides = {}) => {
         const store = mockStore({
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 callsConfig: {},
             },
             entities: {
@@ -95,7 +95,7 @@ describe('CallRecordingsSection', () => {
 
     test('shows only the FIPS notice in FIPS mode', () => {
         renderComponent({
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 callsConfig: {
                     FIPSEnabled: true,
                 },
@@ -111,7 +111,7 @@ describe('CallRecordingsSection', () => {
 
     test('keeps the upsell for a non-Enterprise licence in FIPS mode', () => {
         renderComponent({
-            'plugins-com.mattermost.calls': {
+            'plugins-com.mattermost.calls_v2': {
                 callsConfig: {
                     FIPSEnabled: true,
                 },

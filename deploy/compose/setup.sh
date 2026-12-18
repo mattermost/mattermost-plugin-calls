@@ -151,7 +151,7 @@ ${TURN_BLOCK}${BUILTIN_TURN_BLOCK}${REDIS_BLOCK}keys:
 webhook:
   api_key: ${KEY_NAME}
   urls:
-    - ${MM_URL}/plugins/com.mattermost.calls/livekit-webhook
+    - ${MM_URL}/plugins/com.mattermost.calls_v2/livekit-webhook
 logging:
   level: info
 prometheus:
