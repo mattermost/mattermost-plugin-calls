@@ -15,7 +15,7 @@ concurrency:
 env:
   # Control testing parallelism
   PARALLELISM: 1
-  MM_SERVER_IMAGE_TAG: release-12.0
+  MM_SERVER_IMAGE_TAG: master
 
 jobs:
   build:
