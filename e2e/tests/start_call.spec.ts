@@ -356,13 +356,13 @@ test.describe('switching products', {tag: '@livekit'}, () => {
         const devPage = new PlaywrightDevPage(page);
         await devPage.startCall();
 
-        const switchProductsButton = devPage.page.locator('h1', {hasText: 'Channels'});
+        const switchProductsButton = devPage.page.locator('#switchProductMenuButton');
         await expect(switchProductsButton).toBeVisible();
         await switchProductsButton.click();
 
-        const boardsButton = devPage.page.locator('#product-switcher-menu-dropdown #product-menu-item-playbooks');
-        await expect(boardsButton).toBeVisible();
-        await boardsButton.click();
+        const playbooksButton = devPage.page.locator('#switchProductMenu #product-menu-item-playbooks');
+        await expect(playbooksButton).toBeVisible();
+        await playbooksButton.click();
 
         await expect(devPage.page.locator('#calls-widget')).toBeVisible();
 
@@ -397,9 +397,9 @@ test.describe('switching views', {tag: '@livekit'}, () => {
         await devPage.startCall();
 
         // Switch to admin console
-        await devPage.page.locator('#product_switch_menu').click();
-        await expect(devPage.page.locator('#product-switcher-menu-dropdown')).toBeVisible();
-        await devPage.page.locator('#product-switcher-menu-dropdown').locator('li', {hasText: 'System Console'}).click();
+        await devPage.page.locator('#switchProductMenuButton').click();
+        await expect(devPage.page.locator('#switchProductMenu')).toBeVisible();
+        await devPage.page.locator('#switchProductMenu').getByRole('menuitem', {name: 'System Console'}).click();
 
         // Verify widget is still rendered
         await expect(devPage.page.locator('#calls-widget')).toBeVisible();
