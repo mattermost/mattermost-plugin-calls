@@ -51,8 +51,9 @@ import {
     CAMERA_CAPTURE_DEFAULTS,
     CAMERA_PUBLISH_OPTIONS,
     HOST_CONTROL_ACTIONS,
+    ROOM_PUBLISH_DEFAULTS,
     SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS,
-    TRACK_PUBLISHING_DEFAULTS,
+    SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS,
     USER_ID_SESSION_ID_SEPARATOR,
 } from './constants';
 import {createLowerHandOnUnmute} from './lower_hand_on_unmute';
@@ -231,7 +232,7 @@ export default class CallClient extends EventEmitter {
             dynacast: false,
             adaptiveStream: false,
             disconnectOnPageLeave: true,
-            publishDefaults: TRACK_PUBLISHING_DEFAULTS,
+            publishDefaults: ROOM_PUBLISH_DEFAULTS,
         });
         this.room = room;
         room.on(RoomEvent.Connected, this.handleConnected.bind(this));
@@ -763,7 +764,9 @@ export default class CallClient extends EventEmitter {
             // key the share on the video track and treat audio as an addition to it.
             await tracks.reduce(
                 (chain, track) => chain.then(async () => {
-                    await this.room!.localParticipant.publishTrack(track);
+                    const isAudio = track.source === Track.Source.ScreenShareAudio;
+                    track.mediaStreamTrack.contentHint = isAudio ? 'music' : 'detail';
+                    await this.room!.localParticipant.publishTrack(track, isAudio ? SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS : undefined);
                     published.push(track);
                 }),
                 Promise.resolve(),
