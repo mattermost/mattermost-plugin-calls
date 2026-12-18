@@ -261,7 +261,7 @@ func (p *Plugin) removeParticipantSession(channelID, userID, sessionID, sid stri
 	// SIP (phone) callees are intentionally skipped here: their join is recorded in
 	// handleLiveKitSIPParticipantJoined and their leave comes from the call-end
 	// backstop (= call end time), since the server never observes the phone
-	// answering. See removeUserSession for the full rationale.
+	// answering, so dial-time -> call-end is the meaningful window we can report.
 	if !p.isBot(userID) && !session.IsSIPParticipant {
 		leaveAt := nowMillis()
 		if err := p.store.RecordParticipantLeave(state.Call.ID, public.IdentityTypeUser, userID, leaveAt); err != nil {

@@ -45,7 +45,6 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 			metrics:           mockMetrics,
 			apiLimiters:       map[string]*rate.Limiter{},
 			callsClusterLocks: map[string]*cluster.Mutex{},
-			sessions:          map[string]*session{},
 			store:             store,
 		}
 		p.licenseChecker = enterprise.NewLicenseChecker(p.API)
@@ -671,7 +670,6 @@ func TestHandlePhoneCall(t *testing.T) {
 			metrics:           mockMetrics,
 			apiLimiters:       map[string]*rate.Limiter{},
 			callsClusterLocks: map[string]*cluster.Mutex{},
-			sessions:          map[string]*session{},
 		}
 		p.licenseChecker = enterprise.NewLicenseChecker(p.API)
 
@@ -905,7 +903,6 @@ func TestHandleAddPhoneCall(t *testing.T) {
 			metrics:           mockMetrics,
 			apiLimiters:       map[string]*rate.Limiter{},
 			callsClusterLocks: map[string]*cluster.Mutex{},
-			sessions:          map[string]*session{},
 		}
 		p.licenseChecker = enterprise.NewLicenseChecker(p.API)
 

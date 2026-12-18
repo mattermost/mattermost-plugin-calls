@@ -2094,10 +2094,6 @@ func (p *Plugin) handleCreateLiveKitSession(w http.ResponseWriter, r *http.Reque
 // a call: channel permission, archived channel, thread validity, and the bot's
 // job requirement. It returns the channel and, on failure, the HTTP status to
 // report.
-//
-// This mirrors the checks in handleJoin. The duplication is deliberate and
-// short-lived: handleJoin goes away with the Calls WebSocket (MM-69502), and
-// keeping the paths separate until then avoids changing the live WebSocket join.
 func (p *Plugin) validateCallJoin(userID, channelID, threadID, jobID string) (*model.Channel, int, error) {
 	if !(p.isBot(userID) || p.API.HasPermissionToChannel(userID, channelID, model.PermissionCreatePost)) {
 		return nil, http.StatusForbidden, fmt.Errorf("forbidden")

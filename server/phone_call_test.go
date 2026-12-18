@@ -532,7 +532,6 @@ func TestHandlePhoneCallTarget(t *testing.T) {
 			metrics:           mockMetrics,
 			apiLimiters:       map[string]*rate.Limiter{},
 			callsClusterLocks: map[string]*cluster.Mutex{},
-			sessions:          map[string]*session{},
 			configuration:     cfg,
 		}
 		p.licenseChecker = enterprise.NewLicenseChecker(p.API)
@@ -687,7 +686,6 @@ func newPhoneCallTest(t *testing.T, participants ...*livekit.ParticipantInfo) *p
 		metrics:           mockMetrics,
 		apiLimiters:       map[string]*rate.Limiter{},
 		callsClusterLocks: map[string]*cluster.Mutex{},
-		sessions:          map[string]*session{},
 		store:             store,
 		nodeID:            "test-node",
 		botID:             model.NewId(),
