@@ -38,12 +38,13 @@ import {
 } from 'src/reducers';
 import {channelIDForCurrentCall, pluginReduxStore} from 'src/state/root_selectors';
 import {
-    profilesInCallInCurrentChannel,
+    numSessionsInCallInChannel,
     profilesInCurrentCall,
     sessionsForOtherUsersInCall,
     sessionsInCurrentCall,
 } from 'src/state/session/selectors';
 import {
+    CallConnectingPhase,
     CallJobReduxState,
     CallsConfig,
     CallsUserPreferences,
@@ -54,7 +55,7 @@ import {
     LiveCaptions,
     PhoneCallProps,
 } from 'src/types/types';
-import {getCallsClientInitTime, getChannelURL, getUserIdFromDM} from 'src/utils';
+import {getCallsClientInitTime, getChannelURL, getUserIdFromDM, isDMChannel} from 'src/utils';
 
 export {channelIDForCurrentCall};
 
@@ -389,11 +390,14 @@ export const defaultEnabled = (state: GlobalState) =>
 export const maxParticipants = (state: GlobalState) =>
     callsConfig(state).MaxCallParticipants;
 
-export const isLimitRestricted = (state: GlobalState): boolean => {
-    const numCurrentUsers = profilesInCallInCurrentChannel(state).length;
+// isParticipantLimitReached counts sessions, as the server's joinAllowed does, so a user on two devices counts twice.
+export const isParticipantLimitReached = (state: GlobalState, channelID: string): boolean => {
     const max = maxParticipants(state);
-    return max > 0 && numCurrentUsers >= max;
+    return max > 0 && numSessionsInCallInChannel(state, channelID) >= max;
 };
+
+export const isLimitRestricted = (state: GlobalState): boolean =>
+    isParticipantLimitReached(state, getCurrentChannelId(state));
 
 export const allowScreenSharing = (state: GlobalState) =>
     callsConfig(state).AllowScreenSharing;
@@ -606,8 +610,34 @@ export const screenSourceModal = (state: GlobalState) => {
     return pluginReduxStore(state).screenSourceModal;
 };
 
+export const connectingCall = (state: GlobalState) => {
+    return pluginReduxStore(state).connectingCall;
+};
+
 export const clientConnecting = (state: GlobalState) => {
-    return pluginReduxStore(state).clientConnecting;
+    return connectingCall(state) !== null;
+};
+
+// isInCall, connectingPhase, channelHasCall and isCallsAvailable feed core's Start call menu. Core runs them on every
+// store update, so they stay cheap and return primitives.
+
+export const connectingPhase = (state: GlobalState, channelId: string): CallConnectingPhase | false => {
+    const call = connectingCall(state);
+    return call?.channelID === channelId ? call.phase : false;
+};
+
+// Only this client's own connection counts, so a call the user joined from another device doesn't.
+export const isInCall = (state: GlobalState, channelId: string): boolean => {
+    // channelIDForCurrentCall is '' outside a call, so an empty id would match it.
+    if (!channelId) {
+        return false;
+    }
+    return channelIDForCurrentCall(state) === channelId || connectingPhase(state, channelId) !== false;
+};
+
+// The channel's id is empty for a DM that doesn't exist yet. Test mode doesn't count, so a click can explain it.
+export const isCallsAvailable = (state: GlobalState, channel: Pick<Channel, 'id' | 'type'>): boolean => {
+    return !callsExplicitlyDisabled(state, channel.id) && (isDMChannel(channel) || areGroupCallsAllowed(state));
 };
 
 export const callsVersionInfo = (state: GlobalState): CallsVersionInfo =>

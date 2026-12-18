@@ -3,6 +3,7 @@
 
 import {CallChannelState} from '@mattermost/calls-common/lib/types';
 import {setThreadFollow} from 'mattermost-redux/actions/threads';
+import {createIntl} from 'react-intl';
 import {applyMiddleware, combineReducers, createStore} from 'redux';
 import {enableBatching} from 'redux-batched-actions';
 import {thunk} from 'redux-thunk';
@@ -12,12 +13,18 @@ import reducer from 'src/reducers';
 import {Store} from 'src/types/mattermost-webapp';
 import {CallsConfigDefault, PhoneCallState} from 'src/types/types';
 
-import {CALL_HOST} from './action_types';
-import {followThread, loadCallState, syncChannelsCallState} from './actions';
+import {CALL_HOST, CLIENT_CONNECTING} from './action_types';
+import {displayParticipantLimitReachedModal, followThread, loadCallState, setClientConnecting, syncChannelsCallState} from './actions';
+import {pluginId} from './manifest';
+import {modals} from './webapp_globals';
 
 jest.mock('mattermost-redux/actions/threads', () => ({
     ...jest.requireActual('mattermost-redux/actions/threads'),
     setThreadFollow: jest.fn((userID, teamID, threadID, follow) => ({type: 'mock/setThreadFollow', userID, teamID, threadID, follow})),
+}));
+jest.mock('./webapp_globals', () => ({
+    ...jest.requireActual('./webapp_globals'),
+    modals: {openModal: jest.fn((modal) => ({type: 'mock/openModal', modal}))},
 }));
 jest.mock('src/log', () => ({
     ...jest.requireActual('src/log'),
@@ -258,5 +265,41 @@ describe('loadCallState', () => {
         store.dispatch(loadCallState('channel-1', makeCall('call-1', 'channel-1', ['user-1'])) as never);
 
         expect(pluginState(store).hosts['channel-1'].hostChangeAt).toBe(500);
+    });
+});
+
+describe('displayParticipantLimitReachedModal', () => {
+    test('explains that the call is at its maximum capacity', async () => {
+        const getState = () => ({[`plugins-${pluginId}`]: {callsConfig: {MaxCallParticipants: 8}}});
+        const dispatch: jest.Mock = jest.fn((action) => (typeof action === 'function' ? action(dispatch, getState) : action));
+
+        await displayParticipantLimitReachedModal()(dispatch, getState as never, undefined);
+
+        expect(modals.openModal).toHaveBeenCalledTimes(1);
+        const {dialogProps} = (modals.openModal as jest.Mock).mock.calls[0][0];
+        const intl = createIntl({locale: 'en'});
+        expect(intl.formatMessage(dialogProps.message, dialogProps.messageValues)).toBe('This call is at its maximum capacity of 8 participants.');
+    });
+});
+
+describe('setClientConnecting', () => {
+    const getState = (calls: Record<string, unknown> = {}) => () => ({[`plugins-${pluginId}`]: {calls}} as never);
+
+    test('records the channel being connected to, starting a call there when none is going', () => {
+        const dispatch = jest.fn();
+        setClientConnecting(true, 'channel-1')(dispatch, getState());
+        expect(dispatch).toHaveBeenCalledWith({type: CLIENT_CONNECTING, data: true, channelID: 'channel-1', phase: 'starting'});
+    });
+
+    test('joins when a call is already going in the channel', () => {
+        const dispatch = jest.fn();
+        setClientConnecting(true, 'channel-1')(dispatch, getState({'channel-1': {ID: 'call-id'}}));
+        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({phase: 'joining'}));
+    });
+
+    test('starts a call whose channel is not known yet, as a phone call is', () => {
+        const dispatch = jest.fn();
+        setClientConnecting(true)(dispatch, getState({'channel-1': {ID: 'call-id'}}));
+        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({phase: 'starting'}));
     });
 });

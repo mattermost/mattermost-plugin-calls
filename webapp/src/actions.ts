@@ -17,7 +17,7 @@ import {getThread} from 'mattermost-redux/selectors/entities/threads';
 import {getCurrentUserId, getUser, isCurrentUserSystemAdmin} from 'mattermost-redux/selectors/entities/users';
 import {ActionFunc, ActionFuncAsync, DispatchFunc, GetStateFunc} from 'mattermost-redux/types/actions';
 import {generateId} from 'mattermost-redux/utils/helpers';
-import {MessageDescriptor} from 'react-intl';
+import {defineMessage, MessageDescriptor, PrimitiveType} from 'react-intl';
 import {AnyAction, Dispatch} from 'redux';
 import {batchActions} from 'redux-batched-actions';
 import RestClient from 'src/clients/rest';
@@ -30,6 +30,7 @@ import {logDebug, logErr} from 'src/log';
 import {getPhoneCallProps, withoutSIPSessions} from 'src/phone_utils';
 import {
     callDismissedNotification,
+    channelHasCall,
     dmCalleeAnsweredAtForCurrentCall,
     getCallIDForChannel,
     getCallIDForCurrentCall,
@@ -37,6 +38,7 @@ import {
     incomingCalls,
     isCurrentUserOwnerOfCurrentCall,
     isPhoneCallInChannel,
+    maxParticipants,
     ringingEnabled,
     ringingForCall,
     shouldPlayJoinUserSound,
@@ -46,7 +48,7 @@ import {screenSharingCleared, userScreenShared} from 'src/state/screen_sharing_i
 import {callEnded, getSessionsMapFromSessions, sessionsReceived, userJoined, userLeft} from 'src/state/session/actions';
 import {numSessionsInCallInChannel} from 'src/state/session/selectors';
 import {Store} from 'src/types/mattermost-webapp';
-import {CallsConfig, CallsStats, CallsVersionInfo, ChannelType, PhoneCallState} from 'src/types/types';
+import {CallConnectingPhase, CallsConfig, CallsStats, CallsVersionInfo, ChannelType, PhoneCallState} from 'src/types/types';
 import {
     getCallsClientSessionID,
     getCallsWindow,
@@ -372,7 +374,7 @@ export const displayCallsTestModeUser = () => {
     };
 };
 
-export const displayGenericErrorModal = (title: MessageDescriptor, message: MessageDescriptor, confirmText?: MessageDescriptor) => {
+export const displayGenericErrorModal = (title: MessageDescriptor, message: MessageDescriptor, confirmText?: MessageDescriptor, messageValues?: Record<string, PrimitiveType>) => {
     return async (dispatch: DispatchFunc) => {
         dispatch(modals.openModal({
             modalId: IDGenericErrorModal,
@@ -381,10 +383,24 @@ export const displayGenericErrorModal = (title: MessageDescriptor, message: Mess
                 title,
                 message,
                 confirmText,
+                messageValues,
             },
         }));
 
         return {};
+    };
+};
+
+// displayParticipantLimitReachedModal explains a Join that was refused because the call is at MaxCallParticipants.
+// Mattermost's Start call menu replaces the header button whose tooltip used to say so.
+export const displayParticipantLimitReachedModal = (): ActionFuncAsync => {
+    return async (dispatch, getState) => {
+        return dispatch(displayGenericErrorModal(
+            defineMessage({defaultMessage: 'Unable to start or join call'}),
+            defineMessage({defaultMessage: 'This call is at its maximum capacity of {count, plural, =1 {# participant} other {# participants}}.'}),
+            undefined,
+            {count: maxParticipants(getState())},
+        ));
     };
 };
 
@@ -774,10 +790,15 @@ export const syncChannelsCallState = (channels: CallChannelState[], {skipChannel
     };
 };
 
-export const setClientConnecting = (value: boolean) => (dispatch: Dispatch) => {
+// The phase is read when connecting begins: a call already going in the channel is joined, and anything else, a phone
+// call whose channel isn't known yet included, is started.
+export const setClientConnecting = (value: boolean, channelID?: string) => (dispatch: Dispatch, getState: GetStateFunc) => {
+    const phase: CallConnectingPhase = channelID && channelHasCall(getState(), channelID) ? 'joining' : 'starting';
     dispatch({
         type: CLIENT_CONNECTING,
         data: value,
+        channelID,
+        phase,
     });
 };
 

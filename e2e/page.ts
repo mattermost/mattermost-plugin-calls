@@ -4,7 +4,7 @@
 import {errors, expect, Locator, Page} from '@playwright/test';
 
 import {apiGetGroupChannel} from './channels';
-import {baseURL, defaultTeam, pluginID} from './constants';
+import {baseURL, channelHeaderCallButton, defaultTeam, pluginID} from './constants';
 import {getChannelNamesForTest, getHTTPHeaders} from './utils';
 
 export type CallSurface = 'widget' | 'popout';
@@ -81,7 +81,7 @@ export default class PlaywrightDevPage {
     }
 
     async startCall() {
-        const startCallButton = this.page.locator('#calls-join-button');
+        const startCallButton = this.page.locator(channelHeaderCallButton);
         await expect(startCallButton).toBeVisible();
         await startCallButton.click();
         await this.page.waitForFunction(() => window.callsClient && window.callsClient.isConnected && !window.callsClient.isDisconnected);
@@ -109,7 +109,7 @@ export default class PlaywrightDevPage {
     }
 
     async joinCall() {
-        const joinCallButton = this.page.locator('#calls-join-button');
+        const joinCallButton = this.page.locator(channelHeaderCallButton);
         await expect(joinCallButton).toBeVisible();
         await joinCallButton.click();
         await this.page.waitForFunction(() => window.callsClient && window.callsClient.isConnected && !window.callsClient.isDisconnected);
@@ -145,7 +145,7 @@ export default class PlaywrightDevPage {
         const enableCallsButton = this.page.getByText('Enable calls');
         await expect(enableCallsButton).toBeVisible();
         await enableCallsButton.click();
-        const startCallButton = this.page.locator('#calls-join-button');
+        const startCallButton = this.page.locator(channelHeaderCallButton);
         await expect(startCallButton).toBeVisible();
     }
 

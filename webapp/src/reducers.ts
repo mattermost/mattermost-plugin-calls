@@ -22,6 +22,7 @@ import {
 import {ActionLocalSessionClose} from 'src/state/session/actions';
 import {reducer as sessions} from 'src/state/session/reducer';
 import {
+    CallConnectingPhase,
     CallsConfig,
     CallsConfigDefault,
     CallsUserPreferences,
@@ -29,6 +30,7 @@ import {
     CallsVersionInfo,
     ChannelState,
     ChannelType,
+    ConnectingCall,
     HostControlNotice,
     HostControlNoticeTimeout,
     IncomingCallNotification,
@@ -721,12 +723,24 @@ const dismissedCalls = (state: { [callID: string]: boolean } = {}, action: RingN
     }
 };
 
-const clientConnecting = (state = false, action: { type: string, data: boolean }) => {
+type clientConnectingAction = {
+    type: string;
+    data: boolean;
+    channelID?: string;
+    phase: CallConnectingPhase;
+}
+
+// The channel follows the latest action, so a phone call picks it up once placed. The first phase is kept until
+// connecting ends, so a call this client starts doesn't turn into a join once it appears.
+const connectingCall = (state: ConnectingCall | null = null, action: clientConnectingAction): ConnectingCall | null => {
     switch (action.type) {
     case UN_INITIALIZED:
-        return false;
+        return null;
     case CLIENT_CONNECTING:
-        return action.data;
+        if (!action.data) {
+            return null;
+        }
+        return {channelID: action.channelID ?? null, phase: state?.phase ?? action.phase};
     default:
         return state;
     }
@@ -840,7 +854,7 @@ const rootReducer = combineReducers({
     didNotifyForCalls,
     dismissedCalls,
     liveCaptions,
-    clientConnecting,
+    connectingCall,
     hostControlNotices,
 });
 
