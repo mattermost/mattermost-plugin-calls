@@ -55,40 +55,40 @@ test.describe('admin console', {tag: '@livekit'}, () => {
         await page.goto(`${baseURL}/admin_console/plugins/plugin_com.mattermost.calls_v2`);
 
         // Check radio input
-        await page.getByTestId('PluginSettings.PluginStates.com+mattermost+calls.Enablefalse').click();
+        await page.getByTestId('PluginSettings.PluginStates.com+mattermost+calls_v2.Enablefalse').click();
 
         // wait for any animation to complete
         await wait(1000);
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.PluginStates.com+mattermost+calls.Enable')).toMatchSnapshot('calls-system-console-enable-plugin-false.png', {maxDiffPixels: 0});
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.PluginStates.com+mattermost+calls_v2.Enable')).toMatchSnapshot('calls-system-console-enable-plugin-false.png', {maxDiffPixels: 0});
 
-        await page.getByTestId('PluginSettings.PluginStates.com+mattermost+calls.Enabletrue').click();
+        await page.getByTestId('PluginSettings.PluginStates.com+mattermost+calls_v2.Enabletrue').click();
 
         // wait for any animation to complete
         await wait(1000);
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.PluginStates.com+mattermost+calls.Enable')).toMatchSnapshot('calls-system-console-enable-plugin-true.png', {maxDiffPixels: 0});
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.PluginStates.com+mattermost+calls_v2.Enable')).toMatchSnapshot('calls-system-console-enable-plugin-true.png', {maxDiffPixels: 0});
 
         // Check number input
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls.maxcallparticipants')).toMatchSnapshot('calls-system-console-max-call-participants-default.png', {maxDiffPixels: 0});
-        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls.maxcallparticipantsnumber').fill('10');
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls.maxcallparticipants')).toMatchSnapshot('calls-system-console-max-call-participants-modified.png', {maxDiffPixels: 0});
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls_v2.maxcallparticipants')).toMatchSnapshot('calls-system-console-max-call-participants-default.png', {maxDiffPixels: 0});
+        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls_v2.maxcallparticipantsnumber').fill('10');
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls_v2.maxcallparticipants')).toMatchSnapshot('calls-system-console-max-call-participants-modified.png', {maxDiffPixels: 0});
 
         // Check text input
-        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls.livekiturlinput').fill('wss://livekit.local:7880');
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls.livekiturl')).toMatchSnapshot('calls-system-console-livekit-url-filled.png', {maxDiffPixels: 0});
-        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls.livekiturlinput').clear();
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls.livekiturl')).toMatchSnapshot('calls-system-console-livekit-url-empty.png', {maxDiffPixels: 0});
+        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls_v2.livekiturlinput').fill('wss://livekit.local:7880');
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls_v2.livekiturl')).toMatchSnapshot('calls-system-console-livekit-url-filled.png', {maxDiffPixels: 0});
+        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls_v2.livekiturlinput').clear();
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls_v2.livekiturl')).toMatchSnapshot('calls-system-console-livekit-url-empty.png', {maxDiffPixels: 0});
 
         // Check dropdown input
-        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls.recordingqualitydropdown').selectOption('High');
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls.recordingquality')).toMatchSnapshot('calls-system-console-recording-quality.png', {maxDiffPixels: 0});
+        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls_v2.recordingqualitydropdown').selectOption('High');
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls_v2.recordingquality')).toMatchSnapshot('calls-system-console-recording-quality.png', {maxDiffPixels: 0});
 
         // Ensure AllowScreenSharing defaults to true
-        await expect(page.getByTestId('PluginSettings.Plugins.com+mattermost+calls.allowscreensharingtrue')).toBeChecked();
-        await expect(page.getByTestId('PluginSettings.Plugins.com+mattermost+calls.allowscreensharingfalse')).not.toBeChecked();
+        await expect(page.getByTestId('PluginSettings.Plugins.com+mattermost+calls_v2.allowscreensharingtrue')).toBeChecked();
+        await expect(page.getByTestId('PluginSettings.Plugins.com+mattermost+calls_v2.allowscreensharingfalse')).not.toBeChecked();
 
         // Check LiveKitAPISecret secret setting
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls.livekitapisecret')).toMatchSnapshot('calls-system-console-livekit-api-secret-empty.png', {maxDiffPixels: 0});
-        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls.livekitapisecretinput').fill('secret');
-        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls.livekitapisecret')).toMatchSnapshot('calls-system-console-livekit-api-secret-filled.png', {maxDiffPixels: 0});
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls_v2.livekitapisecret')).toMatchSnapshot('calls-system-console-livekit-api-secret-empty.png', {maxDiffPixels: 0});
+        await page.getByTestId('PluginSettings.Plugins.com+mattermost+calls_v2.livekitapisecretinput').fill('secret');
+        await expect(await resizeAndScreenshot(page, 'PluginSettings.Plugins.com+mattermost+calls_v2.livekitapisecret')).toMatchSnapshot('calls-system-console-livekit-api-secret-filled.png', {maxDiffPixels: 0});
     });
 });

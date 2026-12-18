@@ -26,7 +26,7 @@ test.describe('livekit framework smoke', {tag: '@livekit-smoke'}, () => {
             // flow sees them) but the admin UI reads the DB-backed config, which
             // is empty in this CI setup by design. The end-to-end call test below
             // is what proves the env values actually reach the plugin.
-            await expect(page.getByTestId('PluginSettings.Plugins.com+mattermost+calls.livekiturlinput')).toBeVisible();
+            await expect(page.getByTestId('PluginSettings.Plugins.com+mattermost+calls_v2.livekiturlinput')).toBeVisible();
         });
     });
 
