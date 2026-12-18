@@ -16,6 +16,8 @@ import (
 
 const transcriptionJobStartTimeout = time.Minute
 
+var errTranscriptionSuperseded = fmt.Errorf("transcription was stopped before job could start")
+
 func (p *Plugin) transcriptionJobTimeoutChecker(callID, jobID string) {
 	time.Sleep(transcriptionJobStartTimeout)
 	p.handleTranscriptionJobTimeout(callID, jobID)
@@ -181,6 +183,18 @@ func (p *Plugin) startTranscribingJob(state *callState, callID, userID, trID str
 	state, err = p.lockCallReturnState(callID)
 	if err != nil {
 		return fmt.Errorf("failed to lock call: %w", err)
+	}
+
+	// The transcription may have been stopped (and a new one started) while the lock
+	// was released, in which case the job we just got must not be attached to it.
+	if state == nil || state.Transcription == nil || state.Transcription.ID != trState.ID || state.Transcription.EndAt != 0 {
+		if jobErr == nil {
+			if err := p.getJobService().StopJob(callID, trState.ID, p.getBotID(), ""); err != nil {
+				p.LogError("failed to stop transcription job", "err", err.Error(), "jobID", trJobID, "callID", callID)
+			}
+		}
+		trState = nil
+		return errTranscriptionSuperseded
 	}
 
 	trState, err = state.getTranscription()
