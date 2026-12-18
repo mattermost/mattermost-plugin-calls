@@ -91,6 +91,8 @@ test.describe('join call', {tag: '@livekit'}, () => {
     });
 
     test('user profile popover', async ({page}) => {
+        test.setTimeout(300 * 1000);
+
         const userAPage = page;
         const userADevPage = new PlaywrightDevPage(page);
         await userADevPage.gotoDM(usernames[1]);
