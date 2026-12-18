@@ -20,7 +20,12 @@ var errTranscriptionSuperseded = fmt.Errorf("transcription was stopped before jo
 
 func (p *Plugin) transcriptionJobTimeoutChecker(callID, jobID string) {
 	time.Sleep(transcriptionJobStartTimeout)
+	p.handleTranscriptionJobTimeout(callID, jobID)
+}
 
+// handleTranscriptionJobTimeout is the body of transcriptionJobTimeoutChecker,
+// split out so it can be exercised without waiting out the timeout.
+func (p *Plugin) handleTranscriptionJobTimeout(callID, jobID string) {
 	state, err := p.lockCallReturnState(callID)
 	if err != nil {
 		p.LogError("failed to lock call", "err", err.Error())
@@ -88,11 +93,11 @@ func (p *Plugin) transcriptionJobTimeoutChecker(callID, jobID string) {
 		}
 
 		// MM-57265: This message is delayed and not shown to the client correctly.
-		jobState := clientState.toMap()
-		jobState["type"] = public.JobTypeTranscribing
+		// Payloads must be gob-encodable: a public.JobType here breaks the
+		// plugin RPC connection for good (MM-72745). toMap() sets "type" as a string.
 		p.publishWebSocketEvent(wsEventCallJobState, map[string]interface{}{
 			"callID":   callID,
-			"jobState": jobState,
+			"jobState": clientState.toMap(),
 		}, &WebSocketBroadcast{
 			ChannelID:           callID,
 			ReliableClusterSend: true,

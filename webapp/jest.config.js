@@ -31,7 +31,7 @@ const config = {
         '^src/segmenter$': '<rootDir>/src/segmenter/__mocks__/index.ts',
     },
     moduleDirectories: [
-        '',
+        '<rootDir>',
         'node_modules',
         'non_npm_dependencies',
     ],

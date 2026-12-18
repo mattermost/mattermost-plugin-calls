@@ -25,13 +25,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: e2e-report/download-paywright-report-results
+      # This file only runs from main but reports on e2e runs from every branch.
+      # main uploads e2e-playwright-results-*, v2 uploads e2e-results-*; each
+      # run matches only one of these. Don't widen to e2e-*: v2's FIPS shards
+      # upload e2e-fips-results-* and must stay out of the report.
+      - name: e2e-report/download-playwright-report-results
         uses: actions/download-artifact@c850b930e6ba138125429b7e5c93fc707a7f8427 # v4.1.4
         with:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
-          path: e2e-playwright-results
+          path: e2e-results
           pattern: e2e-playwright-results-*
+          merge-multiple: true
+
+      - name: e2e-report/download-v2-report-results
+        uses: actions/download-artifact@c850b930e6ba138125429b7e5c93fc707a7f8427 # v4.1.4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: e2e-results
+          pattern: e2e-results-*
           merge-multiple: true
 
       - name: e2e-report/setup-node
@@ -41,7 +54,7 @@ jobs:
 
       - name: e2e-report/generate-reporting
         id: stats
-        working-directory: e2e-playwright-results/
+        working-directory: e2e-results/
         env:
           AWS_DEFAULT_REGION: us-east-1
           AWS_S3_BUCKET: mattermost-cypress-report

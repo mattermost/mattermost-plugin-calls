@@ -126,19 +126,19 @@ export const RadioInput = styled.input<{disabled: boolean}>`
   appearance: none;
   place-content: center;
   cursor: pointer;
-  background-color: white;
+  background-color: var(--center-channel-bg, #fff);
   margin: 0;
   opacity: ${({disabled}) => (disabled ? 0.5 : 1.0)};
   cursor: ${({disabled}) => (disabled ? 'not-allowed' : 'pointer')};
 
   &:checked {
-    border-color: var(--denim-button-bg);
+    border-color: var(--button-bg, #1c58d9);
   }
 
   &::before {
     width: 8px;
     height: 8px;
-    background: var(--denim-button-bg);
+    background: var(--button-bg, #1c58d9);
     content: "";
     border-radius: 50%;
     transform: scale(0);
@@ -181,7 +181,7 @@ export const SectionTitle = styled.div`
 `;
 
 export const UnavailableSubtitle = styled.div`
-  color: var(--center-channel-color-72);
+  color: rgba(var(--center-channel-color-rgb, 63, 67, 80), 0.72);
   font-family: "Open Sans";
   font-size: 14px;
   font-style: italic;

@@ -227,7 +227,8 @@ func (p *Plugin) addUserSession(state *callState, callsEnabled *bool, userID, co
 		state.Call.Props.Participants[userID] = struct{}{}
 	}
 
-	if len(state.sessions) == 1 {
+	createdCall := len(state.sessions) == 1
+	if createdCall {
 		if err := p.store.CreateCall(&state.Call); err != nil {
 			return nil, fmt.Errorf("failed to create call: %w", err)
 		}
@@ -247,6 +248,13 @@ func (p *Plugin) addUserSession(state *callState, callsEnabled *bool, userID, co
 		}
 	}
 	if err := p.store.CreateCallSession(state.sessions[connID]); err != nil {
+		// Don't roll back the session row: on a primary key conflict it belongs to
+		// another live join. Only undo the call row this attempt created.
+		if createdCall {
+			if delErr := p.store.DeleteCall(state.Call.ID); delErr != nil {
+				p.LogError("failed to delete call after session create failure", "err", delErr.Error(), "callID", state.Call.ID)
+			}
+		}
 		return nil, fmt.Errorf("failed to create call session: %w", err)
 	}
 

@@ -626,6 +626,43 @@ func TestAddUserSession(t *testing.T) {
 		require.Equal(t, retState, retState2)
 	})
 
+	t.Run("no orphan call when session create fails", func(t *testing.T) {
+		defer mockAPI.AssertExpectations(t)
+		defer mockMetrics.AssertExpectations(t)
+		defer ResetTestStore(t, p.store)
+
+		mockAPI.On("GetConfig").Return(&model.Config{}, nil).Twice()
+		mockAPI.On("GetLicense").Return(&model.License{
+			SkuShortName: "professional",
+		}, nil).Twice()
+
+		mockMetrics.On("IncWebSocketEvent", "out", wsEventCallHostChanged).Once()
+		mockAPI.On("PublishWebSocketEvent", wsEventCallHostChanged, mock.Anything,
+			&model.WebsocketBroadcast{UserId: "userA", ChannelId: "channelA", ReliableClusterSend: true}).Once()
+
+		// The connection already holds a session in channelA.
+		stateA, err := p.addUserSession(nil, model.NewPointer(true), "userA", "connA", "channelA", "", model.ChannelTypeOpen)
+		require.NoError(t, err)
+		require.NotNil(t, stateA)
+
+		// Joining channelB on the same connection fails on the duplicate session ID.
+		_, err = p.addUserSession(nil, model.NewPointer(true), "userA", "connA", "channelB", "", model.ChannelTypeOpen)
+		require.ErrorContains(t, err, "failed to create call session")
+
+		// No active call is left behind in channelB.
+		callB, err := p.store.GetActiveCallByChannelID("channelB", db.GetCallOpts{})
+		require.ErrorIs(t, err, db.ErrNotFound)
+		require.Nil(t, callB)
+
+		// The original call and session are intact.
+		callA, err := p.store.GetActiveCallByChannelID("channelA", db.GetCallOpts{})
+		require.NoError(t, err)
+		require.Equal(t, stateA.Call.ID, callA.ID)
+		sess, err := p.store.GetCallSession("connA", db.GetCallSessionOpts{})
+		require.NoError(t, err)
+		require.Equal(t, stateA.Call.ID, sess.CallID)
+	})
+
 	t.Run("stale state: joining fails when another node already ended the call", func(t *testing.T) {
 		defer mockAPI.AssertExpectations(t)
 		defer mockMetrics.AssertExpectations(t)
