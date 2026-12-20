@@ -6,20 +6,12 @@ import {
 } from './common';
 
 describe('getToken', () => {
-    const realLocation = window.location;
-
-    const setLocation = (props: { search?: string; hash?: string }) => {
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            value: {search: '', hash: '', ...props},
-        });
+    const setLocation = (props: { hash?: string }) => {
+        window.history.replaceState({}, '', `/${props.hash ?? ''}`);
     };
 
     afterEach(() => {
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            value: realLocation,
-        });
+        window.history.replaceState({}, '', '/');
     });
 
     // Mirrors the server side: standard base64 of the JSON payload with the

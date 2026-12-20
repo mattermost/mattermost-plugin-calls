@@ -3,7 +3,7 @@
 name: mattermost-calls-livekit-dev
 services:
   livekit-dev:
-    image: livekit/livekit-server:v1.13.10
+    image: livekit/livekit-server:v1.14.0
     restart: unless-stopped
     ports:
       - "7880:7880"       # Signaling (HTTP/WebSocket)
@@ -28,7 +28,7 @@ services:
   # Started via `make livekit-tls-docker-start`; not part of the plaintext
   # `livekit-docker-start` flow.
   livekit-proxy:
-    image: caddy:2.10-alpine
+    image: caddy:2.11-alpine
     restart: unless-stopped
     ports:
       - "7443:7443"       # wss signaling (TLS) -> livekit-dev:7880
@@ -49,7 +49,7 @@ services:
   # local Redis and a pub/sub cross-DB collision (Redis pub/sub isn't namespaced
   # by db index).
   redis:
-    image: redis:8.10.2-alpine
+    image: redis:8.12.2-alpine
     profiles: ["sip"]
     restart: unless-stopped
     healthcheck:
@@ -84,7 +84,7 @@ services:
   # UAS that Answer()s, plays a greeting, then Echo()s the caller's RTP back to
   # confirm bidirectional media. For human/manual validation only.
   asterisk:
-    image: andrius/asterisk:20@sha256:3eeac74ba7ce7981ec43ad552668df02cb2f274f60e3336c1c95bc07d11dd0cc # Asterisk 20.20.1
+    image: andrius/asterisk:20@sha256:f7a56d5fb95f5b3438654e538c975eac4228a58c95bc5195eda0970b01e2106d # Asterisk 20.22.0
     profiles: ["sink"]
     restart: unless-stopped
     volumes:

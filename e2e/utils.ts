@@ -175,7 +175,7 @@ export async function acquireLock(lockID: string) {
     for (;;) {
         try {
             fs.mkdirSync(`/tmp/${lockID}`);
-        } catch (err) {
+        } catch {
             // eslint-disable-next-line no-console
             console.log(test.info().title, 'waiting for lock');
             // eslint-disable-next-line no-await-in-loop

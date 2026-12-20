@@ -45,7 +45,6 @@ func TestHandleCreateLiveKitSession(t *testing.T) {
 			metrics:           mockMetrics,
 			apiLimiters:       map[string]*rate.Limiter{},
 			callsClusterLocks: map[string]*cluster.Mutex{},
-			sessions:          map[string]*session{},
 			store:             store,
 			nodeID:            "test-node",
 		}

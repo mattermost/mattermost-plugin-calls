@@ -558,7 +558,7 @@ endif
 
 ## Create plugin server mock files
 server-mocks:
-	$(GO) install github.com/vektra/mockery/v2/...@v2.53.2
+	$(GO) install github.com/vektra/mockery/v2/...@v2.53.8
 	$(GOBIN)/mockery
 
 ## To generate db migrations list
