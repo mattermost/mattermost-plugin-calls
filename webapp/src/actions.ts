@@ -30,7 +30,6 @@ import {logDebug, logErr} from 'src/log';
 import {getPhoneCallProps, withoutSIPSessions} from 'src/phone_utils';
 import {
     callDismissedNotification,
-    channelHasCall,
     dmCalleeAnsweredAtForCurrentCall,
     getCallIDForChannel,
     getCallIDForCurrentCall,
@@ -48,7 +47,7 @@ import {screenSharingCleared, userScreenShared} from 'src/state/screen_sharing_i
 import {callEnded, getSessionsMapFromSessions, sessionsReceived, userJoined, userLeft} from 'src/state/session/actions';
 import {numSessionsInCallInChannel} from 'src/state/session/selectors';
 import {Store} from 'src/types/mattermost-webapp';
-import {CallConnectingPhase, CallsConfig, CallsStats, CallsVersionInfo, ChannelType, PhoneCallState} from 'src/types/types';
+import {CallsConfig, CallsStats, CallsVersionInfo, ChannelType, PhoneCallState} from 'src/types/types';
 import {
     getCallsClientSessionID,
     getCallsWindow,
@@ -790,15 +789,12 @@ export const syncChannelsCallState = (channels: CallChannelState[], {skipChannel
     };
 };
 
-// The phase is read when connecting begins: a call already going in the channel is joined, and anything else, a phone
-// call whose channel isn't known yet included, is started.
-export const setClientConnecting = (value: boolean, channelID?: string) => (dispatch: Dispatch, getState: GetStateFunc) => {
-    const phase: CallConnectingPhase = channelID && channelHasCall(getState(), channelID) ? 'joining' : 'starting';
+// channelID is the call's channel, where it is known. A phone call learns it only once the server places the call.
+export const setClientConnecting = (value: boolean, channelID?: string) => (dispatch: Dispatch) => {
     dispatch({
         type: CLIENT_CONNECTING,
         data: value,
         channelID,
-        phase,
     });
 };
 

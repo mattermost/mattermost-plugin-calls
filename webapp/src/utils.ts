@@ -283,7 +283,7 @@ export async function getScreenStream(sourceID?: string, withAudio?: boolean): P
     return screenStream;
 }
 
-export function isDMChannel(channel?: Pick<Channel, 'type'>) {
+export function isDMChannel(channel?: Channel) {
     return channel?.type === General.DM_CHANNEL;
 }
 

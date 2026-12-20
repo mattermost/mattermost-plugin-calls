@@ -7,6 +7,7 @@ import initialState from 'mattermost-redux/store/initial_state';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
 import {AnyAction} from 'redux';
+import {RECEIVED_CHANNEL_STATE} from 'src/action_types';
 import CallClient, {CALL_EVENT, CameraState} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
 import ChannelHeaderButton from 'src/components/channel_header_button';
@@ -21,7 +22,6 @@ import {isMac} from 'src/shortcuts';
 import {userCameraOff, userCameraOn} from 'src/state/camera_on_ids/actions';
 import {unInitialized} from 'src/state/session/actions';
 import {PluginRegistry, Store} from 'src/types/mattermost-webapp';
-import {ConnectingCall} from 'src/types/types';
 
 import Plugin from './index';
 
@@ -247,7 +247,7 @@ describe('Plugin', () => {
 
         test('keeps the connecting state of a join still in flight', async () => {
             const state = makeState(false);
-            (state as unknown as {'plugins-com.mattermost.calls': {clientConnecting: ConnectingCall}})['plugins-com.mattermost.calls'].clientConnecting = {channelID: CHANNEL_ID, phase: 'joining'};
+            (state as unknown as {'plugins-com.mattermost.calls': {clientConnecting: boolean}})['plugins-com.mattermost.calls'].clientConnecting = true;
             const registry = makeRegistry();
             const store = makeStore(state);
             initializePlugin(plugin, registry, store);
@@ -581,6 +581,41 @@ describe('Plugin', () => {
                 {title: 'Screen sharing', component: ScreenSharingSettingsSection},
                 {title: 'Raise hand', component: RaiseHandSettingsSection},
             ]);
+        });
+    });
+
+    describe('channel header menu action', () => {
+        const clickMenuAction = async () => {
+            const state = makeState(true);
+            const store = makeStore({
+                ...state,
+                entities: {...state.entities, channels: {...state.entities.channels, currentChannelId: CHANNEL_ID}},
+            } as GlobalState);
+            const registry = makeRegistry();
+            initializePlugin(plugin, registry, store);
+            (RestClient.fetch as jest.Mock).mockClear();
+            store.dispatch.mockClear();
+
+            await registry.registerChannelHeaderMenuAction.mock.calls[0][1]();
+            return store;
+        };
+
+        test.each([
+            ['a JSON response', {channel_id: CHANNEL_ID, enabled: false}],
+            ['a response the client could not parse', `{"channel_id":"${CHANNEL_ID}","enabled":false}\n`],
+        ])('stores the requested state from %s', async (_, response) => {
+            (RestClient.fetch as jest.Mock).mockResolvedValue(response);
+
+            const store = await clickMenuAction();
+
+            expect(RestClient.fetch).toHaveBeenCalledWith(expect.stringContaining(`/${CHANNEL_ID}`), {
+                method: 'post',
+                body: JSON.stringify({enabled: false}),
+            });
+            expect(store.dispatch).toHaveBeenCalledWith({
+                type: RECEIVED_CHANNEL_STATE,
+                data: {id: CHANNEL_ID, enabled: false},
+            });
         });
     });
 });

@@ -609,13 +609,8 @@ export const screenSourceModal = (state: GlobalState) => {
     return pluginReduxStore(state).screenSourceModal;
 };
 
-// Core's Start call menu reads the store key clientConnecting as a boolean, so it keeps that name.
-export const connectingCall = (state: GlobalState) => {
-    return pluginReduxStore(state).clientConnecting;
-};
-
 export const clientConnecting = (state: GlobalState) => {
-    return connectingCall(state) !== null;
+    return pluginReduxStore(state).clientConnecting;
 };
 
 // Only this client's own connection counts, so a call the user joined from another device doesn't.
@@ -624,7 +619,7 @@ export const isInCall = (state: GlobalState, channelId: string): boolean => {
     if (!channelId) {
         return false;
     }
-    return channelIDForCurrentCall(state) === channelId || connectingCall(state)?.channelID === channelId;
+    return channelIDForCurrentCall(state) === channelId;
 };
 
 export const callsVersionInfo = (state: GlobalState): CallsVersionInfo =>

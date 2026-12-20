@@ -6,8 +6,8 @@ import {GlobalState} from '@mattermost/types/store';
 
 import CallClient from './clients/call/call_client';
 import {pluginId} from './manifest';
-import {clientConnecting, hasPermissionsToEnableCalls, isInCall, isLimitRestricted, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
-import {CallConnectingPhase, ChannelType as IncomingChannelType, ConnectingCall, IncomingCallNotification} from './types/types';
+import {hasPermissionsToEnableCalls, isInCall, isLimitRestricted, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
+import {ChannelType as IncomingChannelType, IncomingCallNotification} from './types/types';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -145,13 +145,10 @@ describe('isParticipantLimitReached', () => {
     });
 });
 
-describe('call state for the Start call menu', () => {
+describe('this client\'s call', () => {
     const OTHER_CHANNEL_ID = 'other-channel-id';
 
     type PluginState = {
-        clientConnecting?: ConnectingCall | null;
-        channels?: Record<string, {enabled?: boolean}>;
-        callsConfig?: {GroupCallsAllowed: boolean};
         clientStateReducer?: {channelID: string, sessionID: string} | null;
         sessions?: Record<string, Record<string, {session_id: string, user_id: string}>>;
         incomingCalls?: IncomingCallNotification[];
@@ -162,9 +159,6 @@ describe('call state for the Start call menu', () => {
             users: {currentUserId: USER_ID},
         },
         [`plugins-${pluginId}`]: {
-            clientConnecting: null,
-            channels: {},
-            callsConfig: {GroupCallsAllowed: true},
             clientStateReducer: null,
             sessions: {},
             ...plugin,
@@ -174,10 +168,6 @@ describe('call state for the Start call menu', () => {
     const setCallsClientChannel = (channelID: string) => {
         window.callsClient = {channelID} as unknown as CallClient;
     };
-
-    const connectingTo = (channelID: string, phase: CallConnectingPhase = 'starting'): PluginState => ({
-        clientConnecting: {channelID, phase},
-    });
 
     afterEach(() => {
         delete window.callsClient;
@@ -193,14 +183,6 @@ describe('call state for the Start call menu', () => {
             expect(isInCall(makeCallState({clientStateReducer: {channelID: CHANNEL_ID, sessionID: 's'}}), CHANNEL_ID)).toBe(true);
         });
 
-        test('is true while connecting to a call in the channel', () => {
-            expect(isInCall(makeCallState(connectingTo(CHANNEL_ID)), CHANNEL_ID)).toBe(true);
-        });
-
-        test('is false while connecting to a call in another channel', () => {
-            expect(isInCall(makeCallState(connectingTo(OTHER_CHANNEL_ID)), CHANNEL_ID)).toBe(false);
-        });
-
         test('is false for another channel', () => {
             setCallsClientChannel(OTHER_CHANNEL_ID);
             expect(isInCall(makeCallState(), CHANNEL_ID)).toBe(false);
@@ -211,7 +193,7 @@ describe('call state for the Start call menu', () => {
             expect(isInCall(makeCallState({sessions}), CHANNEL_ID)).toBe(false);
         });
 
-        test('is false for a channel with no id while not in a call, as core passes for a DM that doesn\'t exist yet', () => {
+        test('is false for a channel with no id while not in a call', () => {
             expect(isInCall(makeCallState(), '')).toBe(false);
         });
 
@@ -219,20 +201,6 @@ describe('call state for the Start call menu', () => {
             const incomingCalls: IncomingCallNotification[] = [{callID: 'call-id', channelID: CHANNEL_ID, callerID: 'caller-id', startAt: 1, type: IncomingChannelType.DM}];
             const sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: 'caller-id'}}};
             expect(isInCall(makeCallState({incomingCalls, sessions}), CHANNEL_ID)).toBe(false);
-        });
-    });
-
-    describe('clientConnecting', () => {
-        test('is true while connecting to a call in any channel', () => {
-            expect(clientConnecting(makeCallState(connectingTo(OTHER_CHANNEL_ID)))).toBe(true);
-        });
-
-        test('is true while placing a phone call, before its channel is known', () => {
-            expect(clientConnecting(makeCallState(connectingTo('')))).toBe(true);
-        });
-
-        test('is false while not connecting', () => {
-            expect(clientConnecting(makeCallState())).toBe(false);
         });
     });
 });

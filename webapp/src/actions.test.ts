@@ -13,8 +13,8 @@ import reducer from 'src/reducers';
 import {Store} from 'src/types/mattermost-webapp';
 import {CallsConfigDefault, PhoneCallState} from 'src/types/types';
 
-import {CALL_HOST, CLIENT_CONNECTING} from './action_types';
-import {displayParticipantLimitReachedModal, followThread, loadCallState, setClientConnecting, syncChannelsCallState} from './actions';
+import {CALL_HOST} from './action_types';
+import {displayParticipantLimitReachedModal, followThread, loadCallState, syncChannelsCallState} from './actions';
 import {pluginId} from './manifest';
 import {modals} from './webapp_globals';
 
@@ -282,24 +282,3 @@ describe('displayParticipantLimitReachedModal', () => {
     });
 });
 
-describe('setClientConnecting', () => {
-    const getState = (calls: Record<string, unknown> = {}) => () => ({[`plugins-${pluginId}`]: {calls}} as never);
-
-    test('records the channel being connected to, starting a call there when none is going', () => {
-        const dispatch = jest.fn();
-        setClientConnecting(true, 'channel-1')(dispatch, getState());
-        expect(dispatch).toHaveBeenCalledWith({type: CLIENT_CONNECTING, data: true, channelID: 'channel-1', phase: 'starting'});
-    });
-
-    test('joins when a call is already going in the channel', () => {
-        const dispatch = jest.fn();
-        setClientConnecting(true, 'channel-1')(dispatch, getState({'channel-1': {ID: 'call-id'}}));
-        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({phase: 'joining'}));
-    });
-
-    test('starts a call whose channel is not known yet, as a phone call is', () => {
-        const dispatch = jest.fn();
-        setClientConnecting(true)(dispatch, getState({'channel-1': {ID: 'call-id'}}));
-        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({phase: 'starting'}));
-    });
-});

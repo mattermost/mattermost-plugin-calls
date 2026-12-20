@@ -22,7 +22,6 @@ import {
 import {ActionLocalSessionClose} from 'src/state/session/actions';
 import {reducer as sessions} from 'src/state/session/reducer';
 import {
-    CallConnectingPhase,
     CallsConfig,
     CallsConfigDefault,
     CallsUserPreferences,
@@ -30,7 +29,6 @@ import {
     CallsVersionInfo,
     ChannelState,
     ChannelType,
-    ConnectingCall,
     HostControlNotice,
     HostControlNoticeTimeout,
     IncomingCallNotification,
@@ -723,24 +721,30 @@ const dismissedCalls = (state: { [callID: string]: boolean } = {}, action: RingN
     }
 };
 
-type clientConnectingAction = {
-    type: string;
-    data: boolean;
-    channelID?: string;
-    phase: CallConnectingPhase;
-}
-
-// The channel follows the latest action, so a phone call picks it up once placed. The first phase is kept until
-// connecting ends, so a call this client starts doesn't turn into a join once it appears.
-const connectingCall = (state: ConnectingCall | null = null, action: clientConnectingAction): ConnectingCall | null => {
+const clientConnecting = (state = false, action: { type: string, data: boolean }) => {
     switch (action.type) {
     case UN_INITIALIZED:
-        return null;
+        return false;
+    case CLIENT_CONNECTING:
+        return action.data;
+    default:
+        return state;
+    }
+};
+
+// connectingChannelID is the channel of the call this client is connecting to, '' when it isn't or the channel isn't
+// known yet. On Desktop the call runs in the widget window, so it is the only place core's Start call menu can learn
+// the channel before the call connects. It keeps the channel until connecting ends, so a phone call keeps the channel
+// it picks up once placed.
+const connectingChannelID = (state = '', action: { type: string, data: boolean, channelID?: string }) => {
+    switch (action.type) {
+    case UN_INITIALIZED:
+        return '';
     case CLIENT_CONNECTING:
         if (!action.data) {
-            return null;
+            return '';
         }
-        return {channelID: action.channelID ?? null, phase: state?.phase ?? action.phase};
+        return action.channelID || state;
     default:
         return state;
     }
@@ -855,8 +859,10 @@ const rootReducer = combineReducers({
     dismissedCalls,
     liveCaptions,
 
-    // Core's Start call menu reads this key, and treats any value as connecting. Keep the name.
-    clientConnecting: connectingCall,
+    // Core's Start call menu reads these keys: whether this client is starting or joining a call, and in which channel.
+    // Keep their names.
+    clientConnecting,
+    connectingChannelID,
     hostControlNotices,
 });
 

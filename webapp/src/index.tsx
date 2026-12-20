@@ -428,8 +428,9 @@ export default class Plugin {
 
             // Note: not super happy with using explicitlyDisabled both here and below, but wanted to keep the "able to start" logic confined to one place.
             if (channelHasCall(store.getState(), channelId) || explicitlyEnabled || (!explicitlyDisabled && defaultEnabled(store.getState()))) {
-                // Our own session counts towards the limit, so a full call would refuse us.
-                if (isInCall(store.getState(), channelId)) {
+                // Our own session counts towards the limit, so a full call would refuse us. While connecting,
+                // connectToCall drops the join anyway.
+                if (clientConnecting(store.getState()) || isInCall(store.getState(), channelId)) {
                     return;
                 }
 
@@ -731,7 +732,7 @@ export default class Plugin {
                 store.dispatch(setClientConnecting(true, channelID));
                 sendDesktopEvent('calls-join-call', payload);
 
-                // Without an answer, the Start call menu would stay on "Starting call…".
+                // Without an answer, this client would stay connecting and refuse every later join.
                 clearLegacyDesktopJoin();
                 legacyDesktopJoin = {
                     channelID,
@@ -904,14 +905,17 @@ export default class Plugin {
             ChannelHeaderMenuButton,
             async () => {
                 try {
-                    const data = await RestClient.fetch<{ enabled: boolean }>(`${getPluginPath()}/${currChannelId}`, {
+                    const requested = callsExplicitlyDisabled(store.getState(), currChannelId);
+                    const data = await RestClient.fetch<{ enabled?: unknown }>(`${getPluginPath()}/${currChannelId}`, {
                         method: 'post',
-                        body: JSON.stringify({enabled: callsExplicitlyDisabled(store.getState(), currChannelId)}),
+                        body: JSON.stringify({enabled: requested}),
                     });
 
+                    // An untyped response comes back as a string; the server stored what was requested.
+                    const enabled = typeof data?.enabled === 'boolean' ? data.enabled : requested;
                     store.dispatch({
                         type: RECEIVED_CHANNEL_STATE,
-                        data: {id: currChannelId, enabled: data.enabled},
+                        data: {id: currChannelId, enabled},
                     });
                 } catch (err) {
                     logErr(err);

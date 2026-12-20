@@ -400,12 +400,3 @@ export type CallsDesktopJoinResponse = {
     // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
     type?: string;
 }
-
-export type CallConnectingPhase = 'starting' | 'joining';
-
-// channelID is null while placing a phone call, which learns its channel only once the server places it. It isn't '',
-// which core passes for a direct message that doesn't exist yet.
-export type ConnectingCall = {
-    channelID: string | null;
-    phase: CallConnectingPhase;
-};
