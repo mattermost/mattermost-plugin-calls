@@ -156,13 +156,11 @@ import {
     channelHasCall,
     channelIDForCurrentCall,
     clientConnecting,
-    connectingPhase,
     defaultEnabled,
     dmVideoEnabled,
     getCallIDsByChannel,
     hasPermissionsToEnableCalls,
     hostIDForCallInChannel,
-    isCallsAvailable,
     isCloudStarter,
     isInCall,
     isParticipantLimitReached,
@@ -534,12 +532,8 @@ export default class Plugin {
                 ChannelHeaderIcon,
                 ChannelHeaderDropdownText,
                 phoneAction,
-                () => store.dispatch(openCallsUserSettings()),
-                isInCall,
                 (channel) => getCallLink(store.getState(), channel),
-                connectingPhase,
-                channelHasCall,
-                isCallsAvailable,
+                () => store.dispatch(openCallsUserSettings()),
             );
         };
 

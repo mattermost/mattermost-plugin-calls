@@ -10,7 +10,7 @@ import {PluginSiteStatsHandler} from '@mattermost/types/store/plugin';
 import {ActionFuncAsync} from 'mattermost-redux/types/actions';
 import {Store as BaseStore} from 'redux';
 import {ThunkDispatch} from 'redux-thunk';
-import {CallConnectingPhase, RealNewPostMessageProps} from 'src/types/types';
+import {RealNewPostMessageProps} from 'src/types/types';
 
 export type Translations = {
     [key: string]: string;
@@ -72,24 +72,26 @@ export interface PluginRegistry {
 
     // Always call this positionally. Core before 12.3 reads an object with keys it doesn't know as positional
     // arguments, which breaks its call button, while it drops positional arguments past the ones it knows.
+    // From 12.3, core reads whether this client is connecting or in a call, whether a channel has a call, and whether
+    // calls can run in a channel from this plugin's redux state, so the state keys it reads must keep their names.
     registerCallButtonAction(
-        button: React.ElementType,
-        dropdownButton: React.ElementType,
-        startCallAction: (channel: Channel) => void,
+
+        // Before 12.3 the header button and its menu row. From 12.3 core draws Calls' row itself.
         icon: React.ElementType,
-        dropdownText: React.ElementType,
+        labels: React.ElementType,
+        startCallAction: (channel: Channel) => void,
+
+        // Before 12.3 the icon and text shown on mobile. Ignored from 12.3, where they only hold their positions.
+        mobileIcon: React.ElementType,
+        mobileLabel: React.ElementType,
 
         // Optional, needs a core build with phone call menus. When given, the call button
         // in a DM and the profile popover offer a phone call to each of the user's numbers.
         startPhoneCallAction?: (call: PhoneCallRequest) => void,
 
         // Optional, needs Mattermost v12.3+ Start call menu.
-        callSettingsAction?: () => void,
-        isInCall?: (state: GlobalState, channelId: string) => boolean,
         getCallLink?: (channel: Channel) => string,
-        isConnecting?: (state: GlobalState, channelId: string) => CallConnectingPhase | false,
-        channelHasCall?: (state: GlobalState, channelId: string) => boolean,
-        isCallsAvailable?: (state: GlobalState, channel: Pick<Channel, 'id' | 'type'>) => boolean,
+        callSettingsAction?: () => void,
     );
 
     unregisterComponent(componentID: string);

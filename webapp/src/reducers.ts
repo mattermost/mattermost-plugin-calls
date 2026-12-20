@@ -854,7 +854,9 @@ const rootReducer = combineReducers({
     didNotifyForCalls,
     dismissedCalls,
     liveCaptions,
-    connectingCall,
+
+    // Core's Start call menu reads this key, and treats any value as connecting. Keep the name.
+    clientConnecting: connectingCall,
     hostControlNotices,
 });
 

@@ -17,7 +17,6 @@ import ScreenSharingSettingsSection from 'src/components/user_settings/screen_sh
 import VideoDevicesSettingsSection from 'src/components/user_settings/video_devices_settings_section';
 import {LEGACY_DESKTOP_JOIN_TIMEOUT_MS} from 'src/constants';
 import reducer from 'src/reducers';
-import {channelHasCall, connectingPhase, isCallsAvailable, isInCall} from 'src/selectors';
 import {isMac} from 'src/shortcuts';
 import {userCameraOff, userCameraOn} from 'src/state/camera_on_ids/actions';
 import {unInitialized} from 'src/state/session/actions';
@@ -248,7 +247,7 @@ describe('Plugin', () => {
 
         test('keeps the connecting state of a join still in flight', async () => {
             const state = makeState(false);
-            (state as unknown as {'plugins-com.mattermost.calls': {connectingCall: ConnectingCall}})['plugins-com.mattermost.calls'].connectingCall = {channelID: CHANNEL_ID, phase: 'joining'};
+            (state as unknown as {'plugins-com.mattermost.calls': {clientConnecting: ConnectingCall}})['plugins-com.mattermost.calls'].clientConnecting = {channelID: CHANNEL_ID, phase: 'joining'};
             const registry = makeRegistry();
             const store = makeStore(state);
             initializePlugin(plugin, registry, store);
@@ -278,18 +277,14 @@ describe('Plugin', () => {
     });
 
     describe('Start call menu', () => {
-        const BUTTON = 0;
-        const DROPDOWN_BUTTON = 1;
+        const ICON = 0;
+        const LABELS = 1;
         const START_CALL_ACTION = 2;
-        const ICON = 3;
-        const DROPDOWN_TEXT = 4;
+        const MOBILE_ICON = 3;
+        const MOBILE_LABEL = 4;
         const START_PHONE_CALL_ACTION = 5;
-        const CALL_SETTINGS_ACTION = 6;
-        const IS_IN_CALL = 7;
-        const GET_CALL_LINK = 8;
-        const IS_CONNECTING = 9;
-        const CHANNEL_HAS_CALL = 10;
-        const IS_CALLS_AVAILABLE = 11;
+        const GET_CALL_LINK = 6;
+        const CALL_SETTINGS_ACTION = 7;
 
         const registeredArgs = (state = makeState(false)) => {
             const registry = makeRegistry();
@@ -301,19 +296,19 @@ describe('Plugin', () => {
 
         test('registers positionally, with every core 12.3 argument', () => {
             const {args} = registeredArgs();
-            expect(args).toHaveLength(12);
-            expect(args[BUTTON]).toBe(ChannelHeaderButton);
-            expect(args[DROPDOWN_BUTTON]).toBe(ChannelHeaderDropdownButton);
+            expect(args).toHaveLength(8);
+            expect(args[ICON]).toBe(ChannelHeaderButton);
+            expect(args[LABELS]).toBe(ChannelHeaderDropdownButton);
             expect(typeof args[START_CALL_ACTION]).toBe('function');
             expect(typeof args[START_PHONE_CALL_ACTION]).toBe('function');
             expect(typeof args[CALL_SETTINGS_ACTION]).toBe('function');
             expect(typeof args[GET_CALL_LINK]).toBe('function');
         });
 
-        test('passes the phone icon and the Start call text', () => {
+        test('passes the phone icon and the Start call text for mobile on servers before 12.3', () => {
             const {args} = registeredArgs();
-            const Icon = args[ICON];
-            const DropdownText = args[DROPDOWN_TEXT];
+            const Icon = args[MOBILE_ICON];
+            const DropdownText = args[MOBILE_LABEL];
 
             const {container} = render(
                 <IntlProvider locale='en'>
@@ -325,14 +320,6 @@ describe('Plugin', () => {
 
             expect(container.querySelector('.icon-phone')).not.toBeNull();
             expect(screen.getByText('Start call')).toBeDefined();
-        });
-
-        test('passes the in-call, connecting, call and availability selectors', () => {
-            const {args} = registeredArgs();
-            expect(args[IS_IN_CALL]).toBe(isInCall);
-            expect(args[IS_CONNECTING]).toBe(connectingPhase);
-            expect(args[CHANNEL_HAS_CALL]).toBe(channelHasCall);
-            expect(args[IS_CALLS_AVAILABLE]).toBe(isCallsAvailable);
         });
 
         test('builds the call link from the current state', () => {

@@ -6,7 +6,7 @@ import {GlobalState} from '@mattermost/types/store';
 
 import CallClient from './clients/call/call_client';
 import {pluginId} from './manifest';
-import {clientConnecting, connectingPhase, hasPermissionsToEnableCalls, isCallsAvailable, isInCall, isLimitRestricted, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
+import {clientConnecting, hasPermissionsToEnableCalls, isInCall, isLimitRestricted, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
 import {CallConnectingPhase, ChannelType as IncomingChannelType, ConnectingCall, IncomingCallNotification} from './types/types';
 
 const CHANNEL_ID = 'channel-id';
@@ -149,7 +149,7 @@ describe('call state for the Start call menu', () => {
     const OTHER_CHANNEL_ID = 'other-channel-id';
 
     type PluginState = {
-        connectingCall?: ConnectingCall | null;
+        clientConnecting?: ConnectingCall | null;
         channels?: Record<string, {enabled?: boolean}>;
         callsConfig?: {GroupCallsAllowed: boolean};
         clientStateReducer?: {channelID: string, sessionID: string} | null;
@@ -162,7 +162,7 @@ describe('call state for the Start call menu', () => {
             users: {currentUserId: USER_ID},
         },
         [`plugins-${pluginId}`]: {
-            connectingCall: null,
+            clientConnecting: null,
             channels: {},
             callsConfig: {GroupCallsAllowed: true},
             clientStateReducer: null,
@@ -176,7 +176,7 @@ describe('call state for the Start call menu', () => {
     };
 
     const connectingTo = (channelID: string, phase: CallConnectingPhase = 'starting'): PluginState => ({
-        connectingCall: {channelID, phase},
+        clientConnecting: {channelID, phase},
     });
 
     afterEach(() => {
@@ -222,30 +222,6 @@ describe('call state for the Start call menu', () => {
         });
     });
 
-    describe('connectingPhase', () => {
-        test('is the phase while this client is connecting to a call in the channel', () => {
-            expect(connectingPhase(makeCallState(connectingTo(CHANNEL_ID, 'joining')), CHANNEL_ID)).toBe('joining');
-            expect(connectingPhase(makeCallState(connectingTo(CHANNEL_ID, 'starting')), CHANNEL_ID)).toBe('starting');
-        });
-
-        test('is false while connecting to a call in another channel', () => {
-            expect(connectingPhase(makeCallState(connectingTo(OTHER_CHANNEL_ID)), CHANNEL_ID)).toBe(false);
-        });
-
-        test('is false once connected', () => {
-            setCallsClientChannel(CHANNEL_ID);
-            expect(connectingPhase(makeCallState(), CHANNEL_ID)).toBe(false);
-        });
-
-        test('is false for a channel with no id while not connecting', () => {
-            expect(connectingPhase(makeCallState(), '')).toBe(false);
-        });
-
-        test('is false for a channel with no id while placing a phone call, whose channel isn\'t known yet', () => {
-            expect(connectingPhase(makeCallState({connectingCall: {channelID: null, phase: 'starting'}}), '')).toBe(false);
-        });
-    });
-
     describe('clientConnecting', () => {
         test('is true while connecting to a call in any channel', () => {
             expect(clientConnecting(makeCallState(connectingTo(OTHER_CHANNEL_ID)))).toBe(true);
@@ -257,30 +233,6 @@ describe('call state for the Start call menu', () => {
 
         test('is false while not connecting', () => {
             expect(clientConnecting(makeCallState())).toBe(false);
-        });
-    });
-
-    describe('isCallsAvailable', () => {
-        const dm = {id: CHANNEL_ID, type: 'D' as ChannelType};
-        const channel = {id: CHANNEL_ID, type: 'O' as ChannelType};
-
-        test('is true in any channel where calls are on and group calls are allowed', () => {
-            expect(isCallsAvailable(makeCallState(), dm)).toBe(true);
-            expect(isCallsAvailable(makeCallState(), channel)).toBe(true);
-        });
-
-        test('is false where calls are turned off in the channel', () => {
-            expect(isCallsAvailable(makeCallState({channels: {[CHANNEL_ID]: {enabled: false}}}), dm)).toBe(false);
-        });
-
-        test('allows only DMs when the license does not allow group calls', () => {
-            const state = makeCallState({callsConfig: {GroupCallsAllowed: false}});
-            expect(isCallsAvailable(state, dm)).toBe(true);
-            expect(isCallsAvailable(state, channel)).toBe(false);
-        });
-
-        test('allows a DM that does not exist yet', () => {
-            expect(isCallsAvailable(makeCallState({callsConfig: {GroupCallsAllowed: false}}), {id: '', type: 'D'})).toBe(true);
         });
     });
 });
