@@ -201,20 +201,26 @@ func TestGetClientConfig(t *testing.T) {
 	require.Equal(t, model.NewPointer(false), clientCfg.DefaultEnabled)
 	require.Equal(t, p.getConfiguration().DefaultEnabled, clientCfg.DefaultEnabled)
 	require.Equal(t, model.NewPointer(false), clientCfg.EnableDMVideo)
+	require.Equal(t, model.NewPointer(false), clientCfg.EnableMultiPartyVideo)
 
 	*p.configuration.AllowEnableCalls = false
 	*p.configuration.DefaultEnabled = true
 	*p.configuration.EnableDMVideo = true
+	*p.configuration.EnableMultiPartyVideo = true
 	clientCfg = p.getClientConfig(p.getConfiguration())
 	require.Equal(t, true, *clientCfg.AllowEnableCalls)
 	require.Equal(t, p.getConfiguration().DefaultEnabled, clientCfg.DefaultEnabled)
 	require.Equal(t, model.NewPointer(true), clientCfg.EnableDMVideo)
+	require.Equal(t, model.NewPointer(true), clientCfg.EnableMultiPartyVideo)
 
 	// Clone copies the value rather than sharing the pointer.
 	cloned := p.getConfiguration().Clone()
 	require.Equal(t, model.NewPointer(true), cloned.EnableDMVideo)
 	*cloned.EnableDMVideo = false
 	require.True(t, *p.configuration.EnableDMVideo)
+	require.Equal(t, model.NewPointer(true), cloned.EnableMultiPartyVideo)
+	*cloned.EnableMultiPartyVideo = false
+	require.True(t, *p.configuration.EnableMultiPartyVideo)
 
 	// Host controls
 	require.Equal(t, false, clientCfg.HostControlsAllowed)
@@ -224,6 +230,15 @@ func TestGetClientConfig(t *testing.T) {
 	})
 	clientCfg = p.getClientConfig(p.getConfiguration())
 	require.Equal(t, true, clientCfg.HostControlsAllowed)
+
+	// Multi-party video needs Enterprise Advanced.
+	require.False(t, clientCfg.MultiPartyVideoAllowed)
+	mockAPI.On("GetLicense").Unset()
+	mockAPI.On("GetLicense").Return(&model.License{
+		SkuShortName: "advanced",
+	})
+	clientCfg = p.getClientConfig(p.getConfiguration())
+	require.True(t, clientCfg.MultiPartyVideoAllowed)
 
 	// admin config
 	adminClientCfg := p.getAdminClientConfig(p.getConfiguration())

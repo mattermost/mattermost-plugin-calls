@@ -719,3 +719,28 @@ func TestCleanUpState(t *testing.T) {
 		})
 	})
 }
+
+func TestCallStateGetStatesJoinOrder(t *testing.T) {
+	cs := &callState{sessions: map[string]*public.CallSession{}}
+	var expected []string
+	for i := 0; i < 20; i++ {
+		id := fmt.Sprintf("session-%02d", i)
+		cs.sessions[id] = &public.CallSession{
+			ID:          id,
+			UserID:      fmt.Sprintf("user-%02d", i),
+			JoinAt:      int64(1000 + i),
+			ConfirmedAt: int64(1000 + i),
+		}
+		expected = append(expected, id)
+	}
+
+	// Clients lay tiles out in snapshot order, so it has to be join order every time.
+	for range 5 {
+		states := cs.getStates("bot-id")
+		ids := make([]string, 0, len(states))
+		for _, state := range states {
+			ids = append(ids, state.SessionID)
+		}
+		require.Equal(t, expected, ids)
+	}
+}
