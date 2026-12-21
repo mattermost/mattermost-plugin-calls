@@ -942,6 +942,19 @@ describe('camera video and device controls', () => {
         ]);
     });
 
+    test('puts participants after the spacer in a channel call', () => {
+        const {container} = renderWidget({channel: stubChannel, wider: true, callHostID: 'other-user'});
+
+        expect(bottomBarLabels(container)).toEqual([
+            'Microphone',
+            'Microphone options',
+            'Show participants',
+            'Start presenting',
+            'More options',
+            'Leave call',
+        ]);
+    });
+
     test.each([
         ['DM video is turned off', {dmVideoEnabled: false}, true],
         ['the call is not in a DM', {channel: stubChannel}, true],

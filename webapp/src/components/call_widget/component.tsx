@@ -2112,35 +2112,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                             />
                         )}
 
-                        {!isDMChannel(this.props.channel) && (
-                            <WidgetButton
-                                id='calls-widget-participants-button'
-                                ariaLabel={showParticipantsListLabel}
-                                ariaControls='calls-widget-participants-menu'
-                                ariaExpanded={this.state.showParticipantsList}
-                                onToggle={this.onParticipantsButtonClick}
-                                bgColor={this.state.showParticipantsList ? 'rgba(var(--button-bg-rgb), 0.08)' : ''}
-                                tooltipText={showParticipantsListLabel}
-                                shortcut={reverseKeyMappings.widget[PARTICIPANTS_LIST_TOGGLE][0]}
-                                disabled={this.props.clientConnecting}
-                                icon={
-                                    <ParticipantsIcon
-                                        style={{fill: this.state.showParticipantsList ? 'var(--button-bg)' : ''}}
-                                    />
-                                }
-                            >
-                                <span
-                                    style={{
-                                        fontWeight: 600,
-                                        fontSize: '14px',
-                                        color: this.state.showParticipantsList ? 'var(--button-bg)' : '',
-                                    }}
-                                >
-                                    {this.props.sessions.length}
-                                </span>
-                            </WidgetButton>
-                        )}
-
                         <DeviceControl
                             id='calls-widget-mic'
                             toggleId='voice-mute-unmute'
@@ -2176,6 +2147,35 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                         }
 
                         <div style={{marginRight: 'auto'}}/>
+
+                        {!isDMChannel(this.props.channel) && (
+                            <WidgetButton
+                                id='calls-widget-participants-button'
+                                ariaLabel={showParticipantsListLabel}
+                                ariaControls='calls-widget-participants-menu'
+                                ariaExpanded={this.state.showParticipantsList}
+                                onToggle={this.onParticipantsButtonClick}
+                                bgColor={this.state.showParticipantsList ? 'rgba(var(--button-bg-rgb), 0.08)' : ''}
+                                tooltipText={showParticipantsListLabel}
+                                shortcut={reverseKeyMappings.widget[PARTICIPANTS_LIST_TOGGLE][0]}
+                                disabled={this.props.clientConnecting}
+                                icon={
+                                    <ParticipantsIcon
+                                        style={{fill: this.state.showParticipantsList ? 'var(--button-bg)' : ''}}
+                                    />
+                                }
+                            >
+                                <span
+                                    style={{
+                                        fontWeight: 600,
+                                        fontSize: '14px',
+                                        color: this.state.showParticipantsList ? 'var(--button-bg)' : '',
+                                    }}
+                                >
+                                    {this.props.sessions.length}
+                                </span>
+                            </WidgetButton>
+                        )}
 
                         {this.props.allowScreenSharing && !this.props.isPhoneCall && (this.props.wider || isDMChannel(this.props.channel)) && this.renderScreenShareButton()}
 
