@@ -1644,6 +1644,184 @@ func TestHandleJoin(t *testing.T) {
 		// We need to give it some time as leaving happens in a goroutine.
 		time.Sleep(2 * time.Second)
 	})
+
+	t.Run("expected post", func(t *testing.T) {
+		setupCall := func(t *testing.T, channelID, postID string) (callerConnID string) {
+			t.Helper()
+			callID := model.NewId()
+			callerConnID = model.NewId()
+			callerID := model.NewId()
+			require.NoError(t, p.store.CreateCall(&public.Call{
+				ID:        callID,
+				CreateAt:  time.Now().UnixMilli(),
+				ChannelID: channelID,
+				StartAt:   time.Now().UnixMilli(),
+				PostID:    postID,
+				OwnerID:   callerID,
+				Props: public.CallProps{
+					Hosts: []string{callerID},
+				},
+			}))
+			require.NoError(t, p.store.CreateCallSession(&public.CallSession{
+				ID:     callerConnID,
+				CallID: callID,
+				UserID: callerID,
+				JoinAt: time.Now().UnixMilli(),
+			}))
+			return callerConnID
+		}
+
+		mockJoinPreChecks := func(userID, channelID string, channelType model.ChannelType) {
+			mockAPI.On("HasPermissionToChannel", userID, channelID, model.PermissionCreatePost).Return(true).Once()
+			mockAPI.On("GetChannel", channelID).Return(&model.Channel{
+				Id:   channelID,
+				Type: channelType,
+			}, nil).Once()
+			mockAPI.On("GetChannelStats", channelID).Return(&model.ChannelStats{
+				MemberCount: 2,
+			}, nil).Once()
+
+			// Call lock
+			mockAPI.On("KVSetWithOptions", "mutex_call_"+channelID, []byte{0x1}, mock.Anything).Return(true, nil)
+			// Call unlock
+			mockAPI.On("KVDelete", "mutex_call_"+channelID).Return(nil).Once()
+		}
+
+		for _, tc := range []struct {
+			name         string
+			ongoingPost  bool
+			expectedPost string
+		}{
+			{name: "rejected when no call is ongoing", expectedPost: model.NewId()},
+			{name: "rejected when the ongoing call has a different post", ongoingPost: true, expectedPost: model.NewId()},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				defer mockAPI.AssertExpectations(t)
+				defer mockMetrics.AssertExpectations(t)
+				defer ResetTestStore(t, p.store)
+
+				channelID := model.NewId()
+				userID := model.NewId()
+				connID := model.NewId()
+
+				var sessionsBefore int
+				if tc.ongoingPost {
+					setupCall(t, channelID, model.NewId())
+					sessionsBefore = 1
+				}
+
+				mockJoinPreChecks(userID, channelID, model.ChannelTypeDirect)
+
+				mockMetrics.On("IncWebSocketEvent", "out", wsEventError).Once()
+				mockAPI.On("PublishWebSocketEvent", wsEventError, map[string]any{"data": "call is no longer ongoing", "connID": connID},
+					&model.WebsocketBroadcast{ConnectionId: connID, ReliableClusterSend: true}).Once()
+
+				err := p.handleJoin(userID, connID, "", callsJoinData{
+					CallsClientJoinData: CallsClientJoinData{
+						ChannelID:      channelID,
+						ExpectedPostID: tc.expectedPost,
+					},
+				})
+				require.NoError(t, err)
+
+				p.mut.RLock()
+				require.Nil(t, p.sessions[connID])
+				p.mut.RUnlock()
+
+				state, err := p.getCallState(channelID, true)
+				require.NoError(t, err)
+				if !tc.ongoingPost {
+					require.Nil(t, state)
+					return
+				}
+				require.NotNil(t, state)
+				require.Len(t, state.sessions, sessionsBefore)
+				require.NotContains(t, state.sessions, connID)
+			})
+		}
+
+		t.Run("joins the ongoing call with the matching post", func(t *testing.T) {
+			defer mockAPI.AssertExpectations(t)
+			defer mockMetrics.AssertExpectations(t)
+			defer mockRTCMetrics.AssertExpectations(t)
+			defer ResetTestStore(t, p.store)
+
+			channelID := model.NewId()
+			userID := model.NewId()
+			connID := model.NewId()
+			postID := model.NewId()
+			setupCall(t, channelID, postID)
+
+			// Not a DM, so leaving doesn't auto-end the seeded call.
+			mockJoinPreChecks(userID, channelID, model.ChannelTypeOpen)
+
+			mockAPI.On("GetLicense").Return(&model.License{}, nil)
+			defer mockAPI.On("GetLicense").Return(&model.License{}, nil).Unset()
+
+			mockRTCMetrics.On("IncRTCSessions", "default").Once()
+
+			mockMetrics.On("IncWebSocketEvent", "out", wsEventJoin).Once()
+			mockAPI.On("PublishWebSocketEvent", wsEventJoin, map[string]any{"connID": connID},
+				&model.WebsocketBroadcast{ConnectionId: connID, ReliableClusterSend: true}).Once()
+
+			mockMetrics.On("IncWebSocketEvent", "out", wsEventUserJoined).Once()
+			mockAPI.On("PublishWebSocketEvent", wsEventUserJoined, map[string]any{"session_id": connID, "user_id": userID},
+				&model.WebsocketBroadcast{ChannelId: channelID, ReliableClusterSend: true}).Once()
+
+			mockMetrics.On("IncWebSocketEvent", "out", wsEventCallState).Once()
+			mockAPI.On("PublishWebSocketEvent", wsEventCallState, mock.Anything,
+				&model.WebsocketBroadcast{UserId: userID, ReliableClusterSend: true}).Once()
+
+			mockMetrics.On("IncWebSocketConn").Once()
+
+			err := p.handleJoin(userID, connID, "", callsJoinData{
+				CallsClientJoinData: CallsClientJoinData{
+					ChannelID:      channelID,
+					ExpectedPostID: postID,
+				},
+			})
+			require.NoError(t, err)
+
+			p.mut.RLock()
+			require.NotNil(t, p.sessions[connID])
+			p.mut.RUnlock()
+
+			state, err := p.getCallState(channelID, true)
+			require.NoError(t, err)
+			require.NotNil(t, state)
+			require.Equal(t, postID, state.Call.PostID)
+			require.Len(t, state.sessions, 2)
+			require.Contains(t, state.sessions, connID)
+
+			// Leave so the session doesn't outlive the test.
+			leftCh := make(chan struct{})
+			mockMetrics.On("DecWebSocketConn").Run(func(_ mock.Arguments) { close(leftCh) }).Once()
+			mockRTCMetrics.On("DecRTCSessions", "default").Once()
+			mockRTCMetrics.On("IncRTCConnState", "closed").Once()
+			mockMetrics.On("IncWebSocketEvent", "out", wsEventUserLeft).Once()
+			mockAPI.On("PublishWebSocketEvent", wsEventUserLeft, map[string]any{"session_id": connID, "user_id": userID},
+				&model.WebsocketBroadcast{ChannelId: channelID, ReliableClusterSend: true}).Once()
+			mockAPI.On("GetChannel", channelID).Return(&model.Channel{
+				Id:   channelID,
+				Type: model.ChannelTypeOpen,
+			}, nil).Once()
+			mockAPI.On("KVDelete", "mutex_call_"+channelID).Return(nil).Once()
+
+			p.mut.RLock()
+			close(p.sessions[connID].leaveCh)
+			p.mut.RUnlock()
+
+			select {
+			case <-leftCh:
+			case <-time.After(5 * time.Second):
+				require.FailNow(t, "timed out waiting for the session to leave")
+			}
+
+			p.mut.RLock()
+			require.Nil(t, p.sessions[connID])
+			p.mut.RUnlock()
+		})
+	})
 }
 
 // TestHandleClientMsgVideoStats guards against the MM-69233 regression: the
