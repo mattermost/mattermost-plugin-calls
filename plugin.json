@@ -89,7 +89,7 @@
           },
           {
             "key": "EnableMultiPartyVideo",
-            "display_name": "Enable video calls in group messages and channels (Beta)",
+            "display_name": "Enable video calls in group messages and channels (Experimental)",
             "type": "bool",
             "default": false,
             "help_text": "When set to true, participants in group messages and channels can turn on their camera during a call. Requires an Enterprise Advanced license."
