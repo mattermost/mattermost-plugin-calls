@@ -401,6 +401,13 @@ export const allowScreenSharing = (state: GlobalState) =>
 export const dmVideoEnabled = (state: GlobalState) =>
     callsConfig(state).EnableDMVideo;
 
+// Cameras in group message and channel calls need both the setting and the license.
+export const multiPartyVideoEnabled = (state: GlobalState): boolean =>
+    Boolean(callsConfig(state).EnableMultiPartyVideo && callsConfig(state).MultiPartyVideoAllowed);
+
+export const isAnyVideoCallsEnabled = (state: GlobalState): boolean =>
+    Boolean(dmVideoEnabled(state) || multiPartyVideoEnabled(state));
+
 export const isFIPSEnabled = (state: GlobalState): boolean =>
     Boolean(callsConfig(state).FIPSEnabled);
 

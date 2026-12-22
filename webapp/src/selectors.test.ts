@@ -5,7 +5,7 @@ import {Channel, ChannelType} from '@mattermost/types/channels';
 import {GlobalState} from '@mattermost/types/store';
 
 import {pluginId} from './manifest';
-import {hasPermissionsToEnableCalls, isRecordingInCurrentCall} from './selectors';
+import {hasPermissionsToEnableCalls, isAnyVideoCallsEnabled, isRecordingInCurrentCall} from './selectors';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -75,5 +75,20 @@ describe('isRecordingInCurrentCall', () => {
         ['the recording failed before its end arrived', {init_at: 1, start_at: 0, end_at: 0, err: 'boom'}, false],
     ])('when %s, returns %s', (_, recording, expected) => {
         expect(isRecordingInCurrentCall(stateWithRecording(recording))).toBe(expected);
+    });
+});
+
+describe('isAnyVideoCallsEnabled', () => {
+    const stateWithConfig = (config: Record<string, boolean>) => ({
+        [`plugins-${pluginId}`]: {callsConfig: config},
+    } as unknown as GlobalState);
+
+    test.each([
+        ['both are off', {EnableDMVideo: false, EnableMultiPartyVideo: false, MultiPartyVideoAllowed: true}, false],
+        ['direct message video is on', {EnableDMVideo: true, EnableMultiPartyVideo: false, MultiPartyVideoAllowed: false}, true],
+        ['multi-party video is on and licensed', {EnableDMVideo: false, EnableMultiPartyVideo: true, MultiPartyVideoAllowed: true}, true],
+        ['multi-party video is on but unlicensed', {EnableDMVideo: false, EnableMultiPartyVideo: true, MultiPartyVideoAllowed: false}, false],
+    ])('when %s', (_, config, expected) => {
+        expect(isAnyVideoCallsEnabled(stateWithConfig(config))).toBe(expected);
     });
 });
