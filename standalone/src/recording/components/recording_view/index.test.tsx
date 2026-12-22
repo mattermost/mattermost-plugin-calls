@@ -48,18 +48,26 @@ const CHANNEL_ID = 'channel-id';
 
 type StateOptions = {
     cameraOn?: string[];
+    extraSessions?: number;
+    voice?: string[];
     sharing?: string;
     unmuted?: string[];
     profileImages?: Record<string, string>;
+    usernames?: Record<string, string>;
+    raisedHand?: string[];
 };
 
-const buildState = ({cameraOn = [], sharing, unmuted = ['s1'], profileImages = {u1: 'blob:u1', u2: 'blob:u2'}}: StateOptions = {}) => ({
+// Extra people are named so they sort after alice and bob: s3 is user03, s4 is user04, and so on.
+const extraIDs = (count: number) => Array.from({length: count}, (_, i) => i + 3);
+
+const buildState = ({cameraOn = [], extraSessions = 0, voice = [], sharing, unmuted = ['s1'], profileImages = {u1: 'blob:u1', u2: 'blob:u2'}, usernames = {u1: 'alice', u2: 'bob'}, raisedHand = []}: StateOptions = {}) => ({
     [`plugins-${pluginId}`]: {
         ...initialRootState,
         sessions: {
             [CHANNEL_ID]: {
-                s1: {session_id: 's1', user_id: 'u1', unmuted: unmuted.includes('s1'), raised_hand: 0},
-                s2: {session_id: 's2', user_id: 'u2', unmuted: unmuted.includes('s2'), raised_hand: 0},
+                s1: {session_id: 's1', user_id: 'u1', unmuted: unmuted.includes('s1'), raised_hand: raisedHand.includes('s1') ? 1 : 0, voice: voice.includes('s1')},
+                s2: {session_id: 's2', user_id: 'u2', unmuted: unmuted.includes('s2'), raised_hand: raisedHand.includes('s2') ? 1 : 0, voice: voice.includes('s2')},
+                ...Object.fromEntries(extraIDs(extraSessions).map((n) => [`s${n}`, {session_id: `s${n}`, user_id: `u${n}`, unmuted: false, raised_hand: 0, voice: voice.includes(`s${n}`)}])),
             },
         },
         cameraOnIDs: {[CHANNEL_ID]: Object.fromEntries(cameraOn.map((id) => [id, true]))},
@@ -73,8 +81,9 @@ const buildState = ({cameraOn = [], sharing, unmuted = ['s1'], profileImages = {
     entities: {
         users: {
             profiles: {
-                u1: {id: 'u1', username: 'alice'},
-                u2: {id: 'u2', username: 'bob'},
+                u1: {id: 'u1', username: usernames.u1},
+                u2: {id: 'u2', username: usernames.u2},
+                ...Object.fromEntries(extraIDs(extraSessions).map((n) => [`u${n}`, {id: `u${n}`, username: `user${String(n).padStart(2, '0')}`}])),
             },
         },
     },
@@ -104,6 +113,13 @@ const renderView = (options?: StateOptions) => {
 const layoutOf = (container: HTMLElement) => container.querySelector('#calls-recording-view')?.getAttribute('data-layout');
 
 const tileProps = () => mockedVideoTile.mock.calls.map(([props]) => props);
+
+const moreTile = (container: HTMLElement) => container.querySelector('[data-testid="recording-more-tile"]');
+
+const gridSize = (container: HTMLElement) => {
+    const grid = container.querySelector('.RecordingView__cameraGrid');
+    return Array.from(grid?.classList ?? []).find((name) => (/--\d+x\d+$/).test(name))?.split('--')[1];
+};
 
 describe('RecordingView', () => {
     let client: FakeCallClient;
@@ -161,8 +177,30 @@ describe('RecordingView', () => {
             {sessionID: 's1', size: 'large', avatarURL: 'blob:u1'},
             {sessionID: 's2', size: 'large', avatarURL: 'blob:u2'},
         ]);
+        expect(gridSize(container)).toBe('2x1');
+        expect(moreTile(container)).toBeNull();
         expect(mockedGrid).not.toHaveBeenCalled();
         expect(mockedSharePlayer).not.toHaveBeenCalled();
+    });
+
+    test('shows up to 9 people in a 3 by 3 grid', () => {
+        const {container} = renderView({extraSessions: 7, cameraOn: ['s1']});
+
+        expect(tileProps()).toHaveLength(9);
+        expect(gridSize(container)).toBe('3x3');
+        expect(moreTile(container)).toBeNull();
+    });
+
+    test('orders tiles by join order, not by name', () => {
+        renderView({cameraOn: ['s1'], usernames: {u1: 'zed', u2: 'amy'}});
+
+        expect(tileProps().map((props) => props.sessionID)).toEqual(['s1', 's2']);
+    });
+
+    test('keeps the avatar grid in join order when people unmute or raise a hand', () => {
+        renderView({unmuted: ['s2'], raisedHand: ['s2']});
+
+        expect(mockedGrid.mock.lastCall?.[0].sessions.map((session) => session.session_id)).toEqual(['s1', 's2']);
     });
 
     test('puts the people beside the share when a camera is on', () => {
@@ -179,6 +217,16 @@ describe('RecordingView', () => {
             {sessionID: 's2', size: 'small', avatarURL: 'blob:u2'},
             {sessionID: 's1', size: 'small', avatarURL: 'blob:u1'},
         ]);
+        expect(moreTile(container)).toBeNull();
+    });
+
+    test('fits 4 people and a +N tile beside the share when more than 5 are in the call', () => {
+        client.setScreenShare({sessionID: 's2', userID: 'u2', isLocal: false, track: {} as ScreenShareTrack});
+
+        const {container} = renderView({extraSessions: 5, cameraOn: ['s1'], sharing: 's2'});
+
+        expect(tileProps().map((props) => props.sessionID)).toEqual(['s2', 's1', 's3', 's4']);
+        expect(moreTile(container)?.textContent).toBe('+3');
     });
 
     test('returns to the previous layout when the share stops', () => {
@@ -222,4 +270,25 @@ describe('RecordingView', () => {
             {sessionID: 's2', size: 'large', avatarURL: ''},
         ]);
     });
+
+    test('shows 8 people and a +N tile when more than 9 are in the call', () => {
+        const {container} = renderView({extraSessions: 10, cameraOn: ['s12']});
+
+        const shown = tileProps().map((props) => props.sessionID);
+        expect(shown).toHaveLength(8);
+        expect(shown).toContain('s12');
+        expect(moreTile(container)?.textContent).toBe('+4');
+        expect(gridSize(container)).toBe('3x3');
+    });
+
+    test('keeps the last speaker in the recording through pauses', () => {
+        const {replaceState} = renderView({extraSessions: 10, cameraOn: ['s1'], voice: ['s11']});
+        const lastShown = () => tileProps().slice(-8).map((props) => props.sessionID);
+        expect(lastShown()).toContain('s11');
+
+        replaceState({extraSessions: 10, cameraOn: ['s1']});
+
+        expect(lastShown()).toContain('s11');
+    });
 });
+

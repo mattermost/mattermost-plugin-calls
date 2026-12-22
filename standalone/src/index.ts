@@ -27,6 +27,7 @@ import reducer from 'plugin/reducers';
 import {localSessionClose} from 'plugin/state/session/actions';
 import {Store} from 'plugin/types/mattermost-webapp';
 import {
+    isNonDMChannel,
     logClientEnvironment,
     setCallsGlobalCSSVars,
 } from 'plugin/utils';
@@ -210,6 +211,7 @@ export default async function initialiseEmbedApp(cfg: InitConfig) {
             title: getCallTitle(),
             threadID: getRootID(),
             jobID: getJobID(),
+            isNonDMChannel: isNonDMChannel(channel),
         },
         store,
         cfg.closeCb,

@@ -6,11 +6,12 @@ import './recording_view.scss';
 import {GlobalState} from '@mattermost/types/store';
 import {UserProfile} from '@mattermost/types/users';
 import Avatar from 'plugin/components/avatar/avatar';
+import {useFeaturedSession} from 'plugin/components/expanded_view/group_stage_order';
 import {ParticipantsGrid} from 'plugin/components/expanded_view/participants_grid';
 import ScreenSharePlayer from 'plugin/components/screen_share_player';
 import {useScreenShareTrack} from 'plugin/components/use_screen_share_track';
-import {alphaSortSessions, getUserDisplayName, stateSortSessions, untranslatable} from 'plugin/utils';
-import React from 'react';
+import {getUserDisplayName, untranslatable} from 'plugin/utils';
+import React, {useMemo} from 'react';
 import {useIntl} from 'react-intl';
 import {useSelector} from 'react-redux';
 import ScreenIcon from 'src/components/icons/screen_icon';
@@ -25,7 +26,14 @@ import {screenSharingSessionForCurrentCall} from 'src/state/screen_sharing_ids/s
 import {profilesInCurrentCallMap, sessionsInCurrentCall} from 'src/state/session/selectors';
 
 import CameraTiles from './camera_tiles';
-import {getRecordingLayout, orderCameraTiles} from './recording_layout';
+import {
+    getRecordingLayout,
+    orderRecordingSessions,
+    pickRecordingTiles,
+    RECORDING_MAX_GRID_TILES,
+    RECORDING_MAX_STRIP_TILES,
+    recordingGridSize,
+} from './recording_layout';
 
 const RecordingView = () => {
     const {formatMessage} = useIntl();
@@ -34,11 +42,15 @@ const RecordingView = () => {
     const screenSharingSession = useSelector(screenSharingSessionForCurrentCall);
 
     const profiles = useSelector(profilesInCurrentCallMap);
-    const sessions = useSelector((state: GlobalState) => sessionsInCurrentCall(state)
-        .sort(alphaSortSessions(profiles))
-        .sort(stateSortSessions(screenSharingSession?.session_id || '', true)));
+    const joinedSessions = useSelector(sessionsInCurrentCall);
+    const presenterSessionID = screenSharingSession?.session_id;
+    const sessions = useMemo(() => orderRecordingSessions(joinedSessions, presenterSessionID), [joinedSessions, presenterSessionID]);
     const profileImages = useSelector((state: GlobalState) => callProfileImages(state, callsClient?.channelID || ''));
-    const anyCameraOn = useSelector((state: GlobalState) => Object.values(cameraOnIdsForCurrentCall(state)).some(Boolean));
+    const cameraOnIDs = useSelector(cameraOnIdsForCurrentCall);
+    const anyCameraOn = Object.values(cameraOnIDs).some(Boolean);
+
+    // The last person to speak stays in the recording through pauses, so their tile doesn't come and go.
+    const speakerSessionID = useFeaturedSession(sessions.map((session) => session.session_id), '') ?? undefined;
 
     const hostID = useSelector((state: GlobalState) => hostIDForCurrentCall(state));
 
@@ -47,7 +59,11 @@ const RecordingView = () => {
     }
 
     const layout = getRecordingLayout({anyCameraOn, sharing: Boolean(screenSharingSession)});
-    const cameraSessions = orderCameraTiles(sessions, (userID) => getUserDisplayName(profiles[userID]), screenSharingSession?.session_id);
+    const cameraTiles = pickRecordingTiles(
+        sessions,
+        {isCameraOn: (sessionID) => Boolean(cameraOnIDs[sessionID]), presenterSessionID, speakerSessionID},
+        layout === 'share-cameras' ? RECORDING_MAX_STRIP_TILES : RECORDING_MAX_GRID_TILES,
+    );
 
     const renderScreenSharingPlayer = () => {
         let profile: UserProfile | null = null;
@@ -133,16 +149,19 @@ const RecordingView = () => {
                 {layout === 'cameras' &&
                 <CameraTiles
                     className='RecordingView__cameraGrid'
-                    sessions={cameraSessions}
+                    sessions={cameraTiles.sessions}
+                    hiddenCount={cameraTiles.hiddenCount}
                     profileImages={profileImages}
                     size='large'
+                    gridSize={recordingGridSize(cameraTiles.sessions.length + (cameraTiles.hiddenCount ? 1 : 0))}
                 />
                 }
                 {hasScreenShare && renderScreenSharingPlayer()}
                 {layout === 'share-cameras' &&
                 <CameraTiles
                     className='RecordingView__cameraStrip'
-                    sessions={cameraSessions}
+                    sessions={cameraTiles.sessions}
+                    hiddenCount={cameraTiles.hiddenCount}
                     profileImages={profileImages}
                     size='small'
                 />
