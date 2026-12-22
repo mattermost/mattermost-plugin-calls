@@ -291,6 +291,12 @@ export function isGMChannel(channel?: Channel) {
     return channel?.type === General.GM_CHANNEL;
 }
 
+// Group message and channel calls, where cameras are sent at a lower resolution and received only when shown.
+// An unknown channel counts as a DM, so DM video doesn't change while the channel loads.
+export function isNonDMChannel(channel?: Channel) {
+    return Boolean(channel) && !isDMChannel(channel);
+}
+
 export function isDmGmChannel(channel?: Channel) {
     return isDMChannel(channel) || isGMChannel(channel);
 }

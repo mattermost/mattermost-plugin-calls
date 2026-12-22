@@ -2,6 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
+import {Channel} from '@mattermost/types/channels';
 import {Post} from '@mattermost/types/posts';
 import {Duration} from 'luxon';
 import {createIntl} from 'react-intl';
@@ -22,6 +23,7 @@ import {
     getWebappUtils,
     hasLiveCallClient,
     isMobile,
+    isNonDMChannel,
     logClientEnvironment,
     lowerHandOnUnmute,
     maxAttemptsReachedErr,
@@ -1054,3 +1056,19 @@ describe('playSound', () => {
         expect(getClientLogs()).toContain('sound join_self not played');
     });
 });
+
+describe('isNonDMChannel', () => {
+    test.each([
+        ['a group message', 'G', true],
+        ['a public channel', 'O', true],
+        ['a private channel', 'P', true],
+        ['a DM', 'D', false],
+    ])('in %s', (_, type, expected) => {
+        expect(isNonDMChannel({id: 'c', type} as Channel)).toBe(expected);
+    });
+
+    test('is false while the channel is unknown, so an unloaded DM keeps DM video', () => {
+        expect(isNonDMChannel(undefined)).toBe(false);
+    });
+});
+
