@@ -567,4 +567,13 @@ describe('VideoTile', () => {
             expect(isContained(container)).toBe(false);
         });
     });
+
+    test('shows the host badge for the host', () => {
+        const {unmount} = renderTile({isHost: true});
+        expect(screen.getByTestId('host-badge')).toBeInTheDocument();
+        unmount();
+
+        renderTile();
+        expect(screen.queryByTestId('host-badge')).not.toBeInTheDocument();
+    });
 });

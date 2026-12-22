@@ -98,6 +98,7 @@ describe('ConnectedVideoTile', () => {
             connectionState: 'poor',
             size: 'small',
             isSelf: false,
+            isHost: false,
             isMirrored: false,
             isSharingScreen: true,
             hideMuteState: true,
