@@ -6,7 +6,7 @@ import {callEnded, localSessionClose, unInitialized, userLeft} from 'src/state/s
 
 import {userCameraChanged, userCameraOff, userCameraOn} from './actions';
 import {reducer} from './reducer';
-import {cameraOnIdsForCurrentCall, isCameraOnForSession} from './selectors';
+import {cameraOnIdsForCurrentCall, isAnyOtherCameraOn, isCameraOnForSession} from './selectors';
 
 describe('cameraOnIDs reducer', () => {
     test('starts empty', () => {
@@ -94,9 +94,19 @@ describe('userCameraChanged', () => {
 });
 
 describe('camera selectors', () => {
+    // My user is on two devices in channelA: 'me' and 'my-laptop'.
+    const sessions = {
+        channelA: {
+            me: {session_id: 'me', user_id: 'my-user'},
+            'my-laptop': {session_id: 'my-laptop', user_id: 'my-user'},
+            other: {session_id: 'other', user_id: 'other-user'},
+        },
+    };
+
     const stateWith = (cameraOnIDs: Record<string, Record<string, true>>, channelID: string) => ({
         'plugins-com.mattermost.calls': {
             cameraOnIDs,
+            sessions,
             clientStateReducer: {channelID},
         },
     } as unknown as Parameters<typeof cameraOnIdsForCurrentCall>[0]);
@@ -120,5 +130,15 @@ describe('camera selectors', () => {
         ['s3', false],
     ])('isCameraOnForSession(%s) is %s in the current call', (sessionID, expected) => {
         expect(isCameraOnForSession(stateWith(cameraOnIDs, 'channelA'), sessionID)).toBe(expected);
+    });
+
+    test.each([
+        ['only my own camera is on', {channelA: {me: true}}, false],
+        ['another session\'s camera is on', {channelA: {other: true}}, true],
+        ['mine and another are on', {channelA: {me: true, other: true}}, true],
+        ['no camera is on', {}, false],
+        ['only my other device\'s camera is on', {channelA: {'my-laptop': true}}, false],
+    ])('isAnyOtherCameraOn is false/true when %s', (_, ids, expected) => {
+        expect(isAnyOtherCameraOn(stateWith(ids as Record<string, Record<string, true>>, 'channelA'), 'me')).toBe(expected);
     });
 });

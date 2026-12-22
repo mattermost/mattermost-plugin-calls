@@ -33,7 +33,7 @@ import {flushLogsToAccumulated} from 'src/log';
 import {getPersistentStorage, getScreenStream, isFirefox} from 'src/utils';
 
 import CallClient from './call_client';
-import {AUDIO_CAPTURE_DEFAULTS, CALL_EVENT, CALL_MESSAGE_TOPICS, CAMERA_CAPTURE_DEFAULTS, CAMERA_PUBLISH_OPTIONS} from './constants';
+import {AUDIO_CAPTURE_DEFAULTS, CALL_EVENT, CALL_MESSAGE_TOPICS, CAMERA_CAPTURE_DEFAULTS, CAMERA_MULTI_PARTY_PUBLISH_OPTIONS, CAMERA_MULTI_PARTY_RESOLUTION, CAMERA_PUBLISH_OPTIONS} from './constants';
 import {CameraError, CameraState, type LiveKitSessionResponse} from './types';
 
 jest.mock('livekit-client', () => {
@@ -101,6 +101,7 @@ type MockRoom = {
     canPlaybackAudio: boolean;
     localParticipant: any;
     remoteParticipants: Map<string, any>;
+    options: {videoCaptureDefaults: Record<string, unknown>};
     metadata?: string;
     fire: RoomEventHandler;
 };
@@ -142,6 +143,7 @@ function createMockRoom(): MockRoom {
             attributes: {},
         },
         remoteParticipants: new Map(),
+        options: {videoCaptureDefaults: {...CAMERA_CAPTURE_DEFAULTS}},
         fire: (event: string, ...args: any[]) => {
             const handler = handlers.get(event);
             if (!handler) {
@@ -662,12 +664,12 @@ describe('CallClient', () => {
             mockRoom.remoteParticipants.set('r1', {
                 sid: 'r1-sid',
                 identity: 'remote-1___r1-session',
-                getTrackPublication: jest.fn(() => ({isMuted: true})),
+                getTrackPublication: jest.fn(() => ({isMuted: true, isDesired: true, setSubscribed: jest.fn()})),
             });
             mockRoom.remoteParticipants.set('r2', {
                 sid: 'r2-sid',
                 identity: 'remote-2___r2-session',
-                getTrackPublication: jest.fn(() => ({isMuted: false})),
+                getTrackPublication: jest.fn(() => ({isMuted: false, isDesired: true, setSubscribed: jest.fn()})),
             });
 
             const userJoinedListener = jest.fn();
@@ -684,6 +686,155 @@ describe('CallClient', () => {
             expect(muteListener).toHaveBeenCalledWith('r1-session', 'remote-1');
             expect(userJoinedListener).toHaveBeenCalledWith('r2-session', 'remote-2', true);
             expect(unmuteListener).toHaveBeenCalledWith('r2-session', 'remote-2');
+        });
+    });
+
+    describe('camera subscriptions', () => {
+        // Like LiveKit's, the publication reads as unsubscribed as soon as it's no longer wanted.
+        const makeCameraPub = (videoTrack: unknown = null) => ({
+            source: Track.Source.Camera,
+            isMuted: false,
+            isDesired: true,
+            isSubscribed: Boolean(videoTrack),
+            videoTrack,
+            setSubscribed: jest.fn(function setSubscribed(this: {isDesired: boolean; isSubscribed: boolean; videoTrack: unknown}, wanted: boolean) {
+                this.isDesired = wanted;
+                this.isSubscribed = wanted && Boolean(this.videoTrack);
+            }),
+        });
+
+        const makeRemote = (sessionID: string, cameraPub?: ReturnType<typeof makeCameraPub>) => ({
+            sid: `${sessionID}-sid`,
+            identity: `user-${sessionID}___${sessionID}`,
+            kind: ParticipantKind.STANDARD,
+            attributes: {},
+            getTrackPublication: jest.fn((source: Track.Source) => (source === Track.Source.Camera ? cameraPub : undefined)),
+        });
+
+        test('unsubscribes a remote camera nobody watches when it is published', async () => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            const pub = makeCameraPub();
+
+            mockRoom.fire(RoomEvent.TrackPublished, pub, makeRemote('p1', pub));
+
+            expect(pub.setSubscribed).toHaveBeenCalledWith(false);
+        });
+
+        test('subscribes when a tile starts watching and unsubscribes after the last watcher releases', async () => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            const pub = makeCameraPub();
+            mockRoom.remoteParticipants.set('p1', makeRemote('p1', pub));
+            mockRoom.fire(RoomEvent.TrackPublished, pub, mockRoom.remoteParticipants.get('p1'));
+            pub.setSubscribed.mockClear();
+
+            const releaseWidget = client.watchCamera('p1');
+            const releasePopout = client.watchCamera('p1');
+            expect(pub.setSubscribed).toHaveBeenCalledWith(true);
+
+            pub.setSubscribed.mockClear();
+            releaseWidget();
+            expect(pub.setSubscribed).not.toHaveBeenCalled();
+
+            releasePopout();
+            expect(pub.setSubscribed).toHaveBeenCalledWith(false);
+
+            pub.setSubscribed.mockClear();
+            releasePopout();
+            releaseWidget();
+            client.watchCamera('p1');
+            expect(pub.setSubscribed).toHaveBeenCalledTimes(1);
+            expect(pub.setSubscribed).toHaveBeenCalledWith(true);
+        });
+
+        test('subscribes a camera published after the watch started', async () => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            client.watchCamera('p1');
+
+            const pub = makeCameraPub();
+            pub.isDesired = false;
+            const remote = makeRemote('p1', pub);
+            mockRoom.remoteParticipants.set('p1', remote);
+            mockRoom.fire(RoomEvent.TrackPublished, pub, remote);
+
+            expect(pub.setSubscribed).toHaveBeenCalledWith(true);
+        });
+
+        test('applies camera subscriptions for everyone already in the room on connect and after a reconnect', async () => {
+            const watched = makeCameraPub();
+            const unwatched = makeCameraPub();
+            mockRoom.remoteParticipants.set('p1', makeRemote('p1', watched));
+            mockRoom.remoteParticipants.set('p2', makeRemote('p2', unwatched));
+
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            client.watchCamera('p1');
+            mockRoom.fire(RoomEvent.Connected);
+            expect(unwatched.setSubscribed).toHaveBeenCalledWith(false);
+
+            // LiveKit restores what it had before the reconnect, not what the tiles want now.
+            watched.isDesired = false;
+            unwatched.isDesired = true;
+            watched.setSubscribed.mockClear();
+            unwatched.setSubscribed.mockClear();
+            mockRoom.fire(RoomEvent.Reconnected);
+
+            expect(watched.setSubscribed).toHaveBeenCalledWith(true);
+            expect(unwatched.setSubscribed).toHaveBeenCalledWith(false);
+        });
+
+        test('leaves microphone and screen share publications alone', async () => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            const mic = {source: Track.Source.Microphone, isMuted: false, isDesired: true, setSubscribed: jest.fn()};
+            const share = {source: Track.Source.ScreenShare, isMuted: false, isDesired: true, setSubscribed: jest.fn()};
+
+            mockRoom.fire(RoomEvent.TrackPublished, mic, makeRemote('p1'));
+            mockRoom.fire(RoomEvent.TrackPublished, share, makeRemote('p1'));
+
+            expect(mic.setSubscribed).not.toHaveBeenCalled();
+            expect(share.setSubscribed).not.toHaveBeenCalled();
+        });
+
+        test('watching my own session changes no subscription', async () => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            const pub = makeCameraPub();
+            mockRoom.localParticipant.getTrackPublication.mockImplementation((source: Track.Source) => (source === Track.Source.Camera ? pub : undefined));
+
+            const release = client.watchCamera('me-session');
+            release();
+
+            expect(pub.setSubscribed).not.toHaveBeenCalled();
+        });
+
+        test('leaves DM camera subscriptions to LiveKit', async () => {
+            await client.connect({channelID: 'test-channel'});
+            const pub = makeCameraPub();
+            mockRoom.remoteParticipants.set('p1', makeRemote('p1', pub));
+
+            mockRoom.fire(RoomEvent.TrackPublished, pub, mockRoom.remoteParticipants.get('p1'));
+            const release = client.watchCamera('p1');
+            release();
+            mockRoom.fire(RoomEvent.Connected);
+            mockRoom.fire(RoomEvent.Reconnected);
+
+            expect(pub.setSubscribed).not.toHaveBeenCalled();
+        });
+
+        test('reports the camera state again after changing its subscription', async () => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            const cameraChanged = jest.fn();
+            client.on(CALL_EVENT.CAMERA_CHANGED, cameraChanged);
+            const pub = makeCameraPub({sid: 'remote-camera', source: Track.Source.Camera});
+            const remote = makeRemote('p1', pub);
+            mockRoom.remoteParticipants.set('p1', remote);
+
+            const release = client.watchCamera('p1');
+            mockRoom.fire(RoomEvent.TrackSubscribed, pub.videoTrack, pub, remote);
+            expect(cameraChanged).toHaveBeenLastCalledWith('p1', 'user-p1', CameraState.Ready);
+
+            release();
+            expect(cameraChanged).toHaveBeenLastCalledWith('p1', 'user-p1', CameraState.Loading);
+
+            client.watchCamera('p1');
+            expect(cameraChanged).toHaveBeenLastCalledWith('p1', 'user-p1', CameraState.Ready);
         });
     });
 
@@ -1449,7 +1600,7 @@ describe('CallClient', () => {
             mockRoom.remoteParticipants.set('r1', {
                 sid: 'r1-sid',
                 identity: 'remote-1___r1-session',
-                getTrackPublication: jest.fn(() => ({isMuted: false})),
+                getTrackPublication: jest.fn(() => ({isMuted: false, isDesired: true, setSubscribed: jest.fn()})),
                 attributes: {raised_hand: '1700000000123'},
             });
             const raiseListener = jest.fn();
@@ -1752,7 +1903,7 @@ describe('CallClient', () => {
             mockRoom.remoteParticipants.set('r1', {
                 sid: 'r1-sid',
                 identity: 'remote-1___r1-session',
-                getTrackPublication: jest.fn(() => ({isMuted: true})),
+                getTrackPublication: jest.fn(() => ({isMuted: true, isDesired: true, setSubscribed: jest.fn()})),
                 attributes: {raised_hand: '1700000000999'},
             });
 
@@ -3781,12 +3932,14 @@ describe('CallClient', () => {
         const builtIn = makeCamera('cam-1', 'Built-in Camera');
         const usb = makeCamera('cam-2', 'USB Camera');
 
-        type CameraPub = {source: Track.Source; isMuted: boolean; isSubscribed: boolean; videoTrack?: unknown; track?: unknown};
+        type CameraPub = {source: Track.Source; isMuted: boolean; isSubscribed: boolean; isDesired: boolean; setSubscribed: jest.Mock; videoTrack?: unknown; track?: unknown};
 
         const makeCameraPub = ({isMuted = false, isSubscribed = false, videoTrack}: Partial<CameraPub> = {}): CameraPub => ({
             source: Track.Source.Camera,
             isMuted,
             isSubscribed,
+            isDesired: true,
+            setSubscribed: jest.fn(),
             videoTrack,
         });
 
@@ -3851,6 +4004,23 @@ describe('CallClient', () => {
             });
         });
 
+        test('in a group or channel call, publishes the camera as a single 360p stream at low priority', () => {
+            expect(CAMERA_MULTI_PARTY_PUBLISH_OPTIONS).toEqual({
+                simulcast: false,
+                videoEncoding: {...VideoPresets.h360.encoding, priority: 'low'},
+            });
+            expect(CAMERA_MULTI_PARTY_RESOLUTION).toEqual(VideoPresets.h360.resolution);
+        });
+
+        test.each([
+            ['a group or channel call captures at 360p', true, VideoPresets.h360.resolution],
+            ['a DM call keeps 720p', false, CAMERA_CAPTURE_DEFAULTS.resolution],
+        ])('%s', async (_, isNonDMChannel, resolution) => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel});
+
+            expect(mockRoom.options.videoCaptureDefaults).toEqual({...CAMERA_CAPTURE_DEFAULTS, resolution});
+        });
+
         test('publishes screen share at 1080p 15fps with priority over the camera', () => {
             expect(Room).toHaveBeenCalledWith(expect.objectContaining({
                 publishDefaults: expect.objectContaining({
@@ -3877,6 +4047,16 @@ describe('CallClient', () => {
         });
 
         describe('enableCamera', () => {
+            test('turns the camera on with the 360p publish options in a group or channel call', async () => {
+                mockCameras([builtIn, usb]);
+                saveCamera(usb);
+                await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true, {deviceId: {exact: 'cam-2'}}, CAMERA_MULTI_PARTY_PUBLISH_OPTIONS);
+            });
+
             test('turns on the saved camera with an exact deviceId and the camera publish options', async () => {
                 mockCameras([builtIn, usb]);
                 saveCamera(usb);
@@ -3952,6 +4132,16 @@ describe('CallClient', () => {
 
                 beforeEach(() => {
                     mockCameras([hidden, hidden]);
+                });
+
+                test('sends the confirmed camera with the 360p publish options in a group or channel call', async () => {
+                    saveCamera(usb);
+                    const [track] = captureInOrder('cam-2');
+                    await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+
+                    await client.enableCamera();
+
+                    expect(mockRoom.localParticipant.publishTrack).toHaveBeenCalledWith(track, {...CAMERA_MULTI_PARTY_PUBLISH_OPTIONS, source: Track.Source.Camera});
                 });
 
                 test('captures the saved camera by its old ID and sends it once it is confirmed', async () => {
@@ -4633,6 +4823,22 @@ describe('CallClient', () => {
                 expect(Room.getLocalDevices).toHaveBeenCalledWith('videoinput', false);
                 expect(cameraTrack.restartTrack).not.toHaveBeenCalled();
                 expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+            });
+
+            test('in a group or channel call, publishes our own track and recaptures it at 360p', async () => {
+                mockCameras([builtIn, usb]);
+                saveCamera(usb);
+                await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+
+                await client.enableCamera();
+                expect(mockRoom.localParticipant.publishTrack).toHaveBeenCalledWith(expect.anything(), {...CAMERA_MULTI_PARTY_PUBLISH_OPTIONS, source: Track.Source.Camera});
+
+                mockCameras([makeCamera('', '')]);
+                const cameraTrack = makeOwnCameraTrack({deviceId: '', readyState: 'ended'});
+                setLocalCameraPub({...makeCameraPub({isMuted: true}), track: cameraTrack});
+
+                await client.enableCamera();
+                expect(cameraTrack.restartTrack).toHaveBeenCalledWith({resolution: CAMERA_MULTI_PARTY_RESOLUTION});
             });
 
             test('captures our unplugged camera again without a device when the browser hides device IDs', async () => {

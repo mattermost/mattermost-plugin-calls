@@ -167,3 +167,12 @@ export const CAMERA_PUBLISH_OPTIONS: TrackPublishOptions = {
 export const CAMERA_CAPTURE_DEFAULTS: VideoCaptureOptions = {
     resolution: VideoPresets.h720.resolution,
 };
+
+// Group message and channel calls show many cameras at once, so each one is
+// captured and sent at 360p to keep a full grid light to download and decode.
+export const CAMERA_MULTI_PARTY_RESOLUTION = VideoPresets.h360.resolution;
+
+export const CAMERA_MULTI_PARTY_PUBLISH_OPTIONS: TrackPublishOptions = {
+    simulcast: false,
+    videoEncoding: {...VideoPresets.h360.encoding, priority: 'low'},
+};

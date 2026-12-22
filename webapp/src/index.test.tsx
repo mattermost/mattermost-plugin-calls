@@ -61,10 +61,14 @@ const makeState = (enableDMVideo: boolean) => ({
     },
 }) as unknown as GlobalState;
 
-const makeStore = (state: GlobalState) => {
+const makeStore = (startState: GlobalState) => {
+    let state = startState;
     const listeners: Array<() => void> = [];
     return {
         getState: () => state,
+        setState: (next: GlobalState) => {
+            state = next;
+        },
         dispatch: jest.fn(() => ({})),
         subscribe: jest.fn((listener: () => void) => {
             listeners.push(listener);
@@ -248,18 +252,42 @@ describe('Plugin', () => {
 
         test('includes Video devices when DM video is enabled', async () => {
             expect(await registeredSections(true)).toEqual([
-                {title: 'Audio devices settings', component: AudioDevicesSettingsSection},
-                {title: 'Video devices settings', component: VideoDevicesSettingsSection},
-                {title: 'Screen sharing', component: ScreenSharingSettingsSection},
-                {title: 'Raise hand', component: RaiseHandSettingsSection},
+                {title: 'calls-audio-devices', component: AudioDevicesSettingsSection},
+                {title: 'calls-video-devices', component: VideoDevicesSettingsSection},
+                {title: 'calls-screen-sharing', component: ScreenSharingSettingsSection},
+                {title: 'calls-raise-hand', component: RaiseHandSettingsSection},
             ]);
+        });
+
+        test('adds Video devices once a config change turns video on', async () => {
+            const registry = makeRegistry();
+            const store = makeStore(makeState(false));
+            initializePlugin(plugin, registry, store);
+            store.notify();
+            await waitFor(() => expect(registry.registerUserSettings).toHaveBeenCalledTimes(2));
+
+            jest.useFakeTimers();
+            try {
+                store.setState(makeState(true));
+                const onConfigChanged = registry.registerWebSocketEventHandler.mock.calls
+                    .find(([event]) => event === 'config_changed')[1];
+                onConfigChanged();
+                await jest.advanceTimersByTimeAsync(5000);
+            } finally {
+                jest.useRealTimers();
+            }
+
+            expect(registry.registerUserSettings).toHaveBeenCalledTimes(3);
+            expect(registry.registerUserSettings.mock.lastCall[0].sections).toContainEqual(
+                {title: 'calls-video-devices', component: VideoDevicesSettingsSection},
+            );
         });
 
         test('leaves out Video devices when DM video is disabled', async () => {
             expect(await registeredSections(false)).toEqual([
-                {title: 'Audio devices settings', component: AudioDevicesSettingsSection},
-                {title: 'Screen sharing', component: ScreenSharingSettingsSection},
-                {title: 'Raise hand', component: RaiseHandSettingsSection},
+                {title: 'calls-audio-devices', component: AudioDevicesSettingsSection},
+                {title: 'calls-screen-sharing', component: ScreenSharingSettingsSection},
+                {title: 'calls-raise-hand', component: RaiseHandSettingsSection},
             ]);
         });
     });

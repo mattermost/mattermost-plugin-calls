@@ -101,4 +101,41 @@ describe('useCameraTrack', () => {
 
         expect(client.listenerCount(CALL_EVENT.CAMERA_CHANGED)).toBe(0);
     });
+
+    test('watches the camera while mounted and moves the watch when the session changes', () => {
+        const releases: Record<string, jest.Mock> = {s1: jest.fn(), s2: jest.fn()};
+        client.watchCamera.mockImplementation((sessionID: string) => releases[sessionID]);
+
+        const {rerender, unmount} = renderHook(({sessionID}) => useCameraTrack(sessionID), {initialProps: {sessionID: 's1'}});
+        expect(client.watchCamera).toHaveBeenCalledWith('s1');
+
+        rerender({sessionID: 's2'});
+        expect(releases.s1).toHaveBeenCalledTimes(1);
+        expect(client.watchCamera).toHaveBeenCalledWith('s2');
+
+        unmount();
+        expect(releases.s2).toHaveBeenCalledTimes(1);
+    });
+
+    test('reads the camera after starting to watch it, since watching can change its state', () => {
+        const track = makeTrack();
+        client.watchCamera.mockImplementation((sessionID: string) => {
+            client.cameras.set(sessionID, {state: CameraState.Ready, track});
+            return () => undefined;
+        });
+
+        const {result} = renderHook(() => useCameraTrack('s1'));
+
+        expect(result.current).toEqual({state: CameraState.Ready, track});
+    });
+
+    test('stops watching when the window it is shown in closes', () => {
+        const release = jest.fn();
+        client.watchCamera.mockImplementation(() => release);
+        renderHook(() => useCameraTrack('s1'));
+
+        window.dispatchEvent(new Event('pagehide'));
+
+        expect(release).toHaveBeenCalledTimes(1);
+    });
 });

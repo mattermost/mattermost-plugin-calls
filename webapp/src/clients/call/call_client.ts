@@ -49,6 +49,8 @@ import {
     CALL_MESSAGE_TOPICS,
     CALL_TOKEN_API_PATH,
     CAMERA_CAPTURE_DEFAULTS,
+    CAMERA_MULTI_PARTY_PUBLISH_OPTIONS,
+    CAMERA_MULTI_PARTY_RESOLUTION,
     CAMERA_PUBLISH_OPTIONS,
     HOST_CONTROL_ACTIONS,
     SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS,
@@ -180,6 +182,17 @@ export default class CallClient extends EventEmitter {
     // The camera state last emitted per session, so handlers that land on the
     // same state stay silent.
     private cameraStates = new Map<string, CameraState>();
+
+    // In group message and channel calls, remote cameras are received only while a tile on screen shows
+    // them, counted per session because the widget and the popped-out window can show the same camera at
+    // once. autoSubscribe stays on, so audio and screen shares never depend on this; a camera nobody
+    // watches is unsubscribed when it appears. DM calls leave subscriptions to LiveKit.
+    private cameraWatchers = new Map<string, number>();
+
+    // Set on connect: group message and channel calls capture and send cameras at 360p.
+    private isNonDMChannel = false;
+    private cameraPublishOptions = CAMERA_PUBLISH_OPTIONS;
+    private cameraResolution = CAMERA_CAPTURE_DEFAULTS.resolution;
 
     // Whether the local camera being off is our doing. LiveKit mutes the camera
     // itself when it can't restart it on the same device, and that is how an
@@ -329,6 +342,7 @@ export default class CallClient extends EventEmitter {
 
         this.connectPayload = connectPayload;
         this.channelID = connectPayload.channelID;
+        this.applyCameraQuality(Boolean(connectPayload.isNonDMChannel));
 
         let token: string;
         let url: string;
@@ -925,7 +939,7 @@ export default class CallClient extends EventEmitter {
                 if (cameraTrack) {
                     if (CallClient.firefoxOnlyCameraNeedsCapture(cameraTrack, deviceId)) {
                         logDebug('CallClient: capturing the camera again', {deviceId});
-                        await cameraTrack.restartTrack({resolution: CAMERA_CAPTURE_DEFAULTS.resolution, ...(deviceId ? {deviceId: {exact: deviceId}} : {})});
+                        await cameraTrack.restartTrack({resolution: this.cameraResolution, ...(deviceId ? {deviceId: {exact: deviceId}} : {})});
                     }
                     await room.localParticipant.setCameraEnabled(true);
                 } else if (deviceId) {
@@ -946,7 +960,7 @@ export default class CallClient extends EventEmitter {
                 if (deviceId && room.localParticipant.getTrackPublication(Track.Source.Camera)) {
                     await room.switchActiveDevice('videoinput', deviceId, true);
                 }
-                await room.localParticipant.setCameraEnabled(true, deviceId ? {deviceId: {exact: deviceId}} : undefined, CAMERA_PUBLISH_OPTIONS);
+                await room.localParticipant.setCameraEnabled(true, deviceId ? {deviceId: {exact: deviceId}} : undefined, this.cameraPublishOptions);
             } else {
                 this.chosenCameraDeviceId = await this.publishConfirmedCamera(room);
                 return;
@@ -971,7 +985,7 @@ export default class CallClient extends EventEmitter {
         const cameraTrack = new LocalVideoTrack(captured.mediaStreamTrack, captured.constraints, true);
         cameraTrack.source = Track.Source.Camera;
         try {
-            await room.localParticipant.publishTrack(cameraTrack, {...CAMERA_PUBLISH_OPTIONS, source: Track.Source.Camera});
+            await room.localParticipant.publishTrack(cameraTrack, {...this.cameraPublishOptions, source: Track.Source.Camera});
             logDebug('CallClient: published the camera track');
         } catch (err) {
             cameraTrack.stop();
@@ -1089,7 +1103,7 @@ export default class CallClient extends EventEmitter {
             }
 
             track.source = Track.Source.Camera;
-            await room.localParticipant.publishTrack(track, {...CAMERA_PUBLISH_OPTIONS, source: Track.Source.Camera});
+            await room.localParticipant.publishTrack(track, {...this.cameraPublishOptions, source: Track.Source.Camera});
             this.logCameraState('enableCamera', {switched, inventory});
             return track.mediaStreamTrack.getSettings().deviceId;
         } catch (err) {
@@ -1233,6 +1247,68 @@ export default class CallClient extends EventEmitter {
             }
         }
         return null;
+    }
+
+    // Every camera capture, ours or LiveKit's, starts from the room's capture defaults.
+    private applyCameraQuality(isNonDMChannel: boolean) {
+        this.isNonDMChannel = isNonDMChannel;
+        this.cameraPublishOptions = isNonDMChannel ? CAMERA_MULTI_PARTY_PUBLISH_OPTIONS : CAMERA_PUBLISH_OPTIONS;
+        this.cameraResolution = isNonDMChannel ? CAMERA_MULTI_PARTY_RESOLUTION : CAMERA_CAPTURE_DEFAULTS.resolution;
+        if (this.room) {
+            this.room.options.videoCaptureDefaults = {...CAMERA_CAPTURE_DEFAULTS, resolution: this.cameraResolution};
+        }
+    }
+
+    public watchCamera(sessionID: string): () => void {
+        this.cameraWatchers.set(sessionID, (this.cameraWatchers.get(sessionID) ?? 0) + 1);
+        this.syncCameraSubscriptionForSession(sessionID);
+
+        let released = false;
+        return () => {
+            if (released) {
+                return;
+            }
+            released = true;
+            const remaining = (this.cameraWatchers.get(sessionID) ?? 1) - 1;
+            if (remaining > 0) {
+                this.cameraWatchers.set(sessionID, remaining);
+            } else {
+                this.cameraWatchers.delete(sessionID);
+            }
+            this.syncCameraSubscriptionForSession(sessionID);
+        };
+    }
+
+    private syncCameraSubscriptionForSession(sessionID: string) {
+        const participant = this.participantForSession(sessionID);
+        if (participant && participant !== this.room?.localParticipant) {
+            this.syncCameraSubscription(participant as RemoteParticipant);
+        }
+    }
+
+    private syncCameraSubscription(participant: RemoteParticipant) {
+        if (!this.isNonDMChannel || this.isBotParticipant(participant) || this.isSipParticipant(participant)) {
+            return;
+        }
+        const publication = participant.getTrackPublication(Track.Source.Camera) as RemoteTrackPublication | undefined;
+        if (!publication) {
+            return;
+        }
+        const {sessionID} = this.parseUserIdAndSessionIdFromIdentity(participant);
+        const wanted = (this.cameraWatchers.get(sessionID) ?? 0) > 0;
+        if (publication.isDesired !== wanted) {
+            publication.setSubscribed(wanted);
+
+            // The derived state changes with the subscription, and LiveKit may not send another event for it.
+            this.emitCameraState(participant);
+        }
+    }
+
+    // LiveKit restores the subscriptions it had before a reconnect, which may no longer match the tiles on screen.
+    private syncAllCameraSubscriptions() {
+        for (const participant of this.room?.remoteParticipants.values() ?? []) {
+            this.syncCameraSubscription(participant);
+        }
     }
 
     public getCameraTrack(sessionID: string): CameraTrack {
@@ -1390,6 +1466,8 @@ export default class CallClient extends EventEmitter {
         // published, so derive from that rather than waiting for an event that
         // has already fired.
         this.emitScreenSharingSession();
+
+        this.syncAllCameraSubscriptions();
 
         logDebug(`CallClient: connected and seeded initial state for ${this.room.remoteParticipants.size + 1} participant(s)`);
         this.emit(CALL_EVENT.CONNECTED);
@@ -1584,6 +1662,8 @@ export default class CallClient extends EventEmitter {
     private handleReconnected() {
         logDebug('CallClient: reconnected to room');
 
+        this.syncAllCameraSubscriptions();
+
         this.emit(CALL_EVENT.RECONNECTED);
     }
 
@@ -1603,6 +1683,7 @@ export default class CallClient extends EventEmitter {
         this.lowerHandTimer.dispose();
         this.detachAllRemoteAudio();
         this.cameraStates.clear();
+        this.cameraWatchers.clear();
         this.localCameraOffRequested = true;
 
         this.emit(CALL_EVENT.DISCONNECTED, reason);
@@ -1721,6 +1802,7 @@ export default class CallClient extends EventEmitter {
 
         if (remoteTrackPublication.source === Track.Source.Camera) {
             logDebug(`CallClient: remote camera stream announced for user ${userID}`, this.trackPubSummary(remoteTrackPublication));
+            this.syncCameraSubscription(remoteParticipant);
             this.emitCameraState(remoteParticipant);
         }
 
