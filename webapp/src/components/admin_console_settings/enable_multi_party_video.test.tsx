@@ -10,7 +10,7 @@ import {mockStore} from 'src/testUtils';
 
 import EnableMultiPartyVideo from './enable_multi_party_video';
 
-const LABEL = 'Enable video calls in group messages and channels (Beta)';
+const LABEL = 'Enable video calls in group messages and channels (Experimental)';
 const HELP_TEXT = 'When set to true, participants in group messages and channels can turn on their camera during a call. Requires an Enterprise Advanced license.';
 const OVERRIDE_TEXT = 'This setting has been set through an environment variable. It cannot be changed through the System Console.';
 

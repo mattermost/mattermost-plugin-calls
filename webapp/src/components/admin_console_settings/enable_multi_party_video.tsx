@@ -43,7 +43,7 @@ export default function EnableMultiPartyVideo(props: CustomComponentProps) {
             <label className={'control-label ' + leftCol}>
                 <div className='EnableMultiPartyVideo__label'>
                     <span id={labelId}>
-                        {formatMessage({defaultMessage: 'Enable video calls in group messages and channels (Beta)'})}
+                        {formatMessage({defaultMessage: 'Enable video calls in group messages and channels (Experimental)'})}
                     </span>
                     <EnterprisePill>{untranslatable('Enterprise Advanced')}</EnterprisePill>
                 </div>
