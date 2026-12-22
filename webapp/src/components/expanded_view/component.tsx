@@ -102,6 +102,7 @@ import {chatDrawerCloseMotion, DRAWER_ID, isChatDrawerCloseRequest, TemporaryCla
 import ControlsButton, {CallThreadIcon, MentionsCounter, UnreadDot} from './controls_button';
 import DMVideoStage from './dm_video_stage';
 import GlobalBanner from './global_banner';
+import GroupVideoStage from './group_video_stage';
 import MediaPresence from './media_presence';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
@@ -165,6 +166,7 @@ interface Props extends RouteComponentProps {
     isDMCalling: boolean;
     clientConnecting: boolean;
     dmVideoEnabled: boolean;
+    multiPartyVideoEnabled?: boolean;
     isPhoneCall: boolean;
     isCameraOn: boolean;
     isOtherCameraOn: boolean;
@@ -568,6 +570,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     isVideoMode() {
         return isVideoMode({
             dmVideoEnabled: this.props.dmVideoEnabled,
+            multiPartyVideoEnabled: Boolean(this.props.multiPartyVideoEnabled),
             channel: this.props.channel,
             isPhoneCall: this.props.isPhoneCall,
             clientConnecting: this.props.clientConnecting,
@@ -1440,7 +1443,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                             mode='popLayout'
                             initial={false}
                         >
-                            {showVideoStage && this.props.currentSession &&
+                            {showVideoStage && isDM && this.props.currentSession &&
                             <m.div
                                 key='video-stage'
                                 className='ExpandedView__media'
@@ -1451,6 +1454,25 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                         selfSessionID={this.props.currentSession.session_id}
                                         otherSessionID={this.props.otherSessions[0]?.session_id}
                                         view={this.state.callView}
+                                    />
+                                </MediaPresence>
+                            </m.div>
+                            }
+
+                            {showVideoStage && !isDM && this.props.currentSession && this.props.channel &&
+                            <m.div
+                                key='group-video-stage'
+                                className='ExpandedView__media'
+                                {...mediaExit(0)}
+                            >
+                                <MediaPresence>
+                                    <GroupVideoStage
+                                        selfSessionID={this.props.currentSession.session_id}
+                                        sessionIDs={this.props.sessions.map((s) => s.session_id)}
+                                        view={this.state.callView}
+                                        callID={this.props.channel.id}
+                                        callHostID={this.props.callHostID}
+                                        onParticipantRemove={this.onRemove}
                                     />
                                 </MediaPresence>
                             </m.div>
@@ -1471,7 +1493,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                         profiles={this.props.profiles}
                                         sessions={this.props.sessions}
                                         onParticipantRemove={this.onRemove}
-                                        morphAvatars={videoMode}
+                                        morphAvatars={videoMode && isDM}
                                     />
                                 </MediaPresence>
                             </m.div>

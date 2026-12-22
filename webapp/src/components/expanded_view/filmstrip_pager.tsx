@@ -13,7 +13,7 @@ import {useIntl} from 'react-intl';
 import type {FilmstripPager} from './stage_motion';
 
 type Props = {
-    pager: FilmstripPager;
+    pager: FilmstripPager<string>;
     vertical: boolean;
     onPageChange: (page: number) => void;
 };

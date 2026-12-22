@@ -4,7 +4,7 @@
 import {animate, MotionValue} from 'motion/react';
 
 import {prefersReducedMotion, Size} from './self_view/self_view_position';
-import type {StageArrangement, StagePerson} from './stage_layout';
+import type {ShareFilmstrip, StageArrangement, StagePerson} from './stage_layout';
 
 export type StageRect = {
     x: number;
@@ -13,12 +13,18 @@ export type StageRect = {
     height: number;
 };
 
-export type FilmstripPager = {
+export type FilmstripPager<T extends string = StagePerson> = {
     prev: StageRect;
     next: StageRect;
     page: number;
     pageCount: number;
-    onPage: StagePerson[];
+    onPage: T[];
+};
+
+export type StripRects<T extends string> = {
+    tiles: Record<T, StageRect>;
+    main: StageRect;
+    pager: FilmstripPager<T> | null;
 };
 
 export type StageRects = {
@@ -56,10 +62,10 @@ const SIDE_GAP_PX = 8;
 const SIDE_COLUMN_MIN_PX = 120;
 const SIDE_COLUMN_RATIO = 0.25;
 
-const GRID_PADDING_PX = 16;
-const GRID_GAP_PX = 8;
+export const GRID_PADDING_PX = 16;
+export const GRID_GAP_PX = 8;
 
-const SHARE_PADDING_PX = 8;
+export const SHARE_PADDING_PX = 8;
 const SHARE_GAP_PX = 8;
 const SHARE_FILM_WIDTH_PX = 200;
 const SHARE_GRID_FILM_WIDTH_PX = 360;
@@ -73,9 +79,9 @@ const SHARE_GRID_MAX_WIDTH_RATIO = 0.38;
 const SHARE_FILM_MIN_WIDTH_PX = 160;
 const SHARE_GRID_FILM_MIN_WIDTH_PX = 200;
 export const FILMSTRIP_PAGER_PX = 32;
-const PAGER_ROOM_PX = 2 * (FILMSTRIP_PAGER_PX + SHARE_GAP_PX);
+export const PAGER_ROOM_PX = 2 * (FILMSTRIP_PAGER_PX + SHARE_GAP_PX);
 
-const TILE_ASPECT = 16 / 9;
+export const TILE_ASPECT = 16 / 9;
 
 export const stageMoveTransition = () => (prefersReducedMotion() ? STAGE_STILL_TRANSITION : STAGE_MOVE_TRANSITION);
 
@@ -158,21 +164,18 @@ export function filmstripLayout(stage: Size, arrangement: ShareArrangement, coun
     return {tile, ...pages};
 }
 
-function shareRects(stage: Size, arrangement: ShareArrangement, hasOther: boolean, page: number): StageRects {
+// A strip of tiles, on top or at the side, beside a main area that takes the rest of the stage.
+// The ids arrive in display order; when they don't all fit, the strip pages.
+export function stripRects<T extends string>(stage: Size, strip: ShareFilmstrip, largeTiles: boolean, ids: T[], page: number): StripRects<T> {
     const innerW = Math.max(0, stage.width - (SHARE_PADDING_PX * 2));
     const innerH = Math.max(0, stage.height - (SHARE_PADDING_PX * 2));
-    const order: StagePerson[] = hasOther ? ['other', 'self'] : ['self'];
-    const {tile, perPage, pageCount} = filmstripLayout(stage, arrangement, order.length);
+    const {tile, perPage, pageCount} = filmstripLayout(stage, {kind: 'share', filmstrip: strip, largeTiles}, ids.length);
     const paged = pageCount > 1;
-    if (paged) {
-        // You are always on the first page.
-        order.reverse();
-    }
 
     const current = Math.min(Math.max(0, page), pageCount - 1);
     const first = current * perPage;
-    const onPage = order.slice(first, first + perPage);
-    const top = arrangement.filmstrip === 'top';
+    const onPage = ids.slice(first, first + perPage);
+    const top = strip === 'top';
     const step = (top ? tile.width : tile.height) + SHARE_GAP_PX;
     const groupLength = (onPage.length * step) - SHARE_GAP_PX;
     const groupStart = Math.round(((top ? stage.width : stage.height) - groupLength) / 2);
@@ -184,30 +187,49 @@ function shareRects(stage: Size, arrangement: ShareArrangement, hasOther: boolea
     let rectAt: (index: number) => StageRect;
     let prev: StageRect;
     let next: StageRect;
-    let share: StageRect;
+    let main: StageRect;
     if (top) {
         const pagerY = SHARE_PADDING_PX + Math.round((tile.height - FILMSTRIP_PAGER_PX) / 2);
-        const shareY = SHARE_PADDING_PX + tile.height + SHARE_GAP_PX;
+        const mainY = SHARE_PADDING_PX + tile.height + SHARE_GAP_PX;
         rectAt = (index) => ({x: along(index), y: SHARE_PADDING_PX, ...tile});
         prev = {x: pagerBefore, y: pagerY, ...pagerBox};
         next = {x: pagerAfter, y: pagerY, ...pagerBox};
-        share = {x: SHARE_PADDING_PX, y: shareY, width: innerW, height: Math.max(0, stage.height - SHARE_PADDING_PX - shareY)};
+        main = {x: SHARE_PADDING_PX, y: mainY, width: innerW, height: Math.max(0, stage.height - SHARE_PADDING_PX - mainY)};
     } else {
-        const shareW = Math.max(0, innerW - SHARE_GAP_PX - tile.width);
-        const colX = SHARE_PADDING_PX + shareW + SHARE_GAP_PX;
+        const mainW = Math.max(0, innerW - SHARE_GAP_PX - tile.width);
+        const colX = SHARE_PADDING_PX + mainW + SHARE_GAP_PX;
         const pagerX = colX + Math.round((tile.width - FILMSTRIP_PAGER_PX) / 2);
         rectAt = (index) => ({x: colX, y: along(index), ...tile});
         prev = {x: pagerX, y: pagerBefore, ...pagerBox};
         next = {x: pagerX, y: pagerAfter, ...pagerBox};
-        share = {x: SHARE_PADDING_PX, y: SHARE_PADDING_PX, width: shareW, height: innerH};
+        main = {x: SHARE_PADDING_PX, y: SHARE_PADDING_PX, width: mainW, height: innerH};
     }
 
-    const selfRect = rectAt(order.indexOf('self'));
+    const tiles = {} as Record<T, StageRect>;
+    ids.forEach((id, index) => {
+        tiles[id] = rectAt(index);
+    });
+
     return {
-        other: hasOther ? rectAt(order.indexOf('other')) : selfRect,
-        self: selfRect,
-        share,
+        tiles,
+        main,
         pager: paged ? {prev, next, page: current, pageCount, onPage} : null,
+    };
+}
+
+function shareRects(stage: Size, arrangement: ShareArrangement, hasOther: boolean, page: number): StageRects {
+    const order: StagePerson[] = hasOther ? ['other', 'self'] : ['self'];
+    if (filmstripLayout(stage, arrangement, order.length).pageCount > 1) {
+        // You are always on the first page.
+        order.reverse();
+    }
+
+    const {tiles, main, pager} = stripRects(stage, arrangement.filmstrip, arrangement.largeTiles, order, page);
+    return {
+        other: hasOther ? tiles.other : tiles.self,
+        self: tiles.self,
+        share: main,
+        pager,
     };
 }
 
