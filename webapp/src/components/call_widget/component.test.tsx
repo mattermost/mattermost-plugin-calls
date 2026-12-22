@@ -968,6 +968,22 @@ describe('camera video and device controls', () => {
         expect(screen.queryByRole('button', {name: 'Camera'})).not.toBeInTheDocument();
     });
 
+    test('shows the camera button but no video in a channel call', () => {
+        const thirdSession: UserSessionState = {session_id: 'session-3', user_id: 'third-user', unmuted: false, raised_hand: 0};
+        renderWidget({
+            channel: stubChannel,
+            dmVideoEnabled: false,
+            multiPartyVideoEnabled: true,
+            sessions: [selfSession, otherSession, thirdSession],
+            otherSessions: [otherSession, thirdSession],
+            isCameraOn: true,
+            isOtherCameraOn: true,
+        });
+
+        expect(screen.getByRole('button', {name: 'Camera'})).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.queryByTestId('calls-widget-media-area')).not.toBeInTheDocument();
+    });
+
     test('while connecting, shows the camera from the settings alone', () => {
         client.canPublishCamera.mockReturnValue(false);
         renderWidget({clientConnecting: true});

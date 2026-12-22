@@ -156,6 +156,7 @@ interface Props {
     isPhoneCallRinging: boolean,
     isPhoneCallActive: boolean,
     dmVideoEnabled: boolean,
+    multiPartyVideoEnabled?: boolean,
     isCameraOn: boolean,
     isOtherCameraOn: boolean,
     ownConnectionState: ConnectionState,
@@ -888,6 +889,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     isVideoMode() {
         return isVideoMode({
             dmVideoEnabled: this.props.dmVideoEnabled,
+            multiPartyVideoEnabled: Boolean(this.props.multiPartyVideoEnabled),
             channel: this.props.channel,
             isPhoneCall: this.props.isPhoneCall,
             clientConnecting: this.props.clientConnecting,
@@ -895,8 +897,9 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         });
     }
 
+    // Group and channel calls show no video in the widget yet, only the camera button.
     showCameras() {
-        return showCameras({
+        return isDMChannel(this.props.channel) && showCameras({
             videoMode: this.isVideoMode(),
             isDMCalling: this.props.isDMCalling,
             clientConnecting: this.props.clientConnecting,
