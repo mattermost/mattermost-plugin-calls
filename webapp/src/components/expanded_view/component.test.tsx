@@ -90,6 +90,17 @@ describe('ExpandedView call client events', () => {
         expect(dispatch).not.toHaveBeenCalled();
     });
 
+    // Closing a popped-out window runs no unmount, and the client lives on in the opener.
+    test('lets go of every call client listener when its window closes', () => {
+        const {view, callsClient} = mountView();
+        expect(callsClient.listenerCount(CALL_EVENT.SCREEN_SHARING_CHANGED)).toBeGreaterThan(0);
+
+        window.dispatchEvent(new Event('pagehide'));
+
+        expect(callsClient.eventNames().filter((event) => callsClient.listenerCount(event) > 0)).toEqual([]);
+        view.componentWillUnmount();
+    });
+
     test('follows the client\'s mic status', () => {
         const {view, callsClient} = mountView();
 

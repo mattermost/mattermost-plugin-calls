@@ -818,6 +818,45 @@ describe('CallClient', () => {
             expect(pub.setSubscribed).not.toHaveBeenCalled();
         });
 
+        test('tells each watcher only about its own session, until released', async () => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            const pub = makeCameraPub({sid: 'remote-camera', source: Track.Source.Camera});
+            const remote = makeRemote('p1', pub);
+            mockRoom.remoteParticipants.set('p1', remote);
+            const onP1 = jest.fn();
+            const onP2 = jest.fn();
+            const release = client.watchCamera('p1', onP1);
+            client.watchCamera('p2', onP2);
+            onP1.mockClear();
+
+            mockRoom.fire(RoomEvent.TrackSubscribed, pub.videoTrack, pub, remote);
+            expect(onP1).toHaveBeenCalledTimes(1);
+            expect(client.getCameraTrack('p1').state).toBe(CameraState.Ready);
+            expect(onP2).not.toHaveBeenCalled();
+
+            release();
+            onP1.mockClear();
+            mockRoom.fire(RoomEvent.TrackMuted, pub, remote);
+            expect(onP1).not.toHaveBeenCalled();
+        });
+
+        test('a failing camera watcher does not stop the others', async () => {
+            await client.connect({channelID: 'test-channel', isNonDMChannel: true});
+            const pub = makeCameraPub({sid: 'remote-camera', source: Track.Source.Camera});
+            const remote = makeRemote('p1', pub);
+            mockRoom.remoteParticipants.set('p1', remote);
+            client.watchCamera('p1', () => {
+                throw new TypeError("Cannot read properties of null (reading 'getItem')");
+            });
+            const onChange = jest.fn();
+            client.watchCamera('p1', onChange);
+            onChange.mockClear();
+
+            mockRoom.fire(RoomEvent.TrackSubscribed, pub.videoTrack, pub, remote);
+
+            expect(onChange).toHaveBeenCalledTimes(1);
+        });
+
         test('reports the camera state again after changing its subscription', async () => {
             await client.connect({channelID: 'test-channel', isNonDMChannel: true});
             const cameraChanged = jest.fn();
@@ -4295,6 +4334,28 @@ describe('CallClient', () => {
                 const [switchOrder] = mockRoom.switchActiveDevice.mock.invocationCallOrder;
                 const [enableOrder] = mockRoom.localParticipant.setCameraEnabled.mock.invocationCallOrder;
                 expect(switchOrder).toBeLessThan(enableOrder);
+            });
+
+            // A closed popped-out window leaves its listeners on this client, and they throw
+            // once that window's globals are gone. LiveKit emits ActiveDeviceChanged inside
+            // switchActiveDevice, so a throw there used to fail every turn-on after a turn-off.
+            test('turns the camera back on when a camera device listener throws', async () => {
+                mockCameras([builtIn, usb]);
+                saveCamera(usb);
+                setLocalCameraPub(makeCameraPub({isMuted: true}));
+                await client.connect({channelID: 'test-channel'});
+                client.on(CALL_EVENT.CAMERA_DEVICE_CHANGED, () => {
+                    throw new TypeError("Cannot read properties of null (reading 'getItem')");
+                });
+                mockRoom.switchActiveDevice.mockImplementation(async (kind: MediaDeviceKind, deviceId: string) => {
+                    mockRoom.fire(RoomEvent.ActiveDeviceChanged, kind, deviceId);
+                    return true;
+                });
+
+                await client.enableCamera();
+
+                expect(mockRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true, {deviceId: {exact: 'cam-2'}}, CAMERA_PUBLISH_OPTIONS);
+                expect(cameraError).not.toHaveBeenCalled();
             });
 
             test('does not switch devices when there is no publication yet', async () => {

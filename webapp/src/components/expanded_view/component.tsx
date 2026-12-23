@@ -819,11 +819,13 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         // onClient registers a CallClient listener and records its teardown so
         // componentWillUnmount can detach it. The CallClient lives in the opener
         // window, so without explicit off() its listeners accumulate per mount.
+        // Closing a popped-out window runs no unmount, so pagehide detaches them too.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const onClient = (event: string, handler: (...args: any[]) => void) => {
             callsClient.on(event, handler);
             this.callClientUnsubscribers.push(() => callsClient.off(event, handler));
         };
+        window.addEventListener('pagehide', this.releaseCallClient);
 
         // One derived sharer covers local and remote alike. The track is null
         // while a remote share is announced but not yet subscribed, and a
@@ -980,6 +982,11 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
     };
 
+    releaseCallClient = () => {
+        this.callClientUnsubscribers.forEach((unsubscribe) => unsubscribe());
+        this.callClientUnsubscribers = [];
+    };
+
     public componentWillUnmount() {
         window.removeEventListener('keydown', this.handleKBShortcuts, true);
         window.removeEventListener('keyup', this.handleKeyUp, true);
@@ -988,8 +995,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         window.removeEventListener('click', this.interceptChatClose, true);
         this.#unlockNavigation?.();
 
-        this.callClientUnsubscribers.forEach((unsubscribe) => unsubscribe());
-        this.callClientUnsubscribers = [];
+        window.removeEventListener('pagehide', this.releaseCallClient);
+        this.releaseCallClient();
         window.clearTimeout(this.chatFocusTimer);
         window.clearTimeout(this.connectionNoticeRearmTimer);
     }

@@ -40,7 +40,7 @@ describe('useCameraTrack', () => {
         expect(result.current).toEqual({state: CameraState.Off, track: null});
     });
 
-    test('follows CAMERA_CHANGED for its own session from loading to ready to off', () => {
+    test('follows its own session\'s camera from loading to ready to off', () => {
         const {result} = renderHook(() => useCameraTrack('s1'));
         expect(result.current.state).toBe(CameraState.Off);
 
@@ -90,16 +90,19 @@ describe('useCameraTrack', () => {
         rerender({sessionID: 's2'});
 
         expect(result.current).toEqual({state: CameraState.Ready, track});
-        expect(client.listenerCount(CALL_EVENT.CAMERA_CHANGED)).toBe(1);
+        expect(client.cameraWatchCount('s1')).toBe(0);
+        expect(client.cameraWatchCount('s2')).toBe(1);
     });
 
-    test('removes its listener on unmount', () => {
+    // One watch per tile on the client, not a CAMERA_CHANGED listener per tile.
+    test('watches its session on the client instead of listening to every camera change', () => {
         const {unmount} = renderHook(() => useCameraTrack('s1'));
-        expect(client.listenerCount(CALL_EVENT.CAMERA_CHANGED)).toBe(1);
+        expect(client.cameraWatchCount('s1')).toBe(1);
+        expect(client.listenerCount(CALL_EVENT.CAMERA_CHANGED)).toBe(0);
 
         unmount();
 
-        expect(client.listenerCount(CALL_EVENT.CAMERA_CHANGED)).toBe(0);
+        expect(client.cameraWatchCount('s1')).toBe(0);
     });
 
     test('watches the camera while mounted and moves the watch when the session changes', () => {
@@ -107,11 +110,11 @@ describe('useCameraTrack', () => {
         client.watchCamera.mockImplementation((sessionID: string) => releases[sessionID]);
 
         const {rerender, unmount} = renderHook(({sessionID}) => useCameraTrack(sessionID), {initialProps: {sessionID: 's1'}});
-        expect(client.watchCamera).toHaveBeenCalledWith('s1');
+        expect(client.watchCamera).toHaveBeenCalledWith('s1', expect.any(Function));
 
         rerender({sessionID: 's2'});
         expect(releases.s1).toHaveBeenCalledTimes(1);
-        expect(client.watchCamera).toHaveBeenCalledWith('s2');
+        expect(client.watchCamera).toHaveBeenCalledWith('s2', expect.any(Function));
 
         unmount();
         expect(releases.s2).toHaveBeenCalledTimes(1);

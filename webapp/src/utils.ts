@@ -79,6 +79,21 @@ export function getCallsClient(): CallClient | undefined {
     return callsClient;
 }
 
+/**
+ * Listens to the call client until the returned function runs or this window's page goes. In a
+ * popped-out window the client lives in the opener, and closing the window runs no React
+ * cleanups, so its listeners would otherwise stay on the client for the rest of the call.
+ */
+export function listenToCallClient(client: CallClient, event: string, listener: Parameters<CallClient['on']>[1]): () => void {
+    const stop = () => {
+        client.off(event, listener);
+        window.removeEventListener('pagehide', stop);
+    };
+    client.on(event, listener);
+    window.addEventListener('pagehide', stop);
+    return stop;
+}
+
 export function getCallsClientChannelID(): string {
     return getCallsClient()?.channelID || '';
 }

@@ -137,6 +137,8 @@ export function toCameraError(err: unknown): CameraError {
     return cameraError;
 }
 
+type CameraWatch = {onChange?: () => void};
+
 // getMicStatus reports these in order: blocked, then missing, then starting.
 type MicState = {
     blocked: boolean;
@@ -187,7 +189,8 @@ export default class CallClient extends EventEmitter {
     // them, counted per session because the widget and the popped-out window can show the same camera at
     // once. autoSubscribe stays on, so audio and screen shares never depend on this; a camera nobody
     // watches is unsubscribed when it appears. DM calls leave subscriptions to LiveKit.
-    private cameraWatchers = new Map<string, number>();
+    // Each watch can also follow the camera's state, so a tile hears only its own session.
+    private cameraWatchers = new Map<string, Set<CameraWatch>>();
 
     // Set on connect: group message and channel calls capture and send cameras at 360p.
     private isNonDMChannel = false;
@@ -1259,8 +1262,13 @@ export default class CallClient extends EventEmitter {
         }
     }
 
-    public watchCamera(sessionID: string): () => void {
-        this.cameraWatchers.set(sessionID, (this.cameraWatchers.get(sessionID) ?? 0) + 1);
+    // Keeps the session's camera received until released, and calls onChange whenever its
+    // camera state changes.
+    public watchCamera(sessionID: string, onChange?: () => void): () => void {
+        const watch: CameraWatch = {onChange};
+        const watches = this.cameraWatchers.get(sessionID) ?? new Set();
+        watches.add(watch);
+        this.cameraWatchers.set(sessionID, watches);
         this.syncCameraSubscriptionForSession(sessionID);
 
         let released = false;
@@ -1269,14 +1277,24 @@ export default class CallClient extends EventEmitter {
                 return;
             }
             released = true;
-            const remaining = (this.cameraWatchers.get(sessionID) ?? 1) - 1;
-            if (remaining > 0) {
-                this.cameraWatchers.set(sessionID, remaining);
-            } else {
+            const current = this.cameraWatchers.get(sessionID);
+            current?.delete(watch);
+            if (current?.size === 0) {
                 this.cameraWatchers.delete(sessionID);
             }
             this.syncCameraSubscriptionForSession(sessionID);
         };
+    }
+
+    // Called from LiveKit's event handlers, so one failing watcher can't break them or the others.
+    private notifyCameraWatchers(sessionID: string) {
+        for (const {onChange} of [...(this.cameraWatchers.get(sessionID) ?? [])]) {
+            try {
+                onChange?.();
+            } catch (err) {
+                logErr('CallClient: a camera watcher failed', err);
+            }
+        }
     }
 
     private syncCameraSubscriptionForSession(sessionID: string) {
@@ -1295,7 +1313,7 @@ export default class CallClient extends EventEmitter {
             return;
         }
         const {sessionID} = this.parseUserIdAndSessionIdFromIdentity(participant);
-        const wanted = (this.cameraWatchers.get(sessionID) ?? 0) > 0;
+        const wanted = (this.cameraWatchers.get(sessionID)?.size ?? 0) > 0;
         if (publication.isDesired !== wanted) {
             publication.setSubscribed(wanted);
 
@@ -2357,8 +2375,15 @@ export default class CallClient extends EventEmitter {
                 this.emitDeviceChange();
             }
         } else if (kind === 'videoinput') {
-            this.emit(CALL_EVENT.CAMERA_DEVICE_CHANGED);
             this.keepChosenCamera(deviceId);
+
+            // LiveKit emits ActiveDeviceChanged inside switchActiveDevice, so a throwing
+            // listener would otherwise fail the switch and the camera turn-on with it.
+            try {
+                this.emit(CALL_EVENT.CAMERA_DEVICE_CHANGED);
+            } catch (err) {
+                logErr('CallClient: a camera device listener failed', err);
+            }
         }
     }
 
@@ -2633,6 +2658,7 @@ export default class CallClient extends EventEmitter {
 
         logDebug('CallClient: camera state changed', {sessionID, userID, state: cameraState});
         this.emit(CALL_EVENT.CAMERA_CHANGED, sessionID, userID, cameraState);
+        this.notifyCameraWatchers(sessionID);
     }
 
     /**

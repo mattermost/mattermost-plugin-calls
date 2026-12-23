@@ -174,5 +174,15 @@ describe('useFeaturedSession receiving cameras ahead of a switch', () => {
         });
 
         expect(receiving()).toEqual([]);
+        expect(client.listenerCount(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED)).toBe(0);
+    });
+
+    test('stops following who is speaking once unmounted', () => {
+        const {unmount} = renderFeatured();
+        expect(client.listenerCount(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED)).toBe(1);
+
+        unmount();
+
+        expect(client.listenerCount(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED)).toBe(0);
     });
 });

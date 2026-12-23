@@ -5,7 +5,7 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {useSelector} from 'react-redux';
 import {CALL_EVENT} from 'src/clients/call/constants';
 import {sessionsInCurrentCallMap} from 'src/state/session/selectors';
-import {getCallsClient} from 'src/utils';
+import {getCallsClient, listenToCallClient} from 'src/utils';
 
 // Tiles never reshuffle: you come first, everyone else keeps the place they joined in.
 export function mergeStableOrder(prev: string[], current: string[], selfID: string): string[] {
@@ -84,16 +84,11 @@ export function useFeaturedSession(order: string[], selfID: string): string | nu
             }
         };
 
-        // A closed popped-out window runs no cleanups, so it lets go of the opener's client when it goes.
-        const stop = () => {
+        const stopListening = listenToCallClient(client, CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, onVoiceActivity);
+        return () => {
             window.clearTimeout(timer);
-            client.off(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, onVoiceActivity);
-            window.removeEventListener('pagehide', stop);
+            stopListening();
         };
-
-        client.on(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, onVoiceActivity);
-        window.addEventListener('pagehide', stop);
-        return stop;
     }, [selfID]);
 
     const featured = pickFeatured(speaker, order, selfID);

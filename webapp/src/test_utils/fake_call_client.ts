@@ -48,10 +48,24 @@ export class FakeCallClient extends EventEmitter {
     getMicStatus = jest.fn(() => this.micStatus);
     getAudioDevices = jest.fn(() => this.audioDevices);
     getCameraTrack = jest.fn((sessionID: string): CameraTrack => this.cameras.get(sessionID) ?? {state: CameraState.Off, track: null});
-    watchCamera = jest.fn((_sessionID: string): (() => void) => () => undefined);
+    cameraWatchers = new Map<string, Set<() => void>>();
+    watchCamera = jest.fn((sessionID: string, onChange?: () => void): (() => void) => {
+        const watch = () => onChange?.();
+        const watches = this.cameraWatchers.get(sessionID) ?? new Set();
+        watches.add(watch);
+        this.cameraWatchers.set(sessionID, watches);
+        return () => {
+            watches.delete(watch);
+        };
+    });
     setCamera(sessionID: string, camera: CameraTrack) {
         this.cameras.set(sessionID, camera);
         this.emit(CALL_EVENT.CAMERA_CHANGED, sessionID, `user-${sessionID}`, camera.state);
+        this.cameraWatchers.get(sessionID)?.forEach((watch) => watch());
+    }
+
+    cameraWatchCount(sessionID: string) {
+        return this.cameraWatchers.get(sessionID)?.size ?? 0;
     }
 
     setMicStatus(status: DeviceStatus) {

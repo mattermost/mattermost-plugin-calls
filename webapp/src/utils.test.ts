@@ -4,6 +4,7 @@
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
 import {Channel} from '@mattermost/types/channels';
 import {Post} from '@mattermost/types/posts';
+import {EventEmitter} from 'events';
 import {Duration} from 'luxon';
 import {createIntl} from 'react-intl';
 import type CallClient from 'src/clients/call';
@@ -24,6 +25,7 @@ import {
     hasLiveCallClient,
     isMobile,
     isNonDMChannel,
+    listenToCallClient,
     logClientEnvironment,
     lowerHandOnUnmute,
     maxAttemptsReachedErr,
@@ -1072,3 +1074,31 @@ describe('isNonDMChannel', () => {
     });
 });
 
+describe('listenToCallClient', () => {
+    const makeClient = () => new EventEmitter() as unknown as CallClient;
+
+    test('listens until the returned function runs', () => {
+        const client = makeClient();
+        const listener = jest.fn();
+
+        const stop = listenToCallClient(client, 'event', listener);
+        client.emit('event', 'arg');
+        stop();
+        client.emit('event', 'arg');
+
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledWith('arg');
+    });
+
+    test('stops listening when the page goes, as when a popped-out window closes', () => {
+        const client = makeClient();
+        const listener = jest.fn();
+        listenToCallClient(client, 'event', listener);
+
+        window.dispatchEvent(new Event('pagehide'));
+        client.emit('event');
+
+        expect(listener).not.toHaveBeenCalled();
+        expect(client.listenerCount('event')).toBe(0);
+    });
+});
