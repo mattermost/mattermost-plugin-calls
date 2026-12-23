@@ -210,6 +210,36 @@ func testUpdateCall(t *testing.T, store *Store) {
 		require.NoError(t, err)
 		require.Equal(t, call, gotCall)
 	})
+
+	t.Run("ended call is not reopened by a stale update", func(t *testing.T) {
+		call := &public.Call{
+			ID:        model.NewId(),
+			CreateAt:  time.Now().UnixMilli(),
+			ChannelID: model.NewId(),
+			StartAt:   time.Now().UnixMilli(),
+			PostID:    model.NewId(),
+			ThreadID:  model.NewId(),
+			OwnerID:   model.NewId(),
+		}
+
+		err := store.CreateCall(call)
+		require.NoError(t, err)
+
+		staleCall := *call
+
+		call.EndAt = time.Now().UnixMilli()
+		err = store.UpdateCall(call)
+		require.NoError(t, err)
+
+		err = store.UpdateCall(&staleCall)
+		require.NoError(t, err)
+
+		gotCall, err := store.GetCall(call.ID, GetCallOpts{
+			FromWriter: true,
+		})
+		require.NoError(t, err)
+		require.Equal(t, call.EndAt, gotCall.EndAt)
+	})
 }
 
 func testGetCall(t *testing.T, store *Store) {
