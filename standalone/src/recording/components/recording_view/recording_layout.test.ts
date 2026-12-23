@@ -5,19 +5,23 @@ import {
     getRecordingLayout,
     orderRecordingSessions,
     pickRecordingTiles,
-    RECORDING_MAX_GRID_TILES,
-    RECORDING_MAX_STRIP_TILES,
+    RECORDING_STRIP_VIDEO_TILES,
     recordingGridSize,
 } from './recording_layout';
 
 describe('getRecordingLayout', () => {
     test.each([
-        {anyCameraOn: false, sharing: false, expected: 'avatars'},
-        {anyCameraOn: false, sharing: true, expected: 'share'},
-        {anyCameraOn: true, sharing: false, expected: 'cameras'},
-        {anyCameraOn: true, sharing: true, expected: 'share-cameras'},
-    ])('cameras on: $anyCameraOn, sharing: $sharing → $expected', ({anyCameraOn, sharing, expected}) => {
-        expect(getRecordingLayout({anyCameraOn, sharing})).toBe(expected);
+        {anyCameraOn: false, sharing: false, participantCount: 2, expected: 'avatars'},
+        {anyCameraOn: false, sharing: false, participantCount: 12, expected: 'avatars'},
+        {anyCameraOn: false, sharing: true, participantCount: 12, expected: 'share'},
+        {anyCameraOn: true, sharing: false, participantCount: 1, expected: 'cameras'},
+        {anyCameraOn: true, sharing: false, participantCount: 4, expected: 'cameras'},
+        {anyCameraOn: true, sharing: false, participantCount: 5, expected: 'speaker'},
+        {anyCameraOn: true, sharing: false, participantCount: 12, expected: 'speaker'},
+        {anyCameraOn: true, sharing: true, participantCount: 2, expected: 'share-cameras'},
+        {anyCameraOn: true, sharing: true, participantCount: 12, expected: 'share-cameras'},
+    ])('cameras on: $anyCameraOn, sharing: $sharing, $participantCount people → $expected', ({anyCameraOn, sharing, participantCount, expected}) => {
+        expect(getRecordingLayout({anyCameraOn, sharing, participantCount})).toBe(expected);
     });
 });
 
@@ -48,53 +52,45 @@ describe('pickRecordingTiles', () => {
     const camerasOn = (...on: string[]) => (sessionID: string) => on.includes(sessionID);
 
     test('shows everyone who fits, with no overflow tile', () => {
-        const picked = pickRecordingTiles(sessions(9), {isCameraOn: camerasOn()}, RECORDING_MAX_GRID_TILES);
+        const picked = pickRecordingTiles(sessions(4), {isCameraOn: camerasOn()}, RECORDING_STRIP_VIDEO_TILES);
 
-        expect(RECORDING_MAX_GRID_TILES).toBe(9);
-        expect(ids(picked)).toEqual(ids({sessions: sessions(9)}));
+        expect(RECORDING_STRIP_VIDEO_TILES).toBe(4);
+        expect(ids(picked)).toEqual(['s0', 's1', 's2', 's3']);
         expect(picked.hiddenCount).toBe(0);
     });
 
-    test('leaves the last place for the overflow tile when more people are in the call', () => {
-        const picked = pickRecordingTiles(sessions(12), {isCameraOn: camerasOn()}, RECORDING_MAX_GRID_TILES);
+    test('shows 4 people and counts the rest once a fifth is in the call', () => {
+        const picked = pickRecordingTiles(sessions(5), {isCameraOn: camerasOn()}, RECORDING_STRIP_VIDEO_TILES);
 
-        expect(ids(picked)).toEqual(ids({sessions: sessions(8)}));
-        expect(picked.hiddenCount).toBe(4);
+        expect(ids(picked)).toEqual(['s0', 's1', 's2', 's3']);
+        expect(picked.hiddenCount).toBe(1);
     });
 
     test('prefers people with their camera on, and keeps join order on screen', () => {
-        const picked = pickRecordingTiles(sessions(20), {isCameraOn: camerasOn('s15', 's3', 's18')}, RECORDING_MAX_GRID_TILES);
+        const picked = pickRecordingTiles(sessions(20), {isCameraOn: camerasOn('s15', 's3', 's18')}, RECORDING_STRIP_VIDEO_TILES);
 
-        expect(ids(picked)).toEqual(['s0', 's1', 's2', 's3', 's4', 's5', 's15', 's18']);
-        expect(picked.hiddenCount).toBe(12);
+        expect(ids(picked)).toEqual(['s0', 's3', 's15', 's18']);
+        expect(picked.hiddenCount).toBe(16);
     });
 
     test('keeps the presenter, camera or not', () => {
-        const picked = pickRecordingTiles(sessions(12), {isCameraOn: camerasOn('s5'), presenterSessionID: 's0'}, RECORDING_MAX_GRID_TILES);
+        const picked = pickRecordingTiles(sessions(12), {isCameraOn: camerasOn('s5'), presenterSessionID: 's0'}, RECORDING_STRIP_VIDEO_TILES);
 
         expect(ids(picked)[0]).toBe('s0');
         expect(ids(picked)).toContain('s5');
     });
 
     test('brings in the speaker in place of the last picked person, at their join position', () => {
-        const picked = pickRecordingTiles(sessions(12), {isCameraOn: camerasOn(), speakerSessionID: 's10'}, RECORDING_MAX_GRID_TILES);
+        const picked = pickRecordingTiles(sessions(12), {isCameraOn: camerasOn(), speakerSessionID: 's10'}, RECORDING_STRIP_VIDEO_TILES);
 
-        expect(ids(picked)).toEqual([...ids({sessions: sessions(7)}), 's10']);
-        expect(picked.hiddenCount).toBe(4);
+        expect(ids(picked)).toEqual(['s0', 's1', 's2', 's10']);
+        expect(picked.hiddenCount).toBe(8);
     });
 
     test('changes nothing when the speaker is already shown', () => {
-        const picked = pickRecordingTiles(sessions(12), {isCameraOn: camerasOn(), speakerSessionID: 's3'}, RECORDING_MAX_GRID_TILES);
+        const picked = pickRecordingTiles(sessions(12), {isCameraOn: camerasOn(), speakerSessionID: 's2'}, RECORDING_STRIP_VIDEO_TILES);
 
-        expect(ids(picked)).toEqual(ids({sessions: sessions(8)}));
-    });
-
-    test('fits the strip beside a share in 5 places', () => {
-        const picked = pickRecordingTiles(sessions(9), {isCameraOn: camerasOn(), presenterSessionID: 's0'}, RECORDING_MAX_STRIP_TILES);
-
-        expect(RECORDING_MAX_STRIP_TILES).toBe(5);
         expect(ids(picked)).toEqual(['s0', 's1', 's2', 's3']);
-        expect(picked.hiddenCount).toBe(5);
     });
 });
 
@@ -104,10 +100,6 @@ describe('recordingGridSize', () => {
         [2, {columns: 2, rows: 1}],
         [3, {columns: 2, rows: 2}],
         [4, {columns: 2, rows: 2}],
-        [5, {columns: 3, rows: 2}],
-        [6, {columns: 3, rows: 2}],
-        [7, {columns: 3, rows: 3}],
-        [9, {columns: 3, rows: 3}],
     ])('%i tiles → %o', (count, expected) => {
         expect(recordingGridSize(count)).toEqual(expected);
     });

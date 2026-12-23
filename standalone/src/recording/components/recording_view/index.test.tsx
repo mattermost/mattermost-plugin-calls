@@ -183,12 +183,62 @@ describe('RecordingView', () => {
         expect(mockedSharePlayer).not.toHaveBeenCalled();
     });
 
-    test('shows up to 9 people in a 3 by 3 grid', () => {
-        const {container} = renderView({extraSessions: 7, cameraOn: ['s1']});
+    test('shows up to 4 people in a 2 by 2 grid', () => {
+        const {container} = renderView({extraSessions: 2, cameraOn: ['s1']});
 
-        expect(tileProps()).toHaveLength(9);
-        expect(gridSize(container)).toBe('3x3');
+        expect(layoutOf(container)).toBe('cameras');
+        expect(tileProps().map((props) => props.sessionID)).toEqual(['s1', 's2', 's3', 's4']);
+        expect(gridSize(container)).toBe('2x2');
         expect(moreTile(container)).toBeNull();
+    });
+
+    test('puts the speaker on the stage and everyone else in the strip from 5 people', () => {
+        const {container} = renderView({extraSessions: 3, cameraOn: ['s1'], voice: ['s4']});
+
+        expect(layoutOf(container)).toBe('speaker');
+        expect(container.querySelector('.RecordingView__cameraGrid')).toBeNull();
+        expect(container.querySelector('[data-testid="recording-speaker-stage"]')).not.toBeNull();
+        expect(container.querySelector('.RecordingView__cameraStrip')).not.toBeNull();
+        expect(tileProps()).toEqual([
+            {sessionID: 's4', size: 'stage', avatarURL: ''},
+            {sessionID: 's1', size: 'small', avatarURL: 'blob:u1'},
+            {sessionID: 's2', size: 'small', avatarURL: 'blob:u2'},
+            {sessionID: 's3', size: 'small', avatarURL: ''},
+            {sessionID: 's5', size: 'small', avatarURL: ''},
+        ]);
+        expect(moreTile(container)).toBeNull();
+        expect(container.querySelector('.RecordingView__speaking')).toBeNull();
+    });
+
+    test('puts the first person on the stage before anyone speaks, and counts who the strip leaves out', () => {
+        const {container} = renderView({extraSessions: 4, cameraOn: ['s1']});
+
+        expect(layoutOf(container)).toBe('speaker');
+        expect(tileProps().map((props) => [props.sessionID, props.size])).toEqual([
+            ['s1', 'stage'],
+            ['s2', 'small'],
+            ['s3', 'small'],
+            ['s4', 'small'],
+            ['s5', 'small'],
+        ]);
+        expect(moreTile(container)?.textContent).toBe('+1');
+    });
+
+    test('gives strip places to people with their camera on first in the speaker view', () => {
+        const {container} = renderView({extraSessions: 10, cameraOn: ['s12']});
+
+        expect(tileProps().filter((props) => props.size === 'small').map((props) => props.sessionID)).toEqual(['s2', 's3', 's4', 's12']);
+        expect(moreTile(container)?.textContent).toBe('+7');
+    });
+
+    test('goes back to the grid when the call drops to 4 people', () => {
+        const {container, replaceState} = renderView({extraSessions: 3, cameraOn: ['s1']});
+        expect(layoutOf(container)).toBe('speaker');
+
+        replaceState({extraSessions: 2, cameraOn: ['s1']});
+
+        expect(layoutOf(container)).toBe('cameras');
+        expect(gridSize(container)).toBe('2x2');
     });
 
     test('orders tiles by join order, not by name', () => {
@@ -220,12 +270,22 @@ describe('RecordingView', () => {
         expect(moreTile(container)).toBeNull();
     });
 
-    test('fits 4 people and a +N tile beside the share when more than 5 are in the call', () => {
+    test('fits 4 people and a +N tile beside the share once 5 are in the call', () => {
         client.setScreenShare({sessionID: 's2', userID: 'u2', isLocal: false, track: {} as ScreenShareTrack});
 
-        const {container} = renderView({extraSessions: 5, cameraOn: ['s1'], sharing: 's2'});
+        const {container} = renderView({extraSessions: 3, cameraOn: ['s1'], sharing: 's2'});
 
+        expect(layoutOf(container)).toBe('share-cameras');
         expect(tileProps().map((props) => props.sessionID)).toEqual(['s2', 's1', 's3', 's4']);
+        expect(moreTile(container)?.textContent).toBe('+1');
+    });
+
+    test('keeps the speaker in the strip beside the share', () => {
+        client.setScreenShare({sessionID: 's2', userID: 'u2', isLocal: false, track: {} as ScreenShareTrack});
+
+        const {container} = renderView({extraSessions: 5, cameraOn: ['s1'], sharing: 's2', voice: ['s7']});
+
+        expect(tileProps().map((props) => props.sessionID)).toEqual(['s2', 's1', 's3', 's7']);
         expect(moreTile(container)?.textContent).toBe('+3');
     });
 
@@ -271,24 +331,14 @@ describe('RecordingView', () => {
         ]);
     });
 
-    test('shows 8 people and a +N tile when more than 9 are in the call', () => {
-        const {container} = renderView({extraSessions: 10, cameraOn: ['s12']});
-
-        const shown = tileProps().map((props) => props.sessionID);
-        expect(shown).toHaveLength(8);
-        expect(shown).toContain('s12');
-        expect(moreTile(container)?.textContent).toBe('+4');
-        expect(gridSize(container)).toBe('3x3');
-    });
-
-    test('keeps the last speaker in the recording through pauses', () => {
+    test('keeps the last speaker on the stage through pauses', () => {
         const {replaceState} = renderView({extraSessions: 10, cameraOn: ['s1'], voice: ['s11']});
-        const lastShown = () => tileProps().slice(-8).map((props) => props.sessionID);
-        expect(lastShown()).toContain('s11');
+        const onStage = () => tileProps().filter((props) => props.size === 'stage').pop()?.sessionID;
+        expect(onStage()).toBe('s11');
 
         replaceState({extraSessions: 10, cameraOn: ['s1']});
 
-        expect(lastShown()).toContain('s11');
+        expect(onStage()).toBe('s11');
     });
 });
 

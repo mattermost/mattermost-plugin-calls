@@ -16,17 +16,25 @@
 
   // The camera grid and strip size their tiles from the stage's content box (cqw, cqh).
   &.RecordingView__stage--cameras,
+  &.RecordingView__stage--speaker,
   &.RecordingView__stage--share-cameras {
     padding: 16px;
     container-type: size;
     gap: 16px;
   }
 
-  // The share takes what the strip leaves.
+  // The speaker or the share takes what the strip leaves.
+  &.RecordingView__stage--speaker,
   &.RecordingView__stage--share-cameras {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
   }
+}
+
+.RecordingView__speakerStage {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
 }
 
 .RecordingView__share {
@@ -95,20 +103,10 @@
     --columns: 2;
     --rows: 2;
   }
-
-  &.RecordingView__cameraGrid--3x2 {
-    --columns: 3;
-    --rows: 2;
-  }
-
-  &.RecordingView__cameraGrid--3x3 {
-    --columns: 3;
-    --rows: 3;
-  }
 }
 
-// Five 16:9 places beside the shared content, filling the stage height and filled from the top.
-// The strip is exactly as wide as those tiles.
+// Five 16:9 places beside the speaker or the share: four people and the +N tile. They fill the stage
+// height from the top, and the strip is exactly as wide as those tiles.
 .RecordingView__cameraStrip {
   --gap: 12px;
 
