@@ -61,6 +61,13 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
 			mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe()
 
+		// DM video defaults to on, which makes the handler look up the channel. Pin it off
+		// so these cases don't need a GetChannel mock; camera grants are tested on their own.
+		cfg := &configuration{}
+		cfg.SetDefaults()
+		cfg.EnableDMVideo = model.NewPointer(false)
+		p.configuration = cfg
+
 		return p, mockAPI, mockMetrics
 	}
 
@@ -105,6 +112,7 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 		cfg.LiveKitURL = "wss://lk.example.com"
 		cfg.LiveKitAPIKey = "testkey"
 		cfg.LiveKitAPISecret = testLiveKitAPISecret
+		cfg.EnableDMVideo = model.NewPointer(false)
 		p.configuration = cfg
 	}
 
@@ -651,11 +659,12 @@ func TestConfigurationCameraAllowed(t *testing.T) {
 		})
 	}
 
-	t.Run("unset defaults to off", func(t *testing.T) {
+	t.Run("unset defaults to on", func(t *testing.T) {
 		cfg := &configuration{}
+		// A nil value (defaults not applied) still fails closed.
 		require.False(t, cfg.cameraAllowed(model.ChannelTypeDirect, ""))
 		cfg.SetDefaults()
-		require.False(t, cfg.cameraAllowed(model.ChannelTypeDirect, ""))
+		require.True(t, cfg.cameraAllowed(model.ChannelTypeDirect, ""))
 	})
 }
 

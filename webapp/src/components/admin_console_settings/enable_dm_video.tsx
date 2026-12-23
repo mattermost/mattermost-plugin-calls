@@ -27,7 +27,7 @@ export default function EnableDMVideo(props: CustomComponentProps) {
         checked = config.EnableDMVideo;
     } else {
         // @ts-ignore val is a boolean, but the signature says 'string'. (being defensive here, just in case)
-        checked = props.value === 'true' || props.value === true;
+        checked = typeof props.value === 'undefined' || props.value === 'true' || props.value === true;
     }
 
     const disabled = props.disabled || overridden;
@@ -81,7 +81,7 @@ export default function EnableDMVideo(props: CustomComponentProps) {
                     data-testid={props.id + 'help-text'}
                     className='help-text'
                 >
-                    {formatMessage({defaultMessage: 'When set to true, participants in direct messages can turn on their camera during a call.'})}
+                    {formatMessage({defaultMessage: 'When set to true, participants in direct messages can turn on their camera during a call. Enabled by default.'})}
                 </div>
 
                 {overridden &&

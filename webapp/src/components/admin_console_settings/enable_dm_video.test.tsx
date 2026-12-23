@@ -11,7 +11,7 @@ import {mockStore} from 'src/testUtils';
 import EnableDMVideo from './enable_dm_video';
 
 const LABEL = 'Enable video calls in direct messages';
-const HELP_TEXT = 'When set to true, participants in direct messages can turn on their camera during a call.';
+const HELP_TEXT = 'When set to true, participants in direct messages can turn on their camera during a call. Enabled by default.';
 const OVERRIDE_TEXT = 'This setting has been set through an environment variable. It cannot be changed through the System Console.';
 
 describe('EnableDMVideo', () => {
@@ -66,7 +66,6 @@ describe('EnableDMVideo', () => {
     });
 
     test.each([
-        ['undefined', undefined], // eslint-disable-line no-undefined
         ['string false', 'false'],
         ['boolean false', false],
     ])('is off when the value is %s', (_, value) => {
@@ -77,6 +76,7 @@ describe('EnableDMVideo', () => {
     });
 
     test.each([
+        ['undefined (the default)', undefined], // eslint-disable-line no-undefined
         ['string true', 'true'],
         ['boolean true', true],
     ])('is on when the value is %s', (_, value) => {

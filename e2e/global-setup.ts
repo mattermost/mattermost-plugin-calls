@@ -226,6 +226,10 @@ async function globalSetup(config: FullConfig) {
             ...serverConfig.PluginSettings.Plugins[pluginID],
             defaultenabled: true,
             enableringing: true,
+
+            // DM video defaults to on; keep it off so DM call screenshots elsewhere stay stable.
+            // The DM video specs turn it on for themselves and restore false afterwards.
+            enabledmvideo: false,
         },
     };
     await adminContext.put('/api/v4/config', {
