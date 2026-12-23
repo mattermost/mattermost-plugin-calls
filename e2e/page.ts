@@ -4,7 +4,7 @@
 import {errors, expect, Locator, Page} from '@playwright/test';
 
 import {apiGetGroupChannel} from './channels';
-import {baseURL, channelHeaderCallButton, defaultTeam, pluginID} from './constants';
+import {baseURL, channelHeaderCallButton, coreCallMenuButton, defaultTeam, pluginID} from './constants';
 import {getChannelNamesForTest, getHTTPHeaders} from './utils';
 
 export type CallSurface = 'widget' | 'popout';
@@ -117,6 +117,13 @@ export default class PlaywrightDevPage {
         // See startCall() — wait for WS hydration before returning (MM-69019).
         await this.page.waitForFunction(() => window.e2eCallStateLoaded?.());
         await expect(this.page.locator('#calls-widget')).toBeVisible();
+    }
+
+    // hasCoreCallMenu is whether the webapp draws the call buttons through its own call menu (Mattermost 12.4+)
+    // rather than Calls' header button and the older profile popover button. Call it with a channel open.
+    async hasCoreCallMenu() {
+        await expect(this.page.locator(channelHeaderCallButton)).toBeVisible();
+        return (await this.page.locator(coreCallMenuButton).count()) > 0;
     }
 
     // Answers from the incoming call notification, the way the callee joins a ringing direct message call.
