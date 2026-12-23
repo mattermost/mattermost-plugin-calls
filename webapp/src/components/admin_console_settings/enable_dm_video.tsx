@@ -81,7 +81,7 @@ export default function EnableDMVideo(props: CustomComponentProps) {
                     data-testid={props.id + 'help-text'}
                     className='help-text'
                 >
-                    {formatMessage({defaultMessage: 'When set to true, participants in direct messages can turn on their camera during a call. Enabled by default.'})}
+                    {formatMessage({defaultMessage: 'When set to true, participants in direct messages can turn on their camera during a call.'})}
                 </div>
 
                 {overridden &&

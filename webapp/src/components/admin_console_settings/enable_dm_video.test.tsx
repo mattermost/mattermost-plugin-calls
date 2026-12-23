@@ -11,7 +11,7 @@ import {mockStore} from 'src/testUtils';
 import EnableDMVideo from './enable_dm_video';
 
 const LABEL = 'Enable video calls in direct messages';
-const HELP_TEXT = 'When set to true, participants in direct messages can turn on their camera during a call. Enabled by default.';
+const HELP_TEXT = 'When set to true, participants in direct messages can turn on their camera during a call.';
 const OVERRIDE_TEXT = 'This setting has been set through an environment variable. It cannot be changed through the System Console.';
 
 describe('EnableDMVideo', () => {
