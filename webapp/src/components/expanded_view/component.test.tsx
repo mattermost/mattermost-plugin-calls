@@ -428,7 +428,7 @@ describe('ExpandedView in a direct message video call', () => {
         expect(findElement(tree, (el) => el.type === GroupVideoStage)?.props).toMatchObject({
             selfSessionID: 'session-id',
             sessionIDs: ['session-id', 'other-session'],
-            view: 'speaker',
+            view: 'grid',
             callID: 'channel-id',
         });
         expect(findElement(tree, (el) => el.type === ParticipantsGrid)).toBeNull();

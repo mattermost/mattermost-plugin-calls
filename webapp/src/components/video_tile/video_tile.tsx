@@ -263,14 +263,13 @@ export default function VideoTile({
     const showMuteIcon = !hideOverlays && !hideMuteState;
     const showScreenIcon = !hideOverlays && isSharingScreen;
     const showName = !hideOverlays && !hideName;
-    const showSpeaking = !hideOverlays && isSpeaking;
 
     const showLabel = showMuteIcon || showScreenIcon || showName;
 
     return (
         <div
             className={classNames('VideoTile', `VideoTile--${size}`, `VideoTile--${tileState}`, {
-                'VideoTile--speaking': showSpeaking,
+                'VideoTile--speaking': isSpeaking,
                 'VideoTile--fitContain': fitContain,
             }, className)}
             ref={tileRef}

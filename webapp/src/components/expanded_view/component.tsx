@@ -193,8 +193,8 @@ interface State {
     // The most severe connection state whose notice was dismissed; it clears once the connection has stayed good for CONNECTION_NOTICE_REARM_WAIT.
     dismissedConnectionState: ConnectionState | null,
 
-    // Your own layout for this window. It is not shared, and it goes away with the window.
-    callView: CallView,
+    // Your own layout for this window, null until you pick one. It is not shared, and it goes away with the window.
+    callView: CallView | null,
 }
 
 // The host webapp renders the reply box asynchronously, so it may take a moment to appear.
@@ -371,7 +371,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             currentAudioInputDevice: null,
             currentAudioOutputDevice: null,
             dismissedConnectionState: null,
-            callView: 'speaker',
+            callView: null,
         };
 
         if (window.opener) {
@@ -1336,6 +1336,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const showMuteOthers = hostControlsAvailable && this.props.sessions.some((s) => s.unmuted && s.user_id !== this.props.currentUserID);
 
         const isDM = isDMChannel(this.props.channel);
+        const callView: CallView = this.state.callView ?? (isDM ? 'speaker' : 'grid');
 
         // See the matching comment in the widget: keep the leave control a menu while its menu is
         // open, so a session count change can't unmount it mid-interaction and eat the click.
@@ -1393,7 +1394,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                             onStopSharing={this.onShareScreenToggle}
                             onCollapse={this.onCloseViewClick}
                             warnings={this.getHeaderWarnings()}
-                            view={this.state.callView}
+                            view={callView}
                             onViewChange={this.onViewChange}
                             viewDisabled={!showVideoStage}
                         />
@@ -1453,7 +1454,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                     <DMVideoStage
                                         selfSessionID={this.props.currentSession.session_id}
                                         otherSessionID={this.props.otherSessions[0]?.session_id}
-                                        view={this.state.callView}
+                                        view={callView}
                                     />
                                 </MediaPresence>
                             </m.div>
@@ -1469,7 +1470,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                     <GroupVideoStage
                                         selfSessionID={this.props.currentSession.session_id}
                                         sessionIDs={this.props.sessions.map((s) => s.session_id)}
-                                        view={this.state.callView}
+                                        view={callView}
                                         callID={this.props.channel.id}
                                         callHostID={this.props.callHostID}
                                         onParticipantRemove={this.onRemove}

@@ -52,6 +52,9 @@ export function useFeaturedSession(order: string[], selfID: string): string | nu
     // Until LiveKit reports a change, whoever the store already marks as speaking is a fair start.
     const [speaker, setSpeaker] = useState<string | null>(() => order.find((id) => id !== selfID && sessions?.[id]?.voice) ?? null);
 
+    // Who the big tile is about to move to, once they have been loudest for long enough.
+    const [upcoming, setUpcoming] = useState<string | null>(null);
+
     const orderRef = useRef(order);
     useEffect(() => {
         orderRef.current = order;
@@ -72,8 +75,12 @@ export function useFeaturedSession(order: string[], selfID: string): string | nu
             }
             window.clearTimeout(timer);
             pending = next;
+            setUpcoming(next);
             if (next) {
-                timer = window.setTimeout(() => setSpeaker(next), FEATURED_SWITCH_DELAY_MS);
+                timer = window.setTimeout(() => {
+                    setSpeaker(next);
+                    setUpcoming(null);
+                }, FEATURED_SWITCH_DELAY_MS);
             }
         };
 
@@ -89,5 +96,53 @@ export function useFeaturedSession(order: string[], selfID: string): string | nu
         return stop;
     }, [selfID]);
 
-    return pickFeatured(speaker, order, selfID);
+    const featured = pickFeatured(speaker, order, selfID);
+
+    // Receiving the next speaker's camera during the wait means their video is already playing when the tile switches to them.
+    useReceivedCameras([featured, upcoming].filter((id): id is string => Boolean(id) && id !== selfID && order.includes(id as string)));
+
+    return featured;
+}
+
+type ReleaseCamera = () => void;
+
+// Holds a watch on each camera in the list. Watches are added before old ones go and never dropped and taken again,
+// because unsubscribing and resubscribing in one go would restart the video the switch is waiting for.
+function useReceivedCameras(sessionIDs: string[]) {
+    const held = useRef(new Map<string, ReleaseCamera>());
+    const key = sessionIDs.join(',');
+
+    useEffect(() => {
+        const client = getCallsClient();
+        if (!client) {
+            return;
+        }
+        const wanted = new Set(sessionIDs);
+        for (const id of wanted) {
+            if (!held.current.has(id)) {
+                held.current.set(id, client.watchCamera(id));
+            }
+        }
+        for (const [id, release] of held.current) {
+            if (!wanted.has(id)) {
+                release();
+                held.current.delete(id);
+            }
+        }
+    }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    useEffect(() => {
+        const watches = held.current;
+        const releaseAll = () => {
+            watches.forEach((release) => release());
+            watches.clear();
+        };
+
+        // A closed popped-out window runs no cleanups, so it lets go of the opener's cameras when it goes.
+        window.addEventListener('pagehide', releaseAll);
+        return () => {
+            window.removeEventListener('pagehide', releaseAll);
+            releaseAll();
+        };
+    }, []);
 }

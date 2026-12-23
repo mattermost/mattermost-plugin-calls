@@ -271,7 +271,7 @@ describe('VideoTile', () => {
         expect(screen.getByRole('img', {name: 'Marco Rinaldi: camera off, muted, sharing screen'})).toBeInTheDocument();
     });
 
-    test('hides all overlay indicators when hideOverlays is true', () => {
+    test('hides every label and badge when hideOverlays is true, but keeps the speaking ring', () => {
         const {container} = renderTile({
             isSelf: true,
             isSharingScreen: true,
@@ -285,7 +285,7 @@ describe('VideoTile', () => {
         expect(screen.queryByTestId('video-tile-muted')).not.toBeInTheDocument();
         expect(screen.queryByTestId('video-tile-unmuted')).not.toBeInTheDocument();
         expect(screen.queryByTestId('video-tile-sharing-screen')).not.toBeInTheDocument();
-        expect(screen.getByTestId('video-tile')).not.toHaveClass('VideoTile--speaking');
+        expect(screen.getByTestId('video-tile')).toHaveClass('VideoTile--speaking');
         expect(screen.queryByTestId('video-tile-reaction')).not.toBeInTheDocument();
         expect(container.querySelector('.VideoTile__badge')).not.toBeInTheDocument();
         expect(screen.queryByTestId('video-tile-poor-connection')).not.toBeInTheDocument();

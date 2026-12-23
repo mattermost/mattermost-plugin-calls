@@ -1,7 +1,14 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {loudestOther, mergeStableOrder, pickFeatured} from './group_stage_order';
+import {act, renderHook} from '@testing-library/react';
+import React from 'react';
+import {Provider} from 'react-redux';
+import {CALL_EVENT} from 'src/clients/call/constants';
+import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
+import {mockStore} from 'src/testUtils';
+
+import {FEATURED_SWITCH_DELAY_MS, loudestOther, mergeStableOrder, pickFeatured, useFeaturedSession} from './group_stage_order';
 
 describe('mergeStableOrder', () => {
     test('puts me first, then everyone in the order they arrive', () => {
@@ -53,5 +60,119 @@ describe('pickFeatured', () => {
 
     test('features nobody in an empty call', () => {
         expect(pickFeatured(null, [], 'me')).toBeNull();
+    });
+});
+
+describe('useFeaturedSession receiving cameras ahead of a switch', () => {
+    const order = ['me', 'p1', 'p2', 'p3'];
+    let client: FakeCallClient;
+    let log: string[];
+    let held: Map<string, number>;
+
+    const renderFeatured = (ids: string[] = order) => renderHook(({current}) => useFeaturedSession(current, 'me'), {
+        initialProps: {current: ids},
+        wrapper: ({children}: {children: React.ReactNode}) => React.createElement(Provider, {store: mockStore({'plugins-com.mattermost.calls': {sessions: {}}})} as React.ComponentProps<typeof Provider>, children),
+    });
+    const speak = (...loudestFirst: string[]) => act(() => {
+        client.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, loudestFirst, loudestFirst.map((id) => `user-${id}`));
+    });
+    const waitForSwitch = () => act(() => {
+        jest.advanceTimersByTime(FEATURED_SWITCH_DELAY_MS);
+    });
+    const receiving = () => [...held].filter(([, count]) => count > 0).map(([id]) => id).sort();
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        client = installFakeCallClient();
+        log = [];
+        held = new Map();
+        client.watchCamera.mockImplementation((sessionID: string) => {
+            log.push(`watch ${sessionID}`);
+            held.set(sessionID, (held.get(sessionID) ?? 0) + 1);
+            let released = false;
+            return () => {
+                if (!released) {
+                    released = true;
+                    log.push(`release ${sessionID}`);
+                    held.set(sessionID, (held.get(sessionID) ?? 0) - 1);
+                }
+            };
+        });
+    });
+
+    afterEach(() => {
+        window.callsClient = undefined;
+        jest.useRealTimers();
+    });
+
+    test('receives the featured person\'s camera', () => {
+        renderFeatured();
+
+        expect(receiving()).toEqual(['p1']);
+    });
+
+    test('starts receiving the next speaker\'s camera while waiting to switch to them', () => {
+        const {result} = renderFeatured();
+
+        speak('p3');
+
+        expect(result.current).toBe('p1');
+        expect(receiving()).toEqual(['p1', 'p3']);
+    });
+
+    test('keeps receiving the new speaker\'s camera through the switch, and lets the old one go', () => {
+        const {result} = renderFeatured();
+
+        speak('p3');
+        waitForSwitch();
+
+        expect(result.current).toBe('p3');
+        expect(receiving()).toEqual(['p3']);
+        expect(log.filter((entry) => entry.endsWith('p3'))).toEqual(['watch p3']);
+    });
+
+    test('lets the waiting speaker\'s camera go when someone else becomes loudest first', () => {
+        renderFeatured();
+
+        speak('p3');
+        speak('p2');
+
+        expect(receiving()).toEqual(['p1', 'p2']);
+    });
+
+    test('lets the waiting speaker\'s camera go when everyone falls silent', () => {
+        renderFeatured();
+
+        speak('p3');
+        speak();
+
+        expect(receiving()).toEqual(['p1']);
+    });
+
+    test('never receives my own camera, even when I am alone', () => {
+        renderFeatured(['me']);
+        speak('me');
+
+        expect(client.watchCamera).not.toHaveBeenCalled();
+    });
+
+    test('lets every camera go when unmounted', () => {
+        const {unmount} = renderFeatured();
+        speak('p3');
+
+        unmount();
+
+        expect(receiving()).toEqual([]);
+    });
+
+    test('lets every camera go when a popped-out window closes, which runs no cleanups', () => {
+        renderFeatured();
+        speak('p3');
+
+        act(() => {
+            window.dispatchEvent(new Event('pagehide'));
+        });
+
+        expect(receiving()).toEqual([]);
     });
 });

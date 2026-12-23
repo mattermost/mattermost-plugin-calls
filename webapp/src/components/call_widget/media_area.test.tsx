@@ -8,7 +8,9 @@ import {motion, MotionGlobalConfig} from 'motion/react';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
 import {Provider} from 'react-redux';
+import {CALL_EVENT} from 'src/clients/call/constants';
 import type {ScreenSharingSession} from 'src/clients/call/types';
+import {FEATURED_SWITCH_DELAY_MS} from 'src/components/expanded_view/group_stage_order';
 import VideoTile from 'src/components/video_tile';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {mockStore} from 'src/testUtils';
@@ -291,6 +293,95 @@ describe('MediaArea', () => {
             } finally {
                 window.matchMedia = matchMedia;
             }
+        });
+    });
+
+    describe('in a group or channel call', () => {
+        const everyone = ['self-session', 'p1', 'p2', 'p3'];
+
+        const groupArea = (sessionIDs: string[] = everyone, speaking: string[] = []) => (
+            <Provider
+                store={mockStore({'plugins-com.mattermost.calls': {sessions: {'channel-id': Object.fromEntries(sessionIDs.map((id) => [id, {
+                    session_id: id,
+                    user_id: `user-${id}`,
+                    unmuted: speaking.includes(id),
+                    raised_hand: 0,
+                    voice: speaking.includes(id),
+                }]))}}})}
+            >
+                <IntlProvider locale='en'>
+                    <MediaArea
+                        shareAllowed={true}
+                        onStopSharing={jest.fn()}
+                        cameras={{sessionIDs, selfSessionID: 'self-session'}}
+                    />
+                </IntlProvider>
+            </Provider>
+        );
+
+        const hiddenCount = () => screen.queryByTestId('calls-widget-hidden-count');
+        const speak = (...loudestFirst: string[]) => act(() => {
+            client.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, loudestFirst, loudestFirst.map((id) => `user-${id}`));
+        });
+        const waitForSwitch = () => act(() => {
+            jest.advanceTimersByTime(FEATURED_SWITCH_DELAY_MS);
+        });
+
+        test('shows the person speaking large with their name, and you in the corner', () => {
+            render(groupArea(everyone, ['p2']));
+
+            expect(tiles()).toEqual([
+                {sessionID: 'p2', size: 'large', isSelf: 'false', hideMuteState: 'false', hideName: 'false', hideOverlays: 'false'},
+                {sessionID: 'self-session', size: 'small', isSelf: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'true'},
+            ]);
+        });
+
+        test('counts the people who are not on screen', () => {
+            render(groupArea());
+
+            expect(hiddenCount()).toHaveTextContent('+2');
+            expect(hiddenCount()).toHaveAccessibleName('2 more people in the call');
+        });
+
+        test('shows no count when everyone is on screen', () => {
+            render(groupArea(['self-session', 'p1']));
+
+            expect(tiles().map((tile) => tile.sessionID)).toEqual(['p1', 'self-session']);
+            expect(hiddenCount()).not.toBeInTheDocument();
+        });
+
+        test('shows only you, large, when you are alone', () => {
+            render(groupArea(['self-session']));
+
+            expect(tiles()).toEqual([{sessionID: 'self-session', size: 'large', isSelf: 'true', hideMuteState: 'false', hideName: 'false', hideOverlays: 'true'}]);
+            expect(hiddenCount()).not.toBeInTheDocument();
+        });
+
+        test('moves the large tile to a new loudest speaker as a new tile, so it fades in', () => {
+            jest.useFakeTimers();
+            render(groupArea());
+            const [first] = screen.getAllByTestId('video-tile');
+            expect(first.dataset.sessionId).toBe('p1');
+
+            speak('p3');
+            waitForSwitch();
+
+            const [remote] = screen.getAllByTestId('video-tile');
+            expect(remote.dataset.sessionId).toBe('p3');
+            expect(remote).not.toBe(first);
+            expect(remote).toHaveClass('CallWidgetMediaArea__remote');
+        });
+
+        test('keeps the large tile on the last speaker while you speak', () => {
+            jest.useFakeTimers();
+            render(groupArea());
+
+            speak('p2');
+            waitForSwitch();
+            speak('self-session');
+            waitForSwitch();
+
+            expect(tiles().map((tile) => tile.sessionID)).toEqual(['p2', 'self-session']);
         });
     });
 });

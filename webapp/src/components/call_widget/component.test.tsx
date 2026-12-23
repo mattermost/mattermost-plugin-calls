@@ -968,20 +968,85 @@ describe('camera video and device controls', () => {
         expect(screen.queryByRole('button', {name: 'Camera'})).not.toBeInTheDocument();
     });
 
-    test('shows the camera button but no video in a channel call', () => {
+    describe('in a group or channel call', () => {
         const thirdSession: UserSessionState = {session_id: 'session-3', user_id: 'third-user', unmuted: false, raised_hand: 0};
-        renderWidget({
+        const channelVideoProps: Partial<Props> = {
             channel: stubChannel,
             dmVideoEnabled: false,
             multiPartyVideoEnabled: true,
             sessions: [selfSession, otherSession, thirdSession],
             otherSessions: [otherSession, thirdSession],
-            isCameraOn: true,
-            isOtherCameraOn: true,
+        };
+
+        test.each([
+            ['your camera', {isCameraOn: true}],
+            ['someone else\'s camera', {isOtherCameraOn: true}],
+        ])('shows the featured person large and you in the corner when %s is on', (_, overrides: Partial<Props>) => {
+            renderWidget({...channelVideoProps, ...overrides});
+
+            expect(videoTiles()).toEqual([
+                ['session-2', 'large'],
+                ['session-1', 'small'],
+            ]);
+            expect(screen.getByTestId('calls-widget-hidden-count')).toHaveTextContent('+1');
         });
 
-        expect(screen.getByRole('button', {name: 'Camera'})).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.queryByTestId('calls-widget-media-area')).not.toBeInTheDocument();
+        test('has no media area while every camera is off', () => {
+            renderWidget(channelVideoProps);
+
+            expect(screen.getByRole('button', {name: 'Camera'})).toHaveAttribute('aria-pressed', 'false');
+            expect(screen.queryByTestId('calls-widget-media-area')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('header', () => {
+        const recording = {init_at: 1, start_at: 2, end_at: 0} as Props['callRecording'];
+        const channelVideo: Partial<Props> = {channel: stubChannel, dmVideoEnabled: false, multiPartyVideoEnabled: true};
+        const titleBar = () => screen.queryByTestId('calls-widget-title-bar');
+        const speakerBar = () => screen.queryByTestId('calls-widget-top-bar');
+
+        test.each([
+            ['a DM call', {channelDisplayName: 'callee'}, 'callee'],
+            ['a channel call', {...channelVideo, channelDisplayName: 'UX Design'}, 'UX Design'],
+        ])('%s that can have video shows the title as a link to the channel, with no icon, in place of the speaker', (_, overrides: Partial<Props>, title) => {
+            renderWidget(overrides);
+
+            const bar = titleBar() as HTMLElement;
+            const link = within(bar).getByRole('link', {name: title});
+            expect(link).toHaveAttribute('href', '/town-square');
+            expect(link.querySelector('.CompassIcon')).not.toBeInTheDocument();
+            expect(speakerBar()).not.toBeInTheDocument();
+        });
+
+        test('shows the expand icon in a browser too, not the pop-out icon', () => {
+            renderWidget(channelVideo);
+
+            const expand = within(titleBar() as HTMLElement).getByRole('button', {name: 'Expand call window'});
+            expect(expand.querySelector('svg')).toHaveAttribute('viewBox', '0 0 16 16');
+            expect(expand.querySelector('path')?.getAttribute('d')).toMatch(/^M6\.48828 15\.2998/);
+        });
+
+        test('puts the recording badge on the right, just before the expand button', () => {
+            renderWidget({...channelVideo, callRecording: recording});
+
+            const bar = titleBar() as HTMLElement;
+            const link = within(bar).getByRole('link', {name: 'Town Square'});
+            const badge = within(bar).getByText('REC');
+            const expand = within(bar).getByRole('button', {name: 'Expand call window'});
+            expect(link.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(badge.compareDocumentPosition(expand) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(bar).not.toHaveTextContent('•REC');
+        });
+
+        test.each([
+            ['a channel call without video', {channel: stubChannel, multiPartyVideoEnabled: false}],
+            ['a DM call without video', {dmVideoEnabled: false}],
+        ])('%s keeps the speaker header', (_, overrides: Partial<Props>) => {
+            renderWidget(overrides);
+
+            expect(speakerBar()).toBeInTheDocument();
+            expect(titleBar()).not.toBeInTheDocument();
+        });
     });
 
     test('while connecting, shows the camera from the settings alone', () => {
