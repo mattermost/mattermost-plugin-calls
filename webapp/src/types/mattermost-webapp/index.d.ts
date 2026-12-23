@@ -70,18 +70,18 @@ export interface PluginRegistry {
         args?: DesktopNotificationArgs;
     }>)
 
-    // Always call this positionally. Core before 12.3 reads an object with keys it doesn't know as positional
+    // Always call this positionally. Core before 12.4 reads an object with keys it doesn't know as positional
     // arguments, which breaks its call button, while it drops positional arguments past the ones it knows.
-    // From 12.3, core reads whether this client is connecting or in a call, whether a channel has a call, and whether
+    // From 12.4, core reads whether this client is connecting or in a call, whether a channel has a call, and whether
     // calls can run in a channel from this plugin's redux state, so the state keys it reads must keep their names.
     registerCallButtonAction(
 
-        // Before 12.3 the header button and its menu row. From 12.3 core draws Calls' row itself.
+        // Before 12.4 the header button and its menu row. From 12.4 core draws Calls' row itself.
         icon: React.ElementType,
         labels: React.ElementType,
         startCallAction: (channel: Channel) => void,
 
-        // Before 12.3 the icon and text shown on mobile. Ignored from 12.3, where they only hold their positions.
+        // Before 12.4 the icon and text shown on mobile. Ignored from 12.4, where they only hold their positions.
         mobileIcon: React.ElementType,
         mobileLabel: React.ElementType,
 
@@ -89,7 +89,7 @@ export interface PluginRegistry {
         // in a DM and the profile popover offer a phone call to each of the user's numbers.
         startPhoneCallAction?: (call: PhoneCallRequest) => void,
 
-        // Optional, needs Mattermost v12.3+ Start call menu.
+        // Optional, needs Mattermost v12.4+ Start call menu.
         getCallLink?: (channel: Channel) => string,
         callSettingsAction?: () => void,
     );
