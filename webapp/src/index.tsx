@@ -518,10 +518,10 @@ export default class Plugin {
                 ChannelHeaderButton,
                 ChannelHeaderDropdownButton,
                 async (channel) => {
-                    // Before 12.3 this is the plugin's header button, whose tooltip already explains a full call in the
+                    // Before 12.4 this is the plugin's header button, whose tooltip already explains a full call in the
                     // open channel. On Cloud Starter that tooltip offers the free trial, which the click opens.
                     const state = store.getState();
-                    const fullCallExplainedByTooltip = !isMinimumServerVersion(getServerVersion(state), 12, 3) &&
+                    const fullCallExplainedByTooltip = !isMinimumServerVersion(getServerVersion(state), 12, 4) &&
                         channel.id === getCurrentChannelId(state) &&
                         isParticipantLimitReached(state, channel.id) &&
                         !isCloudStarter(state);

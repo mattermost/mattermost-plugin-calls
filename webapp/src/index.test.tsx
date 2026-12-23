@@ -294,7 +294,7 @@ describe('Plugin', () => {
             return {args: registry.registerCallButtonAction.mock.calls[0], store};
         };
 
-        test('registers positionally, with every core 12.3 argument', () => {
+        test('registers positionally, with every core 12.4 argument', () => {
             const {args} = registeredArgs();
             expect(args).toHaveLength(8);
             expect(args[ICON]).toBe(ChannelHeaderButton);
@@ -305,7 +305,7 @@ describe('Plugin', () => {
             expect(typeof args[GET_CALL_LINK]).toBe('function');
         });
 
-        test('passes the phone icon and the Start call text for mobile on servers before 12.3', () => {
+        test('passes the phone icon and the Start call text for mobile on servers before 12.4', () => {
             const {args} = registeredArgs();
             const Icon = args[MOBILE_ICON];
             const DropdownText = args[MOBILE_LABEL];
@@ -330,7 +330,7 @@ describe('Plugin', () => {
             expect(args[GET_CALL_LINK](channel)).toMatch(new RegExp(`/alpha/channels/${CHANNEL_ID}\\?join_call=true$`));
         });
 
-        const makeFullCallState = (serverVersion = '12.3.0', currentChannelId = 'town-square-id') => {
+        const makeFullCallState = (serverVersion = '12.4.0', currentChannelId = 'town-square-id') => {
             const otherId = 'other-id';
             const state = makeState(false);
 
@@ -364,15 +364,15 @@ describe('Plugin', () => {
             expect(CallClient).not.toHaveBeenCalled();
         });
 
-        test('leaves a full call in the open channel to the header button tooltip before core 12.3', async () => {
-            const store = await startCall(makeFullCallState('12.2.0', CHANNEL_ID));
+        test('leaves a full call in the open channel to the header button tooltip before core 12.4', async () => {
+            const store = await startCall(makeFullCallState('12.3.0', CHANNEL_ID));
 
             expect(store.dispatch).not.toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
             expect(CallClient).not.toHaveBeenCalled();
         });
 
-        test('offers the free trial from the full header button on Cloud Starter before core 12.3', async () => {
-            const state = makeFullCallState('12.2.0', CHANNEL_ID);
+        test('offers the free trial from the full header button on Cloud Starter before core 12.4', async () => {
+            const state = makeFullCallState('12.3.0', CHANNEL_ID);
             const writable = state as unknown as {
                 entities: {general: {license: Record<string, string>}},
                 'plugins-com.mattermost.calls': {callsConfig: {sku_short_name: string}},
@@ -386,8 +386,8 @@ describe('Plugin', () => {
             expect(CallClient).not.toHaveBeenCalled();
         });
 
-        test('explains a full call in the open channel before core 12.3 when joined by the shortcut', async () => {
-            const store = makeStore(makeFullCallState('12.2.0', CHANNEL_ID));
+        test('explains a full call in the open channel before core 12.4 when joined by the shortcut', async () => {
+            const store = makeStore(makeFullCallState('12.3.0', CHANNEL_ID));
             initializePlugin(plugin, makeRegistry(), store);
 
             document.dispatchEvent(new KeyboardEvent('keydown', {key: 's', code: 'KeyS', altKey: true, metaKey: isMac(), ctrlKey: !isMac()}));
@@ -396,15 +396,15 @@ describe('Plugin', () => {
             expect(CallClient).not.toHaveBeenCalled();
         });
 
-        test('explains a full call in another channel before core 12.3, as the profile popover joins one', async () => {
-            const store = await startCall(makeFullCallState('12.2.0'));
+        test('explains a full call in another channel before core 12.4, as the profile popover joins one', async () => {
+            const store = await startCall(makeFullCallState('12.3.0'));
 
             expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
             expect(CallClient).not.toHaveBeenCalled();
         });
 
-        test('explains a full call in the open channel from core 12.3, which has no header button tooltip', async () => {
-            const store = await startCall(makeFullCallState('12.3.0', CHANNEL_ID));
+        test('explains a full call in the open channel from core 12.4, which has no header button tooltip', async () => {
+            const store = await startCall(makeFullCallState('12.4.0', CHANNEL_ID));
 
             expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
         });
