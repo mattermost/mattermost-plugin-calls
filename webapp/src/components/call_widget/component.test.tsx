@@ -350,6 +350,25 @@ describe('own connection banner', () => {
             expect.stringContaining('The audio input device has changed to Headset.'),
         ]);
     });
+
+    test('keeps the fallback alerts when the device list arrives in the same update', () => {
+        render(widget({}));
+
+        act(() => {
+            client.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audioinput', label: 'Laptop mic'});
+            client.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audiooutput', label: 'Laptop speakers'});
+            client.setAudioDevices({
+                inputs: [{deviceId: 'mic', kind: 'audioinput', label: 'Laptop mic'} as MediaDeviceInfo],
+                outputs: [{deviceId: 'speakers', kind: 'audiooutput', label: 'Laptop speakers'} as MediaDeviceInfo],
+            });
+        });
+
+        const banners = screen.getAllByTestId('calls-widget-banner-alert').map((element) => element.textContent);
+        expect(banners).toEqual([
+            expect.stringContaining('The audio input device has changed to Laptop mic.'),
+            expect.stringContaining('The audio output device has changed to Laptop speakers.'),
+        ]);
+    });
 });
 
 describe('screen sharing in the media area', () => {

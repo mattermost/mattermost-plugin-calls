@@ -119,6 +119,57 @@ describe('ExpandedView call client events', () => {
         view.componentWillUnmount();
     });
 
+    // React 18 batches updates from call client events: this.state keeps its old value until the queue is flushed.
+    const batchStateUpdates = (view: InstanceType<typeof ExpandedView>) => {
+        const queue: unknown[] = [];
+        view.setState = jest.fn((update: unknown) => {
+            queue.push(update);
+        });
+        return () => {
+            view.state = queue.splice(0).reduce((state: typeof view.state, update) => ({
+                ...state,
+                ...(typeof update === 'function' ? update(state, view.props) : update),
+            }), view.state);
+        };
+    };
+
+    const shownAlerts = (view: InstanceType<typeof ExpandedView>) => Object.entries(view.state.alerts as Record<string, {show: boolean}>)
+        .filter(([, state]) => state.show)
+        .map(([id]) => id);
+
+    test('keeps the fallback alerts when the device list arrives in the same update', () => {
+        const {view, callsClient} = mountView();
+        const flush = batchStateUpdates(view);
+
+        callsClient.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audioinput', label: 'Laptop mic'});
+        callsClient.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audiooutput', label: 'Laptop speakers'});
+        callsClient.setAudioDevices({
+            inputs: [{deviceId: 'mic', kind: 'audioinput', label: 'Laptop mic'} as MediaDeviceInfo],
+            outputs: [{deviceId: 'speakers', kind: 'audiooutput', label: 'Laptop speakers'} as MediaDeviceInfo],
+        });
+        flush();
+
+        expect(shownAlerts(view)).toEqual(['audioInputDeviceFallback', 'audioOutputDeviceFallback']);
+        view.componentWillUnmount();
+    });
+
+    test('opening the window without a microphone shows the missing microphone alert', () => {
+        installFakeCallClient();
+        const view = new ExpandedView({
+            theme: {type: 'Denim', sidebarBg: '#1e325c'},
+            history: {},
+            fetchCallState: jest.fn().mockReturnValue(Promise.resolve()),
+            syncCallClientToStore: jest.fn(() => () => {}),
+        });
+        const flush = batchStateUpdates(view);
+
+        view.componentDidMount();
+        flush();
+
+        expect(shownAlerts(view)).toContain('missingAudioInput');
+        view.componentWillUnmount();
+    });
+
     test.each([
         ['a denied or cancelled capture', 'permission-denied'],
         ['a failed capture', 'capture-error'],

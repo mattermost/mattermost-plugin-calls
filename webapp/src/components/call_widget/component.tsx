@@ -89,6 +89,7 @@ import {
     shareAudioWithScreen,
     untranslatable,
 } from 'src/utils';
+import {CallAlertPatches, withAlerts} from 'src/utils/call_alerts';
 import {serverDismissedAt} from 'src/utils/clock_skew';
 import {CallAlertID, CAMERA_ALERT_IDS, CAMERA_ERROR_ALERT_IDS, isVideoMode, showCameras} from 'src/video_mode';
 import styled from 'styled-components';
@@ -345,17 +346,12 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         }
     };
 
+    private setAlerts = (patches: CallAlertPatches) => {
+        this.setState((prevState) => ({alerts: withAlerts(prevState.alerts, patches)}));
+    };
+
     setMissingScreenPermissions = (missing: boolean, forward?: boolean) => {
-        this.setState({
-            alerts: {
-                ...this.state.alerts,
-                missingScreenPermissions: {
-                    ...this.state.alerts.missingScreenPermissions,
-                    active: missing,
-                    show: missing,
-                },
-            },
-        });
+        this.setAlerts({missingScreenPermissions: {active: missing, show: missing}});
 
         if (forward && this.expandedViewWindowRef.current) {
             this.expandedViewWindowRef.current.callActions?.setMissingScreenPermissions(missing);
@@ -367,15 +363,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     };
 
     private setRemoteAudioPlaybackBlocked = (blocked: boolean) => {
-        this.setState((prevState) => ({
-            alerts: {
-                ...prevState.alerts,
-                remoteAudioPlaybackBlocked: {
-                    active: blocked,
-                    show: blocked,
-                },
-            },
-        }));
+        this.setAlerts({remoteAudioPlaybackBlocked: {active: blocked, show: blocked}});
     };
 
     private syncRemoteAudioPlaybackBlocked = () => {
@@ -499,61 +487,32 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         });
 
         window.callsClient.on(CALL_EVENT.DEVICE_CHANGE, (devices: MediaDevices) => {
-            const state = {} as State;
-
-            if (window.callsClient) {
-                if (window.callsClient.currentAudioInputDevice !== this.state.currentAudioInputDevice) {
-                    state.currentAudioInputDevice = window.callsClient.currentAudioInputDevice;
-                }
-
-                if (window.callsClient.currentAudioOutputDevice !== this.state.currentAudioOutputDevice) {
-                    state.currentAudioOutputDevice = window.callsClient.currentAudioOutputDevice;
-                }
-            }
-
+            const client = window.callsClient;
             this.setState({
-                ...state,
                 devices,
-                alerts: {
-                    ...this.state.alerts,
-                    missingAudioInput: {
-                        ...this.state.alerts.missingAudioInput,
-                        active: devices.inputs.length === 0,
-                        show: devices.inputs.length === 0,
-                    },
-                },
+                ...(client && {
+                    currentAudioInputDevice: client.currentAudioInputDevice,
+                    currentAudioOutputDevice: client.currentAudioOutputDevice,
+                }),
             });
+
+            const missing = devices.inputs.length === 0;
+            this.setAlerts({missingAudioInput: {active: missing, show: missing}});
         });
 
         window.callsClient.on(CALL_EVENT.DEVICE_FALLBACK, (device: MediaDeviceInfo) => {
+            const fallback = {
+                active: true,
+                show: true,
+                args: {
+                    deviceLabel: device.label,
+                    i: (text: React.ReactNode) => <i>{text}</i>,
+                },
+            };
             if (device.kind === 'audioinput') {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        audioInputDeviceFallback: {
-                            active: true,
-                            show: true,
-                            args: {
-                                deviceLabel: device.label,
-                                i: (text: React.ReactNode) => <i>{text}</i>,
-                            },
-                        },
-                    },
-                });
+                this.setAlerts({audioInputDeviceFallback: fallback});
             } else if (device.kind === 'audiooutput') {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        audioOutputDeviceFallback: {
-                            active: true,
-                            show: true,
-                            args: {
-                                deviceLabel: device.label,
-                                i: (text: React.ReactNode) => <i>{text}</i>,
-                            },
-                        },
-                    },
-                });
+                this.setAlerts({audioOutputDeviceFallback: fallback});
             }
         });
 
@@ -579,28 +538,12 @@ export default class CallWidget extends React.PureComponent<Props, State> {
 
         window.callsClient.on(CALL_EVENT.ERROR, (err: Error) => {
             if (err === AudioInputPermissionsErr) {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        missingAudioInputPermissions: {
-                            active: true,
-                            show: true,
-                        },
-                    },
-                });
+                this.setAlerts({missingAudioInputPermissions: {active: true, show: true}});
             }
         });
 
         window.callsClient.on(CALL_EVENT.INIT_AUDIO, () => {
-            this.setState({
-                alerts: {
-                    ...this.state.alerts,
-                    missingAudioInputPermissions: {
-                        active: false,
-                        show: false,
-                    },
-                },
-            });
+            this.setAlerts({missingAudioInputPermissions: {active: false, show: false}});
 
             // DM/GM calls auto-unmute the local participant. Doing this here (after
             // INIT_AUDIO) rather than in CONNECTED avoids a race where setMicrophoneEnabled
@@ -639,14 +582,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
 
     // Only the newest camera error shows, and all of them clear once the camera turns on.
     private setCameraErrorAlert = (alertID: CallAlertID | null) => {
-        this.setState((prevState) => {
-            const alerts = {...prevState.alerts};
-            CAMERA_ALERT_IDS.forEach((id) => {
-                const show = id === alertID;
-                alerts[id] = {active: show, show};
-            });
-            return {alerts};
-        });
+        this.setAlerts(Object.fromEntries(CAMERA_ALERT_IDS.map((id) => [id, {active: id === alertID, show: id === alertID}])));
     };
 
     private getGlobalWidgetBounds = () => {
@@ -721,18 +657,11 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     };
 
     private shareScreen = async (sourceID: string, withAudio: boolean) => {
-        this.setState((prevState) => ({
-            alerts: {
-                ...prevState.alerts,
-                missingScreenPermissions: {
-                    ...prevState.alerts.missingScreenPermissions,
-                    active: false,
-                    show: false,
-                },
-                screenShareBlockedByRemote: {active: false, show: false},
-                screenShareCaptureError: {active: false, show: false},
-            },
-        }));
+        this.setAlerts({
+            missingScreenPermissions: {active: false, show: false},
+            screenShareBlockedByRemote: {active: false, show: false},
+            screenShareCaptureError: {active: false, show: false},
+        });
         if (this.expandedViewWindowRef.current) {
             this.expandedViewWindowRef.current.callActions?.setMissingScreenPermissions(false);
         }
@@ -745,21 +674,11 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         } else if (err) {
             logDebug('CallWidget.shareScreen: share failed', err);
             if (err === 'already-sharing') {
-                this.setState((prevState) => ({
-                    alerts: {
-                        ...prevState.alerts,
-                        screenShareBlockedByRemote: {active: true, show: true},
-                    },
-                }));
+                this.setAlerts({screenShareBlockedByRemote: {active: true, show: true}});
             } else if (err === 'permission-denied') {
                 this.setMissingScreenPermissions(true, true);
             } else if (err === 'capture-error') {
-                this.setState((prevState) => ({
-                    alerts: {
-                        ...prevState.alerts,
-                        screenShareCaptureError: {active: true, show: true},
-                    },
-                }));
+                this.setAlerts({screenShareCaptureError: {active: true, show: true}});
             }
         }
     };
@@ -1516,15 +1435,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                         return;
                     }
 
-                    this.setState({
-                        alerts: {
-                            ...this.state.alerts,
-                            [alertID]: {
-                                ...alertState,
-                                show: false,
-                            },
-                        },
-                    });
+                    this.setAlerts({[alertID]: {show: false}});
                 };
             }
 
