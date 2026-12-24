@@ -104,18 +104,36 @@ test.describe('join call', {tag: '@livekit'}, () => {
         await userBPage.page.locator('#post_textbox').fill('messageB');
         await userBPage.page.locator('[data-testid=SendMessageButton]').click();
 
-        await userAPage.locator('.post__header').locator('button.user-popover').last().click();
-        await expect(userAPage.locator('div.user-profile-popover')).toBeVisible();
+        // From 12.4 the webapp draws the popover's call button through its call menu. Older servers keep their own
+        // button, which is disabled whenever there is a call in the DM.
+        const coreCallMenu = await userADevPage.hasCoreCallMenu();
+        const popover = userAPage.locator('div.user-profile-popover');
+        const popoverCallButton = popover.locator('#startCallButton');
+
+        // Opens user B's popover from their latest message, once it has reached user A. The last post on the page can
+        // still be user A's own until then.
+        const openUserBPopover = async () => {
+            const userBPost = userAPage.locator('.post', {hasText: 'messageB'}).last();
+            await expect(userBPost).toBeVisible();
+            await userBPost.locator('button.user-popover').first().click();
+        };
+
+        await openUserBPopover();
+        await expect(popover).toBeVisible();
 
         // Start the call with the button
-        await expect(userAPage.getByLabel('Start call')).toBeEnabled();
-        await userAPage.getByLabel('Start call').click();
+        await expect(popoverCallButton).toHaveAccessibleName(/^start call$/i);
+        await expect(popoverCallButton).toBeEnabled();
+        await popoverCallButton.click();
 
-        // Verify that the call button is disabled while the call is started
-        await expect(userAPage.getByLabel(`Call with ${usernames[1]} is ongoing`)).toBeDisabled();
-
-        // Close User profile overlay
-        await userAPage.getByLabel('Close user profile popover').click();
+        if (coreCallMenu) {
+            // The call menu closes the popover before it starts the call.
+            await expect(popover).toBeHidden();
+        } else {
+            await expect(popoverCallButton).toHaveAccessibleName(`Call with ${usernames[1]} is ongoing`);
+            await expect(popoverCallButton).toBeDisabled();
+            await userAPage.getByLabel('Close user profile popover').click();
+        }
 
         await expect(userAPage.locator('#calls-widget')).toBeVisible();
         await expect(userAPage.locator('#calls-widget-loading-overlay')).toBeHidden();
@@ -123,7 +141,8 @@ test.describe('join call', {tag: '@livekit'}, () => {
         await userADevPage.leaveFromWidget();
         await expect(userAPage.locator('#calls-widget')).toBeHidden();
 
-        // We then verify that call button is disabled if the other user is already in a call with us.
+        // We then verify the popover's call button when the other user is already in a call with us: the call menu
+        // joins it, the older button is disabled.
         await userBPage.startCall();
 
         // Wait for userA's Redux to receive the call-start WS event for this channel.
@@ -137,14 +156,27 @@ test.describe('join call', {tag: '@livekit'}, () => {
         await userBPage.page.locator('#post_textbox').fill('messageB');
         await userBPage.page.locator('[data-testid=SendMessageButton]').click();
 
-        await userAPage.locator('.post__header').locator('button.user-popover').last().click();
-        await expect(userAPage.locator('div.user-profile-popover')).toBeVisible();
-        await expect(userAPage.locator('div.user-profile-popover').locator('#startCallButton')).toBeDisabled();
-        await userAPage.locator('button.closeButtonRelativePosition').click();
+        await openUserBPopover();
+        await expect(popover).toBeVisible();
+        if (coreCallMenu) {
+            await expect(popoverCallButton).toHaveAccessibleName('Join call');
+            await expect(popoverCallButton).toBeEnabled();
+            await popoverCallButton.click();
+            await expect(popover).toBeHidden();
+            await userAPage.waitForFunction(() => window.callsClient && window.callsClient.isConnected && !window.callsClient.isDisconnected);
+            await expect(userAPage.locator('#calls-widget')).toBeVisible();
 
-        await userBPage.leaveCall();
+            // Leaving a DM call ends it for the other user too.
+            await userADevPage.leaveCall();
+            await expect(userBPage.page.locator('#calls-widget')).toBeHidden();
+        } else {
+            await expect(popoverCallButton).toBeDisabled();
+            await userAPage.locator('button.closeButtonRelativePosition').click();
+            await userBPage.leaveCall();
+        }
 
-        // We also verify that call button is disabled if we are already in a call with the other user.
+        // We also verify that the popover's call button is disabled when we are already in a call with the other
+        // user, and that the call menu says we're in it.
         await userADevPage.startCall();
 
         // We have both users send a message so it's much easier to
@@ -154,9 +186,12 @@ test.describe('join call', {tag: '@livekit'}, () => {
         await userBPage.page.locator('#post_textbox').fill('messageB');
         await userBPage.page.locator('[data-testid=SendMessageButton]').click();
 
-        await userAPage.locator('.post__header').locator('button.user-popover').last().click();
-        await expect(userAPage.locator('div.user-profile-popover')).toBeVisible();
-        await expect(userAPage.locator('div.user-profile-popover').locator('#startCallButton')).toBeDisabled();
+        await openUserBPopover();
+        await expect(popover).toBeVisible();
+        if (coreCallMenu) {
+            await expect(popoverCallButton).toHaveAccessibleName('In call');
+        }
+        await expect(popoverCallButton).toBeDisabled();
         await userAPage.locator('button.closeButtonRelativePosition').click();
 
         await userADevPage.leaveCall();
