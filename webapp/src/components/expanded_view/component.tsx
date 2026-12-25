@@ -6,6 +6,8 @@
 import './expanded_view.scss';
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
+import HandRightOutlineIcon from '@mattermost/compass-icons/components/hand-right-outline';
 import {Channel} from '@mattermost/types/channels';
 import {Post} from '@mattermost/types/posts';
 import {Team} from '@mattermost/types/teams';
@@ -1333,6 +1335,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const showMuteOthers = hostControlsAvailable && this.props.sessions.some((s) => s.unmuted && s.user_id !== this.props.currentUserID);
 
         const isDM = isDMChannel(this.props.channel);
+        const isHandRaised = this.isHandRaised();
+        const raiseHandText = isHandRaised ? formatMessage({defaultMessage: 'Lower hand'}) : formatMessage({defaultMessage: 'Raise hand'});
 
         // See the matching comment in the widget: keep the leave control a menu while its menu is
         // open, so a session count change can't unmount it mid-interaction and eat the click.
@@ -1585,11 +1589,24 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                 />
                             }
 
-                            <ReactionButton
-                                ref={this.emojiButtonRef}
-                                isHandRaised={this.isHandRaised()}
-                                hideRaiseHand={isDM}
-                            />
+                            {!isDM && (
+                                <ControlsButton
+                                    id='calls-popout-raise-hand-button'
+                                    dataTestId={isHandRaised ? 'lower-hand-button' : 'raise-hand-button'}
+                                    ariaLabel={raiseHandText}
+                                    ariaPressed={isHandRaised}
+                                    onToggle={this.onRaiseHandToggle}
+                                    tooltipText={raiseHandText}
+                                    shortcut={reverseKeyMappings.popout[RAISE_LOWER_HAND][0]}
+                                    bgColor={isHandRaised ? 'white' : ''}
+                                    bgColorHover={isHandRaised ? 'rgba(255, 255, 255, 0.92)' : ''}
+                                    iconFill={isHandRaised ? 'rgba(var(--calls-bg-rgb), 0.80)' : ''}
+                                    iconFillHover={isHandRaised ? 'var(--calls-bg)' : ''}
+                                    icon={isHandRaised ? <HandRightIcon size={20}/> : <HandRightOutlineIcon size={20}/>}
+                                />
+                            )}
+
+                            <ReactionButton ref={this.emojiButtonRef}/>
 
                             {globalRhsSupported && (
                                 <ControlsButton

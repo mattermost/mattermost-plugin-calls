@@ -5,7 +5,7 @@ import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import {IntlProvider} from 'react-intl';
-import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
+import {installFakeCallClient} from 'src/test_utils/fake_call_client';
 
 import {ReactionButton} from './reaction_button';
 
@@ -26,45 +26,21 @@ describe('ReactionButton', () => {
         window.callsClient = undefined;
     });
 
-    const renderButton = (props: Partial<React.ComponentProps<typeof ReactionButton>> = {}) => render(
+    const renderButton = () => render(
         <IntlProvider locale='en'>
-            <ReactionButton
-                isHandRaised={false}
-                {...props}
-            />
+            <ReactionButton/>
         </IntlProvider>,
     );
 
-    test('shows raise hand in the reaction bar by default', async () => {
+    test('opens a reaction bar with only reactions, no raise hand', async () => {
         renderButton();
 
         await userEvent.click(document.getElementById('calls-popout-emoji-picker-button')!);
 
-        expect(screen.getByTestId('raise-hand-button')).toBeInTheDocument();
-    });
-
-    test.each([
-        [false, 'raise-hand-button', 'Raise hand', 'raiseHand'],
-        [true, 'lower-hand-button', 'Lower hand', 'unraiseHand'],
-    ] as const)('with the hand raised: %s, offers %s and toggles it from the reaction bar', async (isHandRaised, testID, label, method) => {
-        renderButton({isHandRaised});
-
-        await userEvent.click(document.getElementById('calls-popout-emoji-picker-button')!);
-        const button = screen.getByTestId(testID);
-        expect(button).toHaveTextContent(label);
-
-        await userEvent.click(button);
-
-        expect((window.callsClient as unknown as FakeCallClient)[method]).toHaveBeenCalledTimes(1);
-    });
-
-    test('hides raise hand in the reaction bar when hideRaiseHand is true', async () => {
-        renderButton({hideRaiseHand: true});
-
-        await userEvent.click(document.getElementById('calls-popout-emoji-picker-button')!);
-
         expect(document.getElementById('calls-popout-emoji-bar')).toBeInTheDocument();
+        expect(screen.getByTestId('reaction-quick-+1')).toBeInTheDocument();
         expect(screen.queryByTestId('raise-hand-button')).not.toBeInTheDocument();
         expect(screen.queryByTestId('lower-hand-button')).not.toBeInTheDocument();
+        expect(screen.queryByText('Raise hand')).not.toBeInTheDocument();
     });
 });

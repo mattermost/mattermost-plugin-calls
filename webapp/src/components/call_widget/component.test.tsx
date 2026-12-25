@@ -2,6 +2,8 @@
 // See LICENSE.txt for license information.
 
 import type {UserSessionState} from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
+import HandRightOutlineIcon from '@mattermost/compass-icons/components/hand-right-outline';
 import type {Channel} from '@mattermost/types/channels';
 import type {Team} from '@mattermost/types/teams';
 import type {UserProfile} from '@mattermost/types/users';
@@ -1187,6 +1189,21 @@ describe('camera video and device controls', () => {
         await user.click(within(screen.getByTestId('calls-widget-menu')).getByRole('button', {name: 'Lower hand'}));
 
         expect(client.unraiseHand).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+        [0, 'Raise hand', HandRightOutlineIcon],
+        [1, 'Lower hand', HandRightIcon],
+    ] as const)('with raised_hand %s, the %s menu item uses the matching grey compass hand', async (raisedHand, label, Icon) => {
+        const user = userEvent.setup();
+        renderWidget({channel: stubChannel, otherSessions: [], currentSession: {...selfSession, raised_hand: raisedHand}});
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+        const icon = within(screen.getByTestId('calls-widget-menu')).getByRole('button', {name: label}).querySelector('svg');
+        const expected = render(<Icon/>).container.querySelector('path');
+
+        expect(icon?.querySelector('path')?.getAttribute('d')).toBe(expected?.getAttribute('d'));
+        expect(icon?.getAttribute('fill')).toBe('rgba(var(--center-channel-color-rgb), 0.64)');
     });
 
     test('More options has no raise hand in a DM call and ignores its shortcut', async () => {
