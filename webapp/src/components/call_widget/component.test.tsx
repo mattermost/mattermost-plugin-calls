@@ -1285,6 +1285,26 @@ describe('camera video and device controls', () => {
         expect(await shareItemBadge()).toBeNull();
     });
 
+    test.each([
+        ['already-sharing', 'Someone else is already sharing their screen.'],
+        ['capture-error', 'Unable to start screen sharing.'],
+    ] as const)('a share that fails with %s shows its warning until the next share', async (err, warning) => {
+        const user = userEvent.setup();
+        renderWidget({channel: stubChannel, otherSessions: []});
+        client.shareScreen.mockResolvedValueOnce([null, err]);
+        const startPresenting = async () => {
+            await user.click(screen.getByRole('button', {name: 'More options'}));
+            await user.click(document.getElementById('calls-widget-menu-screenshare')!);
+        };
+
+        await startPresenting();
+        expect(await screen.findByText(warning)).toBeInTheDocument();
+
+        await startPresenting();
+        await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
+        expect(client.shareScreen).toHaveBeenCalledTimes(2);
+    });
+
     test('More options offers the host to record the call, between presenting and chat', async () => {
         const user = userEvent.setup();
         const startCallRecording = jest.fn();
@@ -1539,6 +1559,16 @@ describe('camera video and device controls', () => {
             act(trigger);
 
             expect(screen.getByText(banner)).toBeInTheDocument();
+        });
+
+        test('the denied microphone banner clears once audio starts', () => {
+            renderWidget();
+            fire(CALL_EVENT.ERROR, AudioInputPermissionsErr);
+            expect(screen.getByText('Allow microphone access to Mattermost.')).toBeInTheDocument();
+
+            fire(CALL_EVENT.INIT_AUDIO);
+
+            expect(screen.queryByText('Allow microphone access to Mattermost.')).not.toBeInTheDocument();
         });
 
         test('the camera is starting from the click until it turns on, and ignores clicks meanwhile', async () => {

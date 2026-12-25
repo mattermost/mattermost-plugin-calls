@@ -9,6 +9,7 @@ import {createIntl} from 'react-intl';
 import {CallStoreSyncOptions, syncCallClientToStore} from 'src/call_store_sync';
 import {CALL_EVENT} from 'src/clients/call/constants';
 import {CameraError, CameraState, type DeviceStatus} from 'src/clients/call/types';
+import {AudioInputPermissionsErr} from 'src/components/error_modal/error_messages';
 import ScreenSharePlayer from 'src/components/screen_share_player';
 import {CallAlertConfigs} from 'src/constants';
 import {userCameraChanged} from 'src/state/camera_on_ids/actions';
@@ -152,6 +153,46 @@ describe('ExpandedView call client events', () => {
         flush();
 
         expect(shownAlerts(view)).toEqual(['audioInputDeviceFallback', 'audioOutputDeviceFallback']);
+        view.componentWillUnmount();
+    });
+
+    test.each([
+        ['audioinput', 'audioInputDeviceFallback', 'The audio input device has changed to '],
+        ['audiooutput', 'audioOutputDeviceFallback', 'The audio output device has changed to '],
+    ] as const)('a %s fallback names the new device in italics', (kind, alertID, prefix) => {
+        const {view, callsClient} = mountView();
+        const flush = batchStateUpdates(view);
+
+        callsClient.emit(CALL_EVENT.DEVICE_FALLBACK, {kind, label: 'Laptop device'});
+        flush();
+
+        const message = createIntl({locale: 'en', messages: {}}).formatMessage(CallAlertConfigs[alertID].bannerText, view.state.alerts[alertID].args);
+        expect(message).toEqual([prefix, expect.objectContaining({type: 'i', props: {children: ['Laptop device']}}), '.']);
+        view.componentWillUnmount();
+    });
+
+    test('a denied microphone shows its alert until audio starts', () => {
+        const {view, callsClient} = mountView();
+        const flush = batchStateUpdates(view);
+
+        callsClient.emit(CALL_EVENT.ERROR, new Error(AudioInputPermissionsErr.message));
+        flush();
+        expect(shownAlerts(view)).toContain('missingAudioInputPermissions');
+
+        callsClient.emit(CALL_EVENT.INIT_AUDIO);
+        flush();
+        expect(shownAlerts(view)).not.toContain('missingAudioInputPermissions');
+        view.componentWillUnmount();
+    });
+
+    test('an unrelated client error shows no microphone alert', () => {
+        const {view, callsClient} = mountView();
+        const flush = batchStateUpdates(view);
+
+        callsClient.emit(CALL_EVENT.ERROR, new Error('something else'));
+        flush();
+
+        expect(shownAlerts(view)).not.toContain('missingAudioInputPermissions');
         view.componentWillUnmount();
     });
 
