@@ -137,6 +137,23 @@ test.describe('start new call', {tag: '@livekit'}, () => {
     });
 
     test('slash command from existing thread', async ({page}) => {
+        const sendReply = async (text: string) => {
+            const replyBox = page.locator('#reply_textbox');
+            await replyBox.fill(text);
+            await expect(replyBox).toHaveText(text);
+
+            // Dismiss slash-command autocomplete before sending, as in '/call start' above:
+            // otherwise the send key accepts the suggestion instead of submitting.
+            const sendButton = page.locator('#rhsContainer').getByTestId('SendMessageButton');
+            await expect(async () => {
+                await page.keyboard.press('Escape');
+                if (await sendButton.isEnabled()) {
+                    await sendButton.click({timeout: 2000});
+                }
+                await expect(replyBox).toHaveText('', {timeout: 5000});
+            }).toPass();
+        };
+
         // create a test thread
         await page.locator('#post_textbox').fill('test thread');
         await page.getByTestId('SendMessageButton').click();
@@ -148,8 +165,7 @@ test.describe('start new call', {tag: '@livekit'}, () => {
         await expect(page.locator('#rhsContainer')).toBeVisible();
 
         // send slash command in thread to start a call.
-        await page.locator('#reply_textbox').fill('/call start');
-        await page.locator('#reply_textbox').press('Control+Enter');
+        await sendReply('/call start');
         await expect(page.locator('#calls-widget')).toBeVisible();
         await expect(page.locator('#postCreateFooter .has-error')).toBeHidden();
 
@@ -157,8 +173,7 @@ test.describe('start new call', {tag: '@livekit'}, () => {
         await expect(page.locator('#rhsContainer').filter({has: page.getByText('Call started')})).toBeVisible();
         await expect(page.locator('#rhsContainer').filter({has: page.getByText(`by ${usernames[0]}`)})).toBeVisible();
 
-        await page.locator('#reply_textbox').fill('/call leave');
-        await page.locator('#reply_textbox').press('Control+Enter');
+        await sendReply('/call leave');
         await expect(page.locator('#calls-widget')).toBeHidden();
     });
 
@@ -356,13 +371,13 @@ test.describe('switching products', {tag: '@livekit'}, () => {
         const devPage = new PlaywrightDevPage(page);
         await devPage.startCall();
 
-        const switchProductsButton = devPage.page.locator('h1', {hasText: 'Channels'});
+        const switchProductsButton = devPage.page.locator('#switchProductMenuButton');
         await expect(switchProductsButton).toBeVisible();
         await switchProductsButton.click();
 
-        const boardsButton = devPage.page.locator('#product-switcher-menu-dropdown #product-menu-item-playbooks');
-        await expect(boardsButton).toBeVisible();
-        await boardsButton.click();
+        const playbooksButton = devPage.page.locator('#switchProductMenu #product-menu-item-playbooks');
+        await expect(playbooksButton).toBeVisible();
+        await playbooksButton.click();
 
         await expect(devPage.page.locator('#calls-widget')).toBeVisible();
 
@@ -397,9 +412,9 @@ test.describe('switching views', {tag: '@livekit'}, () => {
         await devPage.startCall();
 
         // Switch to admin console
-        await devPage.page.locator('#product_switch_menu').click();
-        await expect(devPage.page.locator('#product-switcher-menu-dropdown')).toBeVisible();
-        await devPage.page.locator('#product-switcher-menu-dropdown').locator('li', {hasText: 'System Console'}).click();
+        await devPage.page.locator('#switchProductMenuButton').click();
+        await expect(devPage.page.locator('#switchProductMenu')).toBeVisible();
+        await devPage.page.locator('#switchProductMenu').getByRole('menuitem', {name: 'System Console'}).click();
 
         // Verify widget is still rendered
         await expect(devPage.page.locator('#calls-widget')).toBeVisible();
