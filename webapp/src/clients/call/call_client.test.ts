@@ -3,6 +3,7 @@
 
 import type {EmojiData} from '@mattermost/calls-common/lib/types';
 import {
+    AudioPresets,
     ConnectionQuality,
     ConnectionState,
     DisconnectReason,
@@ -33,7 +34,14 @@ import {flushLogsToAccumulated} from 'src/log';
 import {getPersistentStorage, getScreenStream, isFirefox} from 'src/utils';
 
 import CallClient from './call_client';
-import {AUDIO_CAPTURE_DEFAULTS, CALL_EVENT, CALL_MESSAGE_TOPICS, CAMERA_CAPTURE_DEFAULTS, CAMERA_PUBLISH_OPTIONS} from './constants';
+import {
+    AUDIO_CAPTURE_DEFAULTS,
+    CALL_EVENT,
+    CALL_MESSAGE_TOPICS,
+    CAMERA_CAPTURE_DEFAULTS,
+    CAMERA_PUBLISH_OPTIONS,
+    SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS,
+} from './constants';
 import {CameraError, CameraState, type LiveKitSessionResponse} from './types';
 
 jest.mock('livekit-client', () => {
@@ -2839,6 +2847,19 @@ describe('CallClient', () => {
             expect(track).toBe(capturedVideo);
         });
 
+        test('publishes the share audio with music options and a music hint, and the video with the defaults and a detail hint', async () => {
+            await client.connect({channelID: 'test-channel'});
+
+            const [capturedVideo, capturedAudio] = stubCapture({} as MediaStreamTrack, {} as MediaStreamTrack);
+
+            await client.shareScreen('', true);
+
+            expect(mockRoom.localParticipant.publishTrack).toHaveBeenNthCalledWith(1, capturedVideo, undefined);
+            expect(mockRoom.localParticipant.publishTrack).toHaveBeenNthCalledWith(2, capturedAudio, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS);
+            expect(capturedAudio.mediaStreamTrack.contentHint).toBe('music');
+            expect(capturedVideo.mediaStreamTrack.contentHint).toBe('detail');
+        });
+
         it('bails without publishing when someone else starts sharing while the picker is open', async () => {
             await client.connect({channelID: 'test-channel'});
 
@@ -2933,6 +2954,11 @@ describe('CallClient', () => {
 
                 const sources = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[0].source);
                 expect(sources).toEqual([Track.Source.ScreenShare, Track.Source.ScreenShareAudio]);
+
+                const options = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[1]);
+                expect(options).toEqual([undefined, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS]);
+                expect(audioTrack.contentHint).toBe('music');
+                expect(videoTrack.contentHint).toBe('detail');
             });
 
             it('returns capture-error without publishing when getScreenStream yields no stream', async () => {
@@ -3490,6 +3516,11 @@ describe('CallClient', () => {
             expect(ok).toBe(true);
             const sources = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[0].source);
             expect(sources).toEqual([Track.Source.ScreenShare, Track.Source.ScreenShareAudio]);
+
+            const options = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[1]);
+            expect(options).toEqual([undefined, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS]);
+            expect(audioTrack.contentHint).toBe('music');
+            expect(videoTrack.contentHint).toBe('detail');
         });
 
         it('returns false and stops tracks when a remote participant is already sharing', async () => {
@@ -3961,6 +3992,24 @@ describe('CallClient', () => {
             expect(CAMERA_PUBLISH_OPTIONS).toEqual({
                 simulcast: false,
                 videoEncoding: {...VideoPresets.h720.encoding, priority: 'low'},
+            });
+        });
+
+        test('publishes the mic with the voice settings: DTX, RED and the speech preset', () => {
+            expect(Room).toHaveBeenCalledWith(expect.objectContaining({
+                publishDefaults: expect.objectContaining({
+                    dtx: true,
+                    red: true,
+                    audioPreset: AudioPresets.speech,
+                }),
+            }));
+        });
+
+        test('publishes screen share audio as stereo music without DTX, keeping RED from the defaults', () => {
+            expect(SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS).toEqual({
+                forceStereo: true,
+                audioPreset: AudioPresets.musicStereo,
+                dtx: false,
             });
         });
 
