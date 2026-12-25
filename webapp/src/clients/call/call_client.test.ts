@@ -3776,6 +3776,119 @@ describe('CallClient', () => {
         });
     });
 
+    describe('video stats logging', () => {
+        let debugSpy: jest.SpyInstance;
+
+        const videoTrack = (sid: string, stat: Record<string, unknown>) => ({
+            sid,
+            kind: 'video',
+            mediaStreamTrack: {id: `${sid}-mst`, kind: 'video', label: '', enabled: true, readyState: 'live'},
+            getRTCStatsReport: jest.fn().mockResolvedValue(new Map([['rtp', stat]])),
+        });
+
+        const outbound = (fps: number) => ({type: 'outbound-rtp', ssrc: 1, kind: 'video', rid: 'h', frameWidth: 1920, frameHeight: 1080, framesPerSecond: fps, qualityLimitationReason: 'none'});
+        const inbound = {type: 'inbound-rtp', ssrc: 2, kind: 'video', frameWidth: 1280, frameHeight: 720, framesPerSecond: 30, freezeCount: 0, framesDropped: 1};
+
+        const setVideoPublications = (local: {track: any; source: string; muted?: boolean}[], remote: {track: any; source: string; muted?: boolean}[]) => {
+            const pub = ({track, source, muted}: {track: any; source: string; muted?: boolean}) => [track.sid, {track, trackSid: track.sid, kind: Track.Kind.Video, source, isMuted: Boolean(muted)}];
+            mockRoom.localParticipant.trackPublications = new Map(local.map(pub) as any);
+            mockRoom.remoteParticipants = new Map([
+                ['remote-1', {identity: 'user-b___session-b', trackPublications: new Map(remote.map(pub) as any)}],
+            ]);
+        };
+
+        const videoLines = () => debugSpy.mock.calls.filter(([msg]) => String(msg).startsWith('CallClient: video stats changed'));
+
+        beforeEach(() => {
+            debugSpy = jest.spyOn(log, 'logDebug').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            debugSpy.mockRestore();
+        });
+
+        test('logs local and remote video stats once frames flow', async () => {
+            setVideoPublications(
+                [{track: videoTrack('TR_local', outbound(15)), source: Track.Source.ScreenShare}],
+                [{track: videoTrack('TR_remote', inbound), source: Track.Source.Camera}],
+            );
+
+            await (client as any).pollStats();
+
+            expect(videoLines()).toEqual([
+                ['CallClient: video stats changed (local screen_share)', {sid: 'TR_local', layers: 'h:1920x1080@15', limit: 'none'}],
+                ['CallClient: video stats changed (remote camera for user user-b)', {sid: 'TR_remote', layers: '1280x720@30', freezes: 0, dropped: 1}],
+            ]);
+        });
+
+        test('does not log again within a minute, then logs a change that held', async () => {
+            const track = videoTrack('TR_local', outbound(15));
+            setVideoPublications([{track, source: Track.Source.Camera}], []);
+            const now = jest.spyOn(Date, 'now').mockReturnValue(0);
+
+            await (client as any).pollStats();
+            track.getRTCStatsReport.mockResolvedValue(new Map([['rtp', outbound(5)]]));
+            now.mockReturnValue(10_000);
+            await (client as any).pollStats();
+
+            expect(videoLines()).toHaveLength(1);
+
+            now.mockReturnValue(60_000);
+            await (client as any).pollStats();
+
+            expect(videoLines()).toHaveLength(2);
+            expect(videoLines()[1][1]).toMatchObject({layers: 'h:1920x1080@5'});
+            now.mockRestore();
+        });
+
+        test('skips a muted camera and logs it afresh once unmuted', async () => {
+            const track = videoTrack('TR_cam', outbound(30));
+            setVideoPublications([{track, source: Track.Source.Camera}], []);
+            await (client as any).pollStats();
+
+            setVideoPublications([{track, source: Track.Source.Camera, muted: true}], []);
+            await (client as any).pollStats();
+
+            expect(videoLines()).toHaveLength(1);
+
+            setVideoPublications([{track, source: Track.Source.Camera}], []);
+            await (client as any).pollStats();
+
+            expect(videoLines()).toHaveLength(2);
+        });
+
+        test('logs the configured capture and encoding when a camera is published', () => {
+            const track = {
+                mediaStreamTrack: {getSettings: () => ({width: 1280, height: 720, frameRate: 29.97})},
+                sender: {getParameters: () => ({encodings: [{maxBitrate: 1_700_000, maxFramerate: 30}]})},
+            };
+            const pub = {trackSid: 'TR_cam', source: Track.Source.Camera, kind: Track.Kind.Video, isMuted: false, simulcasted: false, track};
+
+            mockRoom.fire(RoomEvent.LocalTrackPublished, pub, mockRoom.localParticipant);
+
+            expect(debugSpy).toHaveBeenCalledWith('CallClient: local camera track published', expect.objectContaining({
+                sid: 'TR_cam',
+                capture: '1280x720@30',
+                simulcast: false,
+                maxBitrate: 1_700_000,
+                maxFps: 30,
+            }));
+        });
+
+        test('logs the announced size when a remote screen share is subscribed', () => {
+            const track = {sid: 'TR_ss', source: Track.Source.ScreenShare, kind: Track.Kind.Video, streamState: 'active', mediaStreamTrack: {}};
+            const pub = {kind: Track.Kind.Video, dimensions: {width: 1920, height: 1080}, simulcasted: true};
+
+            mockRoom.fire(RoomEvent.TrackSubscribed, track, pub, {identity: 'user-b___session-b'});
+
+            expect(debugSpy).toHaveBeenCalledWith('CallClient: remote screen share stream subscribed for user user-b', expect.objectContaining({
+                sid: 'TR_ss',
+                dimensions: '1920x1080',
+                simulcast: true,
+            }));
+        });
+    });
+
     describe('camera', () => {
         const makeCamera = (deviceId: string, label: string) => ({deviceId, label, kind: 'videoinput', groupId: ''}) as MediaDeviceInfo;
         const builtIn = makeCamera('cam-1', 'Built-in Camera');
