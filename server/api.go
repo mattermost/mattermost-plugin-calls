@@ -682,14 +682,12 @@ func (p *Plugin) handleGetLiveKitToken(w http.ResponseWriter, r *http.Request) {
 
 	var allowCamera bool
 	if cfg := p.getConfiguration(); requestingUserID != p.getBotID() && cfg.dmVideoEnabled() {
-		channel, appErr := p.API.GetChannel(requestingChannelID)
-		if appErr != nil {
-			p.LogError("failed to get channel", "err", appErr.Error(), "channel_id", requestingChannelID)
-			res.Err = "Internal server error"
-			res.Code = http.StatusInternalServerError
-			return
+		// If the channel lookup fails we fallback to issuing the token without camera permissions instead of failing.
+		if channel, appErr := p.API.GetChannel(requestingChannelID); appErr != nil {
+			p.LogWarn("failed to get channel, issuing token without camera", "err", appErr.Error(), "channel_id", requestingChannelID)
+		} else {
+			allowCamera = cfg.cameraAllowed(channel.Type, activeCall.Props.Type)
 		}
-		allowCamera = cfg.cameraAllowed(channel.Type, activeCall.Props.Type)
 	}
 
 	token, lkURL, err := p.mintLiveKitToken(requestingUserID, requestingChannelID, requestingSessionID, allowCamera)

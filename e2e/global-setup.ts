@@ -226,6 +226,7 @@ async function globalSetup(config: FullConfig) {
             ...serverConfig.PluginSettings.Plugins[pluginID],
             defaultenabled: true,
             enableringing: true,
+            enabledmvideo: false,
         },
     };
     await adminContext.put('/api/v4/config', {
