@@ -125,6 +125,8 @@ type ClientConfig struct {
 	AllowScreenSharing *bool
 	// When set to true it allows participants in DM calls to publish their camera.
 	EnableDMVideo *bool
+	// When set to true it allows participants in group message and channel calls to publish their camera.
+	EnableMultiPartyVideo *bool
 	// When set to true it enables the call recordings functionality
 	EnableRecordings *bool
 	// When set to true it enables the call transcriptions functionality
@@ -146,6 +148,8 @@ type ClientConfig struct {
 	SIPOutboundAllowed bool
 	// Let the server determine whether or not group calls are allowed (through license checks or otherwise)
 	GroupCallsAllowed bool
+	// Let the server determine whether or not multi-party video is allowed (through license checks or otherwise)
+	MultiPartyVideoAllowed bool
 	// Whether the server runs in FIPS mode, in which case recordings, transcriptions and live captions are unavailable.
 	FIPSEnabled bool
 }
@@ -174,6 +178,9 @@ func (c *configuration) SetDefaults() {
 	}
 	if c.EnableDMVideo == nil {
 		c.EnableDMVideo = model.NewPointer(true)
+	}
+	if c.EnableMultiPartyVideo == nil {
+		c.EnableMultiPartyVideo = model.NewPointer(false)
 	}
 	if c.EnableRecordings == nil {
 		c.EnableRecordings = model.NewPointer(false)
@@ -348,6 +355,10 @@ func (c *configuration) Clone() *configuration {
 		cfg.EnableDMVideo = model.NewPointer(*c.EnableDMVideo)
 	}
 
+	if c.EnableMultiPartyVideo != nil {
+		cfg.EnableMultiPartyVideo = model.NewPointer(*c.EnableMultiPartyVideo)
+	}
+
 	if c.EnableRecordings != nil {
 		cfg.EnableRecordings = model.NewPointer(*c.EnableRecordings)
 	}
@@ -464,11 +475,26 @@ func (c *configuration) dmVideoEnabled() bool {
 	return c.EnableDMVideo != nil && *c.EnableDMVideo
 }
 
+func (c *configuration) multiPartyVideoEnabled() bool {
+	return c.EnableMultiPartyVideo != nil && *c.EnableMultiPartyVideo
+}
+
 // cameraAllowed reports whether a participant in a call of the given channel
 // and call type may publish their camera. Phone calls live in the user's DM
-// with the bot but are audio only.
-func (c *configuration) cameraAllowed(channelType model.ChannelType, callType string) bool {
-	return c.dmVideoEnabled() && channelType == model.ChannelTypeDirect && callType != callTypePhone
+// with the bot but are audio only. Group message and channel calls also need
+// the license to allow multi-party video.
+func (c *configuration) cameraAllowed(channelType model.ChannelType, callType string, multiPartyVideoAllowed bool) bool {
+	if callType == callTypePhone {
+		return false
+	}
+	switch channelType {
+	case model.ChannelTypeDirect:
+		return c.dmVideoEnabled()
+	case model.ChannelTypeGroup, model.ChannelTypeOpen, model.ChannelTypePrivate:
+		return c.multiPartyVideoEnabled() && multiPartyVideoAllowed
+	default:
+		return false
+	}
 }
 
 func (p *Plugin) getClientConfig(c *configuration) ClientConfig {
@@ -485,22 +511,24 @@ func (p *Plugin) getClientConfig(c *configuration) ClientConfig {
 	}
 
 	return ClientConfig{
-		AllowEnableCalls:     model.NewPointer(true), // always true
-		DefaultEnabled:       c.DefaultEnabled,
-		MaxCallParticipants:  c.MaxCallParticipants,
-		AllowScreenSharing:   c.AllowScreenSharing,
-		EnableDMVideo:        c.EnableDMVideo,
-		EnableRecordings:     enableRecordings,
-		EnableTranscriptions: enableTranscriptions,
-		EnableLiveCaptions:   enableLiveCaptions,
-		FIPSEnabled:          fipsEnabled(),
-		MaxRecordingDuration: c.MaxRecordingDuration,
-		EnableRinging:        c.EnableRinging,
-		EnableSIPOutbound:    c.EnableSIPOutbound,
-		SkuShortName:         skuShortName,
-		SIPOutboundAllowed:   p.licenseChecker.SIPOutboundAllowed(),
-		HostControlsAllowed:  p.licenseChecker.HostControlsAllowed(),
-		GroupCallsAllowed:    p.licenseChecker.GroupCallsAllowed(),
+		AllowEnableCalls:       model.NewPointer(true), // always true
+		DefaultEnabled:         c.DefaultEnabled,
+		MaxCallParticipants:    c.MaxCallParticipants,
+		AllowScreenSharing:     c.AllowScreenSharing,
+		EnableDMVideo:          c.EnableDMVideo,
+		EnableMultiPartyVideo:  c.EnableMultiPartyVideo,
+		EnableRecordings:       enableRecordings,
+		EnableTranscriptions:   enableTranscriptions,
+		EnableLiveCaptions:     enableLiveCaptions,
+		FIPSEnabled:            fipsEnabled(),
+		MaxRecordingDuration:   c.MaxRecordingDuration,
+		EnableRinging:          c.EnableRinging,
+		EnableSIPOutbound:      c.EnableSIPOutbound,
+		SkuShortName:           skuShortName,
+		SIPOutboundAllowed:     p.licenseChecker.SIPOutboundAllowed(),
+		HostControlsAllowed:    p.licenseChecker.HostControlsAllowed(),
+		GroupCallsAllowed:      p.licenseChecker.GroupCallsAllowed(),
+		MultiPartyVideoAllowed: p.licenseChecker.MultiPartyVideoAllowed(),
 	}
 }
 

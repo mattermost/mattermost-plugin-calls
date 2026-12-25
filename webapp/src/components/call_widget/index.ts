@@ -28,6 +28,7 @@ import {
     isCurrentCallPhoneCall,
     isCurrentDMCallInCallingState,
     isRecordingInCurrentCall,
+    multiPartyVideoEnabled,
     recentlyJoinedUsersInCurrentCall,
     recordingForCurrentCall,
     recordingsEnabled,
@@ -35,7 +36,7 @@ import {
     threadIDForCallInChannel,
     transcriptionsEnabled,
 } from 'src/selectors';
-import {isCameraOnForSession} from 'src/state/camera_on_ids/selectors';
+import {isAnyOtherCameraOn, isCameraOnForSession} from 'src/state/camera_on_ids/selectors';
 import {ownConnectionStateForCurrentCall} from 'src/state/connection_quality/selectors';
 import {isCurrentPhoneCallActive, isCurrentPhoneCallRinging} from 'src/state/phone_legs/selectors';
 import {screenSharingSessionForCurrentCall} from 'src/state/screen_sharing_ids/selectors';
@@ -116,8 +117,9 @@ const mapStateToProps = (state: GlobalState) => {
         isPhoneCallRinging: isCurrentPhoneCallRinging(state),
         isPhoneCallActive: isCurrentPhoneCallActive(state),
         dmVideoEnabled: dmVideoEnabled(state),
+        multiPartyVideoEnabled: multiPartyVideoEnabled(state),
         isCameraOn: isCameraOnForSession(state, currentSessionID),
-        isOtherCameraOn: isCameraOnForSession(state, otherSessions[0]?.session_id ?? ''),
+        isOtherCameraOn: isAnyOtherCameraOn(state, currentSessionID),
         ownConnectionState: ownConnectionStateForCurrentCall(state),
     };
 };

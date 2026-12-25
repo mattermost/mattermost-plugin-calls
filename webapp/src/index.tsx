@@ -47,6 +47,7 @@ import CallClient, {CALL_EVENT, DisconnectReason} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
 import AllowScreenSharing from 'src/components/admin_console_settings/allow_screen_sharing';
 import EnableDMVideo from 'src/components/admin_console_settings/enable_dm_video';
+import EnableMultiPartyVideo from 'src/components/admin_console_settings/enable_multi_party_video';
 import EnableRinging from 'src/components/admin_console_settings/enable_ringing';
 import HiddenSetting from 'src/components/admin_console_settings/hidden_setting';
 import EnableSIPOutbound from 'src/components/admin_console_settings/livekit_service/enable_sip_outbound';
@@ -80,6 +81,7 @@ import CallRecordingsSection from 'src/components/admin_console_settings/section
 import CallTranscriptionsSection from 'src/components/admin_console_settings/sections/call_transcriptions';
 import GeneralSettingsSection from 'src/components/admin_console_settings/sections/general_settings';
 import LiveKitServiceSection from 'src/components/admin_console_settings/sections/livekit_service';
+import VideoCallsSection from 'src/components/admin_console_settings/sections/video_calls';
 import {
     SIPOutboundSection,
     SIPTrunkAddress,
@@ -104,10 +106,6 @@ import {IncomingCallContainer} from 'src/components/incoming_calls/call_containe
 import JoinCallWatcher from 'src/components/join_call_watcher';
 import RecordingsFilePreview from 'src/components/recordings_file_preview';
 import {makeSameChannelLinkClickHandler} from 'src/components/same_channel_link_click_handler';
-import AudioDevicesSettingsSection from 'src/components/user_settings/audio_devices_settings_section';
-import RaiseHandSettingsSection from 'src/components/user_settings/raise_hand_settings_section';
-import ScreenSharingSettingsSection from 'src/components/user_settings/screen_sharing_settings_section';
-import VideoDevicesSettingsSection from 'src/components/user_settings/video_devices_settings_section';
 import {CALL_EVENT_POST_TYPE, CALL_RECORDING_POST_TYPE, CALL_TRANSCRIPTION_POST_TYPE, DisabledCallsErr, LEGACY_DESKTOP_JOIN_TIMEOUT_MS} from 'src/constants';
 import {desktopNotificationHandler} from 'src/desktop_notifications';
 import {
@@ -157,7 +155,6 @@ import {
     channelIDForCurrentCall,
     clientConnecting,
     defaultEnabled,
-    dmVideoEnabled,
     getCallIDsByChannel,
     hasPermissionsToEnableCalls,
     hostIDForCallInChannel,
@@ -168,6 +165,7 @@ import {
 import {JOIN_CALL, keyToAction} from './shortcuts';
 import {convertStatsToPanels} from './stats';
 import {PhoneCallRequest, PluginRegistry, Store} from './types/mattermost-webapp';
+import {registerCallsUserSettings} from './user_settings';
 import {
     desktopAcceptsPluginID,
     getCallsClient,
@@ -177,6 +175,7 @@ import {
     getUserIDsForSessions,
     isCallsPopOut,
     isDMChannel,
+    isNonDMChannel,
     logClientEnvironment,
     playSound,
     resyncLiveCallState,
@@ -297,7 +296,7 @@ export default class Plugin {
         });
 
         registry.registerWebSocketEventHandler('config_changed', () => {
-            handleConfigChanged(store);
+            handleConfigChanged(store, () => registerCallsUserSettings(registry, store.getState()));
         });
     }
 
@@ -347,25 +346,7 @@ export default class Plugin {
         registry.registerGlobalComponent(injectIntl(ScreenSourceModal));
         registry.registerGlobalComponent(injectIntl(IncomingCallContainer));
 
-        registry.registerUserSettings({
-            id: pluginId,
-            uiName: 'Calls',
-            icon: 'icon-phone-in-talk',
-            sections: [
-                {
-                    title: 'Audio devices settings',
-                    component: AudioDevicesSettingsSection,
-                },
-                {
-                    title: 'Screen sharing',
-                    component: ScreenSharingSettingsSection,
-                },
-                {
-                    title: 'Raise hand',
-                    component: RaiseHandSettingsSection,
-                },
-            ],
-        });
+        registerCallsUserSettings(registry, store.getState());
 
         registry.registerFilePreviewComponent((fi, post) => {
             return String(post?.type) === CALL_RECORDING_POST_TYPE;
@@ -549,8 +530,12 @@ export default class Plugin {
         registry.registerAdminConsoleCustomSetting('DefaultEnabled', TestMode);
         registry.registerAdminConsoleCustomSetting('MaxCallParticipants', MaxCallParticipants);
         registry.registerAdminConsoleCustomSetting('AllowScreenSharing', AllowScreenSharing);
-        registry.registerAdminConsoleCustomSetting('EnableDMVideo', EnableDMVideo);
         registry.registerAdminConsoleCustomSetting('EnableRinging', EnableRinging);
+
+        // Video calls
+        registry.registerAdminConsoleCustomSection('VideoCalls', VideoCallsSection);
+        registry.registerAdminConsoleCustomSetting('EnableDMVideo', EnableDMVideo);
+        registry.registerAdminConsoleCustomSetting('EnableMultiPartyVideo', EnableMultiPartyVideo);
 
         // LiveKit Service
         registry.registerAdminConsoleCustomSection('LiveKitService', LiveKitServiceSection);
@@ -841,7 +826,7 @@ export default class Plugin {
                 store.dispatch(setClientConnecting(true, channelID));
 
                 const connectingClient = window.callsClient;
-                const connecting = connectingClient.connect({channelID, title, threadID: rootId, session: phoneSession});
+                const connecting = connectingClient.connect({channelID, title, threadID: rootId, session: phoneSession, isNonDMChannel: isNonDMChannel(channel)});
                 if (phoneSession) {
                     watchPhoneCall(connectingClient, channelID, phoneSession.call_id, connecting);
                 }
@@ -988,31 +973,7 @@ export default class Plugin {
 
             const [configResult] = await Promise.all(requests);
 
-            const sections = [
-                {
-                    title: 'Audio devices settings',
-                    component: AudioDevicesSettingsSection,
-                },
-                ...(dmVideoEnabled(store.getState()) ? [{
-                    title: 'Video devices settings',
-                    component: VideoDevicesSettingsSection,
-                }] : []),
-                {
-                    title: 'Screen sharing',
-                    component: ScreenSharingSettingsSection,
-                },
-                {
-                    title: 'Raise hand',
-                    component: RaiseHandSettingsSection,
-                },
-            ];
-
-            registry.registerUserSettings({
-                id: pluginId,
-                uiName: 'Calls',
-                icon: 'icon-phone-in-talk',
-                sections,
-            });
+            registerCallsUserSettings(registry, store.getState());
 
             const currentCallChannelID = channelIDForCurrentCall(store.getState());
 

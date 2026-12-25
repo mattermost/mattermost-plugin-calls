@@ -8,14 +8,22 @@ import {AnimatePresence, domAnimation, LazyMotion, m, type Transition, useIsPres
 import React, {useId} from 'react';
 import {useIntl} from 'react-intl';
 import type {ScreenSharingSession} from 'src/clients/call/types';
+import {useFeaturedSession, useStableOrder} from 'src/components/expanded_view/group_stage_order';
 import ScreenSharePlayer from 'src/components/screen_share_player';
 import {getOwnPresentingText} from 'src/components/share_surface_text';
 import {useScreenShareTrack} from 'src/components/use_screen_share_track';
 import VideoTile from 'src/components/video_tile';
+import {untranslatable} from 'src/utils';
 
 export type CameraSessions = {
     otherSessionID?: string;
     selfSessionID?: string;
+};
+
+// A group or channel call shows the featured person from everyone in it.
+export type GroupCameraSessions = {
+    sessionIDs: string[];
+    selfSessionID: string;
 };
 
 type Props = {
@@ -26,12 +34,12 @@ type Props = {
     onStopSharing: () => void;
 
     // Null when no camera is on, or the call has no camera video.
-    cameras: CameraSessions | null;
+    cameras: CameraSessions | GroupCameraSessions | null;
 };
 
 type ContentByKind = {
     share: {share: ScreenSharingSession; presenterName?: string};
-    cameras: {cameras: CameraSessions};
+    cameras: {cameras: CameraSessions | GroupCameraSessions};
 };
 
 type Content<K extends keyof ContentByKind = keyof ContentByKind> = {[P in K]: {kind: P} & ContentByKind[P]}[K];
@@ -39,7 +47,7 @@ type Content<K extends keyof ContentByKind = keyof ContentByKind> = {[P in K]: {
 type ContentRenderers = {[K in keyof ContentByKind]: (content: Content<K>) => React.ReactNode};
 
 // A screen share takes the area over from cameras, and the area only shows when there is something to show.
-const getContent = (share: ScreenSharingSession | null, shareAllowed: boolean, presenterName: string | undefined, cameras: CameraSessions | null): Content | null => {
+const getContent = (share: ScreenSharingSession | null, shareAllowed: boolean, presenterName: string | undefined, cameras: CameraSessions | GroupCameraSessions | null): Content | null => {
     if (share && shareAllowed) {
         return {kind: 'share', share, presenterName};
     }
@@ -92,7 +100,7 @@ function ExpandingArea({content, onStopSharing}: ExpandingAreaProps) {
                 onStopSharing={onStopSharing}
             />
         ),
-        cameras: (shown) => <CameraTiles {...shown.cameras}/>,
+        cameras: (shown) => ('sessionIDs' in shown.cameras ? <GroupCameraTiles {...shown.cameras}/> : <CameraTiles {...shown.cameras}/>),
     };
     const renderContent = <K extends keyof ContentByKind>(shown: Content<K>) => renderers[shown.kind](shown);
 
@@ -192,14 +200,51 @@ function PresentingBar({textID, text, onStop}: PresentingBarProps) {
     );
 }
 
-function CameraTiles({otherSessionID, selfSessionID}: CameraSessions) {
+// You stay in the corner and are never featured, so the large tile keeps the last person who spoke.
+function GroupCameraTiles({sessionIDs, selfSessionID}: GroupCameraSessions) {
+    const {formatMessage} = useIntl();
+    const order = useStableOrder(sessionIDs, selfSessionID);
+    const featured = useFeaturedSession(order, selfSessionID);
+    const otherSessionID = featured === selfSessionID ? undefined : featured ?? undefined;
+    const hiddenCount = sessionIDs.filter((id) => id !== selfSessionID && id !== otherSessionID).length;
+
+    return (
+        <>
+            {hiddenCount > 0 &&
+                <span
+                    className='CallWidgetMediaArea__hiddenCount'
+                    data-testid='calls-widget-hidden-count'
+                    role='img'
+                    aria-label={formatMessage({defaultMessage: '{count, plural, one {# more person in the call} other {# more people in the call}}'}, {count: hiddenCount})}
+                >
+                    {untranslatable(`+${hiddenCount}`)}
+                </span>
+            }
+            <CameraTiles
+                otherSessionID={otherSessionID}
+                selfSessionID={selfSessionID}
+                showOtherName={true}
+            />
+        </>
+    );
+}
+
+type CameraTilesProps = CameraSessions & {
+
+    // A DM has only one other person, so their name goes without saying.
+    showOtherName?: boolean;
+};
+
+// Keyed by session, so a different person fades in rather than swapping into the same tile.
+function CameraTiles({otherSessionID, selfSessionID, showOtherName = false}: CameraTilesProps) {
     return (
         <>
             {otherSessionID &&
                 <VideoTile
+                    key={otherSessionID}
                     sessionID={otherSessionID}
                     size='large'
-                    hideName={true}
+                    hideName={!showOtherName}
                     className='CallWidgetMediaArea__remote'
                 />
             }

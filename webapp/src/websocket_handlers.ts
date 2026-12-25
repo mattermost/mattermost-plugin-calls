@@ -108,11 +108,14 @@ let configRefetchTimer: ReturnType<typeof setTimeout> | undefined;
 // included, and can send it before the plugin has loaded the new config. The
 // delay covers that, and the random spread keeps every client from refetching
 // at the same moment.
-export function handleConfigChanged(store: Store) {
+export function handleConfigChanged(store: Store, onConfigLoaded?: () => void) {
     clearTimeout(configRefetchTimer);
 
     const configFetchDelayMs = CONFIG_FETCH_MIN_DELAY_MS + (Math.random() * CONFIG_FETCH_JITTER_MS);
-    configRefetchTimer = setTimeout(() => store.dispatch(getCallsConfig()), configFetchDelayMs);
+    configRefetchTimer = setTimeout(async () => {
+        await store.dispatch(getCallsConfig());
+        onConfigLoaded?.();
+    }, configFetchDelayMs);
 }
 
 // NOTE: it's important this function is kept synchronous in order to guarantee the order of

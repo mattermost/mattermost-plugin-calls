@@ -2,7 +2,9 @@
 // See LICENSE.txt for license information.
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
+import {Channel} from '@mattermost/types/channels';
 import {Post} from '@mattermost/types/posts';
+import {EventEmitter} from 'events';
 import {Duration} from 'luxon';
 import {createIntl} from 'react-intl';
 import type CallClient from 'src/clients/call';
@@ -22,6 +24,8 @@ import {
     getWebappUtils,
     hasLiveCallClient,
     isMobile,
+    isNonDMChannel,
+    listenToCallClient,
     logClientEnvironment,
     lowerHandOnUnmute,
     maxAttemptsReachedErr,
@@ -1052,5 +1056,49 @@ describe('playSound', () => {
 
         expect(play).toHaveBeenCalled();
         expect(getClientLogs()).toContain('sound join_self not played');
+    });
+});
+
+describe('isNonDMChannel', () => {
+    test.each([
+        ['a group message', 'G', true],
+        ['a public channel', 'O', true],
+        ['a private channel', 'P', true],
+        ['a DM', 'D', false],
+    ])('in %s', (_, type, expected) => {
+        expect(isNonDMChannel({id: 'c', type} as Channel)).toBe(expected);
+    });
+
+    test('is false while the channel is unknown, so an unloaded DM keeps DM video', () => {
+        expect(isNonDMChannel(undefined)).toBe(false);
+    });
+});
+
+describe('listenToCallClient', () => {
+    const makeClient = () => new EventEmitter() as unknown as CallClient;
+
+    test('listens until the returned function runs', () => {
+        const client = makeClient();
+        const listener = jest.fn();
+
+        const stop = listenToCallClient(client, 'event', listener);
+        client.emit('event', 'arg');
+        stop();
+        client.emit('event', 'arg');
+
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledWith('arg');
+    });
+
+    test('stops listening when the page goes, as when a popped-out window closes', () => {
+        const client = makeClient();
+        const listener = jest.fn();
+        listenToCallClient(client, 'event', listener);
+
+        window.dispatchEvent(new Event('pagehide'));
+        client.emit('event');
+
+        expect(listener).not.toHaveBeenCalled();
+        expect(client.listenerCount('event')).toBe(0);
     });
 });

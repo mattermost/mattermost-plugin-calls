@@ -99,7 +99,7 @@ import CameraControl from './camera_control';
 import DeviceControl, {DeviceControlKind} from './device_control';
 import {getSelectableDevices, getSelectedAudioDeviceId} from './device_selection';
 import JoinNotification from './join_notification';
-import MediaArea from './media_area';
+import MediaArea, {type CameraSessions, type GroupCameraSessions} from './media_area';
 import OwnConnectionBanner from './own_connection_banner';
 import UnavailableIconWrapper from './unavailable_icon_wrapper';
 import WidgetBanner from './widget_banner';
@@ -156,6 +156,7 @@ interface Props {
     isPhoneCallRinging: boolean,
     isPhoneCallActive: boolean,
     dmVideoEnabled: boolean,
+    multiPartyVideoEnabled?: boolean,
     isCameraOn: boolean,
     isOtherCameraOn: boolean,
     ownConnectionState: ConnectionState,
@@ -224,10 +225,42 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             },
             topBarNew: {
                 display: 'flex',
-                padding: '8px 8px 0px 12px',
+                boxSizing: 'border-box',
+                minHeight: '40px',
+                padding: '6px 8px 6px 10px',
+                gap: '6px',
                 width: '100%',
                 alignItems: 'center',
                 cursor: 'move',
+            },
+            titleRow: {
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                minWidth: 0,
+                marginRight: 'auto',
+                fontSize: '14px',
+                fontWeight: 600,
+                lineHeight: '20px',
+            },
+            titleLink: {
+                appRegion: 'no-drag',
+                padding: 0,
+                minWidth: 0,
+                color: 'var(--center-channel-color)',
+            },
+            titleText: {
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+            },
+            titleElapsed: {
+                display: 'flex',
+                gap: '4px',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
+                color: 'rgba(var(--center-channel-color-rgb), 0.72)',
+                fontVariantNumeric: 'tabular-nums',
             },
             bottomBar: {
                 padding: '8px',
@@ -888,11 +921,22 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     isVideoMode() {
         return isVideoMode({
             dmVideoEnabled: this.props.dmVideoEnabled,
+            multiPartyVideoEnabled: Boolean(this.props.multiPartyVideoEnabled),
             channel: this.props.channel,
             isPhoneCall: this.props.isPhoneCall,
             clientConnecting: this.props.clientConnecting,
             canPublishCamera: Boolean(window.callsClient?.canPublishCamera()),
         });
+    }
+
+    getCameras(): CameraSessions | GroupCameraSessions | null {
+        if (!this.showCameras()) {
+            return null;
+        }
+        if (isDMChannel(this.props.channel)) {
+            return {otherSessionID: this.props.otherSessions[0]?.session_id, selfSessionID: this.props.currentSessionID};
+        }
+        return {sessionIDs: this.props.sessions.map((session) => session.session_id), selfSessionID: this.props.currentSessionID};
     }
 
     showCameras() {
@@ -1459,7 +1503,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         );
     };
 
-    renderRecordingBadge = () => {
+    renderRecordingBadge = (withSeparator = true) => {
         // This should not render if:
         // - The recording has not been initialized yet OR if it has ended.
         if (!this.props.callRecording?.init_at || this.props.callRecording?.end_at) {
@@ -1490,7 +1534,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                     color={hasRecStarted ? '#D24B4E' : 'rgb(var(--center-channel-color-rgb))'}
                     loading={!hasRecStarted}
                 />
-                <div style={{margin: '0 2px 0 4px'}}>{untranslatable('•')}</div>
+                {withSeparator && <div style={{margin: '0 2px 0 4px'}}>{untranslatable('•')}</div>}
             </React.Fragment>
         );
     };
@@ -1796,62 +1840,38 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         );
     };
 
-    renderTopBar = () => {
-        const {formatMessage} = this.props.intl;
-        const openPopOutLabel = formatMessage({defaultMessage: 'Open in new window'});
+    // Calls that can't have video keep the speaker's avatar and name, their only speaking cue.
+    renderSpeakerTopBar = () => {
+        const openPopOutLabel = this.props.intl.formatMessage({defaultMessage: 'Open in new window'});
         const ShowIcon = window.desktop && !this.props.global ? ExpandIcon : PopOutIcon;
-
-        const channelLink = (
-            <React.Fragment>
-                <a
-                    href={this.props.channelURL}
-                    onClick={this.onChannelLinkClick}
-                    className='calls-channel-link'
-                    style={{appRegion: 'no-drag', padding: '0', minWidth: 0, fontSize: '16px'} as CSSProperties}
-                >
-                    {isPublicChannel(this.props.channel) && <CompassIcon icon='globe'/>}
-                    {isPrivateChannel(this.props.channel) && <CompassIcon icon='lock'/>}
-                    {isDMChannel(this.props.channel) && <CompassIcon icon='account-outline'/>}
-                    {isGMChannel(this.props.channel) && <CompassIcon icon='account-multiple-outline'/>}
-                    <span
-                        style={{
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            fontWeight: 600,
-                            letterSpacing: '0.02em',
-                            fontSize: '12px',
-                        }}
-                    >
-                        {this.props.channelDisplayName}
-                    </span>
-                </a>
-            </React.Fragment>
-        );
 
         return (
             <div
-                style={this.style.topBarNew}
+                style={this.style.topBar}
+                data-testid='calls-widget-top-bar'
                 // eslint-disable-next-line no-undefined
                 onMouseDown={this.props.global ? undefined : this.onMouseDown}
             >
-                {/* TODO: add recording badge */}
-                <div
-                    style={{
-                        marginRight: 'auto',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        lineHeight: '16px',
-                    }}
-                >
-                    {channelLink}
-                    <div style={{fontSize: '10px', color: 'var(--center-channel-color-64, rgba(63, 67, 80, 0.64))'}}>{untranslatable('•')}</div>
-                    <CallStatusTimer
-                        clientConnecting={this.props.clientConnecting}
+                <CallParticipantAvatar
+                    sessions={this.props.sessions}
+                    profiles={this.props.profiles}
+                />
+                <div style={{width: this.props.wider ? '210px' : '152px'}}>
+                    <CallStatusText
+                        sessions={this.props.sessions}
+                        profiles={this.props.profiles}
                     />
+                    <div style={this.style.callInfo}>
+                        {this.renderRecordingBadge()}
+                        <CallStatusTimer
+                            clientConnecting={this.props.clientConnecting}
+                        />
+                        {!isDMChannel(this.props.channel) && this.renderChannelName()}
+                    </div>
                 </div>
 
+                {/* The expanded view has nothing to add to a phone call: no video, no screen share. */}
+                {!this.props.isPhoneCall &&
                 <WidgetButton
                     id='calls-widget-expand-button'
                     ariaLabel={openPopOutLabel}
@@ -1863,6 +1883,60 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                     icon={
                         <ShowIcon
                             fill={'rgba(var(--center-channel-color-rgb), 0.64)'}
+                        />
+                    }
+                />
+                }
+            </div>
+        );
+    };
+
+    // Calls that can have video show their title and timer on one line; who is speaking shows on the video tiles.
+    renderTopBar = () => {
+        const {formatMessage} = this.props.intl;
+        const expandLabel = formatMessage({defaultMessage: 'Expand call window'});
+
+        return (
+            <div
+                className='calls-widget-title-bar'
+                style={this.style.topBarNew}
+                data-testid='calls-widget-title-bar'
+                // eslint-disable-next-line no-undefined
+                onMouseDown={this.props.global ? undefined : this.onMouseDown}
+            >
+                <div style={this.style.titleRow}>
+                    <a
+                        href={this.props.channelURL}
+                        onClick={this.onChannelLinkClick}
+                        className='calls-channel-link'
+                        style={this.style.titleLink}
+                    >
+                        <span style={this.style.titleText}>
+                            {this.props.channelDisplayName}
+                        </span>
+                    </a>
+                    <span style={this.style.titleElapsed}>
+                        {untranslatable('·')}
+                        <CallStatusTimer
+                            clientConnecting={this.props.clientConnecting}
+                        />
+                    </span>
+                </div>
+
+                {this.renderRecordingBadge(false)}
+
+                <WidgetButton
+                    id='calls-widget-expand-button'
+                    ariaLabel={expandLabel}
+                    onToggle={this.onExpandClick}
+                    tooltipText={expandLabel}
+                    tooltipPosition='left'
+                    bgColor=''
+                    disabled={this.props.clientConnecting}
+                    icon={
+                        <ExpandIcon
+                            fill={'rgba(var(--center-channel-color-rgb), 0.64)'}
+                            style={{width: '18px', height: '18px'}}
                         />
                     }
                 />
@@ -1955,8 +2029,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             ...(this.props.global && {appRegion: 'drag'}),
         };
 
-        const ShowIcon = window.desktop && !this.props.global ? ExpandIcon : PopOutIcon;
-
         const MenuIcon = HorizontalDotsIcon;
 
         const micDevices = getSelectableDevices(this.state.devices?.inputs ?? []);
@@ -1967,7 +2039,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         const isHost = this.props.callHostID === this.props.currentUserID;
         const showLeaveMenuShim = !(this.state.showMenu || this.state.showParticipantsList) && this.state.leaveMenuOpen;
 
-        const openPopOutLabel = formatMessage({defaultMessage: 'Open in new window'});
         const showParticipantsListLabel = this.state.showParticipantsList ? formatMessage({defaultMessage: 'Hide participants'}) : formatMessage({defaultMessage: 'Show participants'});
         const settingsButtonLabel = formatMessage({defaultMessage: 'More options'});
         const dialPadLabel = formatMessage({defaultMessage: 'Dial pad'});
@@ -2040,53 +2111,13 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                 </div>
 
                 <div style={this.style.frame}>
-                    <div
-                        style={this.style.topBar}
-                        // eslint-disable-next-line no-undefined
-                        onMouseDown={this.props.global ? undefined : this.onMouseDown}
-                    >
-                        <CallParticipantAvatar
-                            sessions={this.props.sessions}
-                            profiles={this.props.profiles}
-                        />
-                        <div style={{width: this.props.wider ? '210px' : '152px'}}>
-                            <CallStatusText
-                                sessions={this.props.sessions}
-                                profiles={this.props.profiles}
-                            />
-                            <div style={this.style.callInfo}>
-                                {this.renderRecordingBadge()}
-                                <CallStatusTimer
-                                    clientConnecting={this.props.clientConnecting}
-                                />
-                                {!isDMChannel(this.props.channel) && this.renderChannelName()}
-                            </div>
-                        </div>
-
-                        {/* The expanded view has nothing to add to a phone call: no video, no screen share. */}
-                        {!this.props.isPhoneCall &&
-                        <WidgetButton
-                            id='calls-widget-expand-button'
-                            ariaLabel={openPopOutLabel}
-                            onToggle={this.onExpandClick}
-                            tooltipText={openPopOutLabel}
-                            tooltipPosition='left'
-                            bgColor=''
-                            disabled={this.props.clientConnecting}
-                            icon={
-                                <ShowIcon
-                                    fill={'rgba(var(--center-channel-color-rgb), 0.64)'}
-                                />
-                            }
-                        />
-                        }
-                    </div>
+                    {videoMode ? this.renderTopBar() : this.renderSpeakerTopBar()}
 
                     <MediaArea
                         shareAllowed={this.props.allowScreenSharing && !this.props.isPhoneCall}
                         presenterName={getUserDisplayName(presenter)}
                         onStopSharing={this.onStopSharing}
-                        cameras={this.showCameras() ? {otherSessionID: this.props.otherSessions[0]?.session_id, selfSessionID: this.props.currentSessionID} : null}
+                        cameras={this.getCameras()}
                     />
 
                     <div
@@ -2110,35 +2141,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                                     />
                                 }
                             />
-                        )}
-
-                        {!isDMChannel(this.props.channel) && (
-                            <WidgetButton
-                                id='calls-widget-participants-button'
-                                ariaLabel={showParticipantsListLabel}
-                                ariaControls='calls-widget-participants-menu'
-                                ariaExpanded={this.state.showParticipantsList}
-                                onToggle={this.onParticipantsButtonClick}
-                                bgColor={this.state.showParticipantsList ? 'rgba(var(--button-bg-rgb), 0.08)' : ''}
-                                tooltipText={showParticipantsListLabel}
-                                shortcut={reverseKeyMappings.widget[PARTICIPANTS_LIST_TOGGLE][0]}
-                                disabled={this.props.clientConnecting}
-                                icon={
-                                    <ParticipantsIcon
-                                        style={{fill: this.state.showParticipantsList ? 'var(--button-bg)' : ''}}
-                                    />
-                                }
-                            >
-                                <span
-                                    style={{
-                                        fontWeight: 600,
-                                        fontSize: '14px',
-                                        color: this.state.showParticipantsList ? 'var(--button-bg)' : '',
-                                    }}
-                                >
-                                    {this.props.sessions.length}
-                                </span>
-                            </WidgetButton>
                         )}
 
                         <DeviceControl
@@ -2176,6 +2178,35 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                         }
 
                         <div style={{marginRight: 'auto'}}/>
+
+                        {!isDMChannel(this.props.channel) && (
+                            <WidgetButton
+                                id='calls-widget-participants-button'
+                                ariaLabel={showParticipantsListLabel}
+                                ariaControls='calls-widget-participants-menu'
+                                ariaExpanded={this.state.showParticipantsList}
+                                onToggle={this.onParticipantsButtonClick}
+                                bgColor={this.state.showParticipantsList ? 'rgba(var(--button-bg-rgb), 0.08)' : ''}
+                                tooltipText={showParticipantsListLabel}
+                                shortcut={reverseKeyMappings.widget[PARTICIPANTS_LIST_TOGGLE][0]}
+                                disabled={this.props.clientConnecting}
+                                icon={
+                                    <ParticipantsIcon
+                                        style={{fill: this.state.showParticipantsList ? 'var(--button-bg)' : ''}}
+                                    />
+                                }
+                            >
+                                <span
+                                    style={{
+                                        fontWeight: 600,
+                                        fontSize: '14px',
+                                        color: this.state.showParticipantsList ? 'var(--button-bg)' : '',
+                                    }}
+                                >
+                                    {this.props.sessions.length}
+                                </span>
+                            </WidgetButton>
+                        )}
 
                         {this.props.allowScreenSharing && !this.props.isPhoneCall && (this.props.wider || isDMChannel(this.props.channel)) && this.renderScreenShareButton()}
 

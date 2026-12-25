@@ -104,6 +104,7 @@ import {chatDrawerCloseMotion, DRAWER_ID, isChatDrawerCloseRequest, TemporaryCla
 import ControlsButton, {CallThreadIcon, MentionsCounter, UnreadDot} from './controls_button';
 import DMVideoStage from './dm_video_stage';
 import GlobalBanner from './global_banner';
+import GroupVideoStage from './group_video_stage';
 import MediaPresence from './media_presence';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
@@ -167,6 +168,7 @@ interface Props extends RouteComponentProps {
     isDMCalling: boolean;
     clientConnecting: boolean;
     dmVideoEnabled: boolean;
+    multiPartyVideoEnabled?: boolean;
     isPhoneCall: boolean;
     isCameraOn: boolean;
     isOtherCameraOn: boolean;
@@ -193,8 +195,8 @@ interface State {
     // The most severe connection state whose notice was dismissed; it clears once the connection has stayed good for CONNECTION_NOTICE_REARM_WAIT.
     dismissedConnectionState: ConnectionState | null,
 
-    // Your own layout for this window. It is not shared, and it goes away with the window.
-    callView: CallView,
+    // Your own layout for this window, null until you pick one. It is not shared, and it goes away with the window.
+    callView: CallView | null,
 }
 
 // The host webapp renders the reply box asynchronously, so it may take a moment to appear.
@@ -371,7 +373,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             currentAudioInputDevice: null,
             currentAudioOutputDevice: null,
             dismissedConnectionState: null,
-            callView: 'speaker',
+            callView: null,
         };
 
         if (window.opener) {
@@ -570,6 +572,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     isVideoMode() {
         return isVideoMode({
             dmVideoEnabled: this.props.dmVideoEnabled,
+            multiPartyVideoEnabled: Boolean(this.props.multiPartyVideoEnabled),
             channel: this.props.channel,
             isPhoneCall: this.props.isPhoneCall,
             clientConnecting: this.props.clientConnecting,
@@ -818,11 +821,13 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         // onClient registers a CallClient listener and records its teardown so
         // componentWillUnmount can detach it. The CallClient lives in the opener
         // window, so without explicit off() its listeners accumulate per mount.
+        // Closing a popped-out window runs no unmount, so pagehide detaches them too.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const onClient = (event: string, handler: (...args: any[]) => void) => {
             callsClient.on(event, handler);
             this.callClientUnsubscribers.push(() => callsClient.off(event, handler));
         };
+        window.addEventListener('pagehide', this.releaseCallClient);
 
         // One derived sharer covers local and remote alike. The track is null
         // while a remote share is announced but not yet subscribed, and a
@@ -979,6 +984,11 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
     };
 
+    releaseCallClient = () => {
+        this.callClientUnsubscribers.forEach((unsubscribe) => unsubscribe());
+        this.callClientUnsubscribers = [];
+    };
+
     public componentWillUnmount() {
         window.removeEventListener('keydown', this.handleKBShortcuts, true);
         window.removeEventListener('keyup', this.handleKeyUp, true);
@@ -987,8 +997,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         window.removeEventListener('click', this.interceptChatClose, true);
         this.#unlockNavigation?.();
 
-        this.callClientUnsubscribers.forEach((unsubscribe) => unsubscribe());
-        this.callClientUnsubscribers = [];
+        window.removeEventListener('pagehide', this.releaseCallClient);
+        this.releaseCallClient();
         window.clearTimeout(this.chatFocusTimer);
         window.clearTimeout(this.connectionNoticeRearmTimer);
     }
@@ -1335,6 +1345,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const showMuteOthers = hostControlsAvailable && this.props.sessions.some((s) => s.unmuted && s.user_id !== this.props.currentUserID);
 
         const isDM = isDMChannel(this.props.channel);
+        const callView: CallView = this.state.callView ?? (isDM ? 'speaker' : 'grid');
         const isHandRaised = this.isHandRaised();
         const raiseHandText = isHandRaised ? formatMessage({defaultMessage: 'Lower hand'}) : formatMessage({defaultMessage: 'Raise hand'});
 
@@ -1394,7 +1405,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                             onStopSharing={this.onShareScreenToggle}
                             onCollapse={this.onCloseViewClick}
                             warnings={this.getHeaderWarnings()}
-                            view={this.state.callView}
+                            view={callView}
                             onViewChange={this.onViewChange}
                             viewDisabled={!showVideoStage}
                         />
@@ -1444,7 +1455,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                             mode='popLayout'
                             initial={false}
                         >
-                            {showVideoStage && this.props.currentSession &&
+                            {showVideoStage && isDM && this.props.currentSession &&
                             <m.div
                                 key='video-stage'
                                 className='ExpandedView__media'
@@ -1454,7 +1465,26 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                     <DMVideoStage
                                         selfSessionID={this.props.currentSession.session_id}
                                         otherSessionID={this.props.otherSessions[0]?.session_id}
-                                        view={this.state.callView}
+                                        view={callView}
+                                    />
+                                </MediaPresence>
+                            </m.div>
+                            }
+
+                            {showVideoStage && !isDM && this.props.currentSession && this.props.channel &&
+                            <m.div
+                                key='group-video-stage'
+                                className='ExpandedView__media'
+                                {...mediaExit(0)}
+                            >
+                                <MediaPresence>
+                                    <GroupVideoStage
+                                        selfSessionID={this.props.currentSession.session_id}
+                                        sessionIDs={this.props.sessions.map((s) => s.session_id)}
+                                        view={callView}
+                                        callID={this.props.channel.id}
+                                        callHostID={this.props.callHostID}
+                                        onParticipantRemove={this.onRemove}
                                     />
                                 </MediaPresence>
                             </m.div>
@@ -1475,7 +1505,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
                                         profiles={this.props.profiles}
                                         sessions={this.props.sessions}
                                         onParticipantRemove={this.onRemove}
-                                        morphAvatars={videoMode}
+                                        morphAvatars={videoMode && isDM}
                                     />
                                 </MediaPresence>
                             </m.div>

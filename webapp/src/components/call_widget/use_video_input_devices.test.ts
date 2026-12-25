@@ -193,6 +193,15 @@ describe('useVideoInputDevices', () => {
         expect(client.listenerCount(CALL_EVENT.CAMERA_DEVICE_CHANGED)).toBe(0);
     });
 
+    test('stops listening for the camera in use when a popped-out window closes', async () => {
+        renderHook(() => useVideoInputDevices(true));
+        await waitFor(() => expect(client.listenerCount(CALL_EVENT.CAMERA_DEVICE_CHANGED)).toBe(1));
+
+        window.dispatchEvent(new Event('pagehide'));
+
+        expect(client.listenerCount(CALL_EVENT.CAMERA_DEVICE_CHANGED)).toBe(0);
+    });
+
     test('selectDevice switches the camera through the client', async () => {
         const {result} = renderHook(() => useVideoInputDevices(false));
         await waitFor(() => expect(result.current.selectedDeviceId).toBe('cam-1'));

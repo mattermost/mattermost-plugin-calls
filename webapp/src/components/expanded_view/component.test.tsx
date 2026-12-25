@@ -21,6 +21,7 @@ import CallHeader from './call_header';
 import {CallSettingsButton} from './call_settings';
 import {chatDrawerCloseMotion} from './chat_drawer_motion';
 import DMVideoStage from './dm_video_stage';
+import GroupVideoStage from './group_video_stage';
 import CallNoticeStack from './notice_stack/call_notice_stack';
 import {ParticipantsGrid} from './participants_grid';
 import {ReactionButton} from './reaction_button';
@@ -89,6 +90,17 @@ describe('ExpandedView call client events', () => {
         callsClient.emit(CALL_EVENT.CAMERA_CHANGED, 'session-id', 'user-id', CameraState.Ready);
 
         expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    // Closing a popped-out window runs no unmount, and the client lives on in the opener.
+    test('lets go of every call client listener when its window closes', () => {
+        const {view, callsClient} = mountView();
+        expect(callsClient.listenerCount(CALL_EVENT.SCREEN_SHARING_CHANGED)).toBeGreaterThan(0);
+
+        window.dispatchEvent(new Event('pagehide'));
+
+        expect(callsClient.eventNames().filter((event) => callsClient.listenerCount(event) > 0)).toEqual([]);
+        view.componentWillUnmount();
     });
 
     test('follows the client\'s mic status', () => {
@@ -411,6 +423,42 @@ describe('ExpandedView in a direct message video call', () => {
         if (!showsStage) {
             expect(findElement(tree, (el) => el.type === ParticipantsGrid)?.props.morphAvatars).toBe(true);
         }
+    });
+
+    test('a channel call in video mode with a camera on shows the group stage, not the DM stage', () => {
+        const other = {session_id: 'other-session', user_id: 'other-id', unmuted: false, raised_hand: 0};
+        const tree = makeView({
+            channel: {id: 'channel-id', type: 'O', name: 'town-square'},
+            dmVideoEnabled: false,
+            multiPartyVideoEnabled: true,
+            sessions: [session, other],
+            otherSessions: [other],
+            isOtherCameraOn: true,
+        }).render();
+
+        expect(findElement(tree, (el) => el.type === DMVideoStage)).toBeNull();
+        expect(findElement(tree, byID('calls-popout-camera'))).not.toBeNull();
+        expect(findElement(tree, (el) => el.type === GroupVideoStage)?.props).toMatchObject({
+            selfSessionID: 'session-id',
+            sessionIDs: ['session-id', 'other-session'],
+            view: 'grid',
+            callID: 'channel-id',
+        });
+        expect(findElement(tree, (el) => el.type === ParticipantsGrid)).toBeNull();
+    });
+
+    test('a channel call in video mode with every camera off shows the participants grid without the avatar slide', () => {
+        const other = {session_id: 'other-session', user_id: 'other-id', unmuted: false, raised_hand: 0};
+        const tree = makeView({
+            channel: {id: 'channel-id', type: 'O', name: 'town-square'},
+            dmVideoEnabled: false,
+            multiPartyVideoEnabled: true,
+            sessions: [session, other],
+            otherSessions: [other],
+        }).render();
+
+        expect(findElement(tree, (el) => el.type === GroupVideoStage)).toBeNull();
+        expect(findElement(tree, (el) => el.type === ParticipantsGrid)?.props.morphAvatars).toBe(false);
     });
 
     test('overlaps the avatar grid and the video stage while they swap, so the avatars can travel between them', () => {

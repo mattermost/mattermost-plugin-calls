@@ -4,7 +4,7 @@
 import {useEffect, useRef, useState} from 'react';
 import CallClient, {CALL_EVENT} from 'src/clients/call';
 import {logErr} from 'src/log';
-import {getCallsClient} from 'src/utils';
+import {getCallsClient, listenToCallClient} from 'src/utils';
 
 // Labels and IDs stay hidden until camera access is granted, so the list reloads when the camera turns on.
 // While the camera is on, the checked camera is the one in use, so it can't disagree with the capture.
@@ -57,10 +57,7 @@ export function useVideoInputDevices(cameraOn: boolean) {
         }
 
         const onCameraDeviceChanged = () => setSelectedDeviceId(pickSelected(devicesRef.current));
-        client.on(CALL_EVENT.CAMERA_DEVICE_CHANGED, onCameraDeviceChanged);
-        return () => {
-            client.off(CALL_EVENT.CAMERA_DEVICE_CHANGED, onCameraDeviceChanged);
-        };
+        return listenToCallClient(client, CALL_EVENT.CAMERA_DEVICE_CHANGED, onCameraDeviceChanged);
     }, []);
 
     const selectDevice = async (device: MediaDeviceInfo) => {

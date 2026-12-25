@@ -51,13 +51,6 @@
             "help_text": "When set to true, call participants can share their screen."
           },
           {
-            "key": "EnableDMVideo",
-            "display_name": "Enable video calls in direct messages",
-            "type": "bool",
-            "default": true,
-            "help_text": "When set to true, participants in direct messages can turn on their camera during a call."
-          },
-          {
             "key": "EnableRinging",
             "display_name": "Enable call ringing for direct and group messages",
             "type": "bool",
@@ -77,6 +70,29 @@
             "type": "custom",
             "secret": true,
             "default": ""
+          }
+        ]
+      },
+      {
+        "key": "VideoCalls",
+        "title": "Video calls",
+        "subtitle": "Let participants turn on their camera during a call",
+        "custom": true,
+        "fallback": true,
+        "settings": [
+          {
+            "key": "EnableDMVideo",
+            "display_name": "Enable video calls in direct messages",
+            "type": "bool",
+            "default": true,
+            "help_text": "When set to true, participants in direct messages can turn on their camera during a call."
+          },
+          {
+            "key": "EnableMultiPartyVideo",
+            "display_name": "Enable video calls in group messages and channels (Experimental)",
+            "type": "bool",
+            "default": false,
+            "help_text": "When set to true, participants in group messages and channels can turn on their camera during a call. Requires an Enterprise Advanced license."
           }
         ]
       },
