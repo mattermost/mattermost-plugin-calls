@@ -9,19 +9,14 @@ import EmojiPicker, {
     SuggestionMode,
 } from 'emoji-picker-react';
 import React, {forwardRef, useEffect, useImperativeHandle, useRef, useState} from 'react';
-import {OverlayTrigger} from 'react-bootstrap';
 import {useIntl} from 'react-intl';
 import {Emoji} from 'src/components/emoji/emoji';
 import ControlsButton from 'src/components/expanded_view/controls_button';
 import CompassIcon from 'src/components/icons/compassIcon';
-import HandEmoji from 'src/components/icons/hand';
 import SmileyIcon from 'src/components/icons/smiley_icon';
-import UnraisedHandIcon from 'src/components/icons/unraised_hand';
-import {StyledTooltip} from 'src/components/shared';
-import Shortcut from 'src/components/shortcut';
 import {EmojiIndicesByAlias} from 'src/emojis/emoji';
 import {logDebug} from 'src/log';
-import {MAKE_REACTION, RAISE_LOWER_HAND, reverseKeyMappings} from 'src/shortcuts';
+import {MAKE_REACTION, reverseKeyMappings} from 'src/shortcuts';
 import {getCallsClient} from 'src/utils';
 import styled, {css} from 'styled-components';
 
@@ -31,12 +26,7 @@ export type ReactionButtonRef = {
     toggle: () => void,
 };
 
-interface Props {
-    isHandRaised: boolean,
-    hideRaiseHand?: boolean,
-}
-
-export const ReactionButton = forwardRef(({isHandRaised, hideRaiseHand = false}: Props, ref) => {
+export const ReactionButton = forwardRef((_props, ref) => {
     const [showPicker, setShowPicker] = useState(false);
     const [showBar, setShowBar] = useState(false);
     const {formatMessage} = useIntl();
@@ -78,22 +68,6 @@ export const ReactionButton = forwardRef(({isHandRaised, hideRaiseHand = false}:
 
     const callsClient = getCallsClient();
     const addReactionText = showBar ? formatMessage({defaultMessage: 'Close reactions'}) : formatMessage({defaultMessage: 'Add reaction'});
-
-    const onRaiseHandToggle = () => {
-        if (isHandRaised) {
-            logDebug('ReactionButton.onRaiseHandToggle: lowering hand');
-            callsClient?.unraiseHand();
-        } else {
-            logDebug('ReactionButton.onRaiseHandToggle: raising hand');
-            callsClient?.raiseHand();
-        }
-    };
-    const raiseHandText = isHandRaised ? formatMessage({defaultMessage: 'Lower hand'}) : formatMessage({defaultMessage: 'Raise hand'});
-    const handIcon = isHandRaised ? (
-        <UnraisedHandIcon
-            style={{width: '20px', height: '20px', fill: 'var(--away-indicator)'}}
-        />
-    ) : <HandEmoji style={{width: '20px', height: '20px', fill: 'var(--away-indicator)'}}/>;
 
     const toggleShowPicker = () => {
         setShowPicker((showing) => !showing);
@@ -144,31 +118,7 @@ export const ReactionButton = forwardRef(({isHandRaised, hideRaiseHand = false}:
                 </PickerContainer>
             }
             {showBar &&
-                <Bar
-                    id={'calls-popout-emoji-bar'}
-                    $compact={hideRaiseHand}
-                >
-                    {!hideRaiseHand && (
-                        <OverlayTrigger
-                            key={'calls-popout-raisehand-button'}
-                            placement='top'
-                            overlay={
-                                <StyledTooltip id={'tooltip-calls-popout-raisehand-button'}>
-                                    <div>{raiseHandText}</div>
-                                    <Shortcut shortcut={reverseKeyMappings.popout[RAISE_LOWER_HAND][0]}/>
-                                </StyledTooltip>
-                            }
-                        >
-                            <HandsButton
-                                data-testid={isHandRaised ? 'lower-hand-button' : 'raise-hand-button'}
-                                onClick={onRaiseHandToggle}
-                                $active={isHandRaised}
-                            >
-                                {handIcon}
-                                <HandText>{raiseHandText}</HandText>
-                            </HandsButton>
-                        </OverlayTrigger>
-                    )}
+                <Bar id={'calls-popout-emoji-bar'}>
                     <QuickSelectContainer>
                         <QuickSelect
                             emoji={{name: '+1', unified: '1f44d'}}
@@ -296,12 +246,13 @@ const PickerContainer = styled.div`
     }
 `;
 
-const Bar = styled.div<{ $compact?: boolean }>`
+const Bar = styled.div`
     position: absolute;
     z-index: 10;
     top: -68px;
-    left: -242px;
-    width: 416px;
+    left: 50%;
+    width: max-content;
+    transform: translateX(-50%);
     display: flex;
     justify-content: center;
     background: var(--center-channel-bg);
@@ -311,46 +262,6 @@ const Bar = styled.div<{ $compact?: boolean }>`
     border-radius: 8px;
     padding: 8px;
     gap: 8px;
-
-    ${({$compact}) => $compact && css`
-        left: 50%;
-        width: max-content;
-        transform: translateX(-50%);
-    `}
-`;
-
-const HandsButton = styled.button<{ $active: boolean }>`
-    border: none;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    border-radius: 4px;
-    background: none;
-    padding: 10px;
-    gap: 4px;
-
-    font-family: 'Open Sans', sans-serif;
-    font-style: normal;
-    font-weight: 600;
-    font-size: 16px;
-    line-height: 16px;
-
-    &:hover {
-        background: rgba(var(--center-channel-color-rgb), 0.08);
-    }
-
-    ${({$active}) => ($active && css`
-        background: rgba(255, 188, 31, 0.12);
-
-        &:hover {
-            background: rgba(255, 188, 31, 0.2);
-        }
-    `)}
-`;
-
-const HandText = styled.span`
-    white-space: nowrap;
-    color: var(--center-channel-color);
 `;
 
 const QuickSelectContainer = styled.div`

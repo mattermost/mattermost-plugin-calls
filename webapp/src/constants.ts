@@ -20,6 +20,10 @@ export const CALL_TRANSCRIPTION_POST_TYPE = 'custom_calls_transcription';
 export const LIVE_CAPTION_TIMEOUT = 5000;
 export const HOST_CONTROL_NOTICE_TIMEOUT = 5000;
 
+// How long a legacy Desktop app (<= 5.6.0) gets to answer a join with calls-joined-call or calls-error. It answers
+// once the widget has connected, which can wait on a microphone permission prompt.
+export const LEGACY_DESKTOP_JOIN_TIMEOUT_MS = 60_000;
+
 // From mattermost-webapp/webapp/channels/src/utils/constants.tsx, importing causes tsc to throw fits.
 export const MESSAGE_DISPLAY = 'message_display';
 export const MESSAGE_DISPLAY_COMPACT = 'compact';

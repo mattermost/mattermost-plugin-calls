@@ -27,7 +27,7 @@ export default function EnableDMVideo(props: CustomComponentProps) {
         checked = config.EnableDMVideo;
     } else {
         // @ts-ignore val is a boolean, but the signature says 'string'. (being defensive here, just in case)
-        checked = props.value === 'true' || props.value === true;
+        checked = typeof props.value === 'undefined' || props.value === 'true' || props.value === true;
     }
 
     const disabled = props.disabled || overridden;

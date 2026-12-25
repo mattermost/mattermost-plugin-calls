@@ -1,6 +1,8 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
+import HandRightOutlineIcon from '@mattermost/compass-icons/components/hand-right-outline';
 import {AnimatePresence} from 'motion/react';
 import React from 'react';
 import {createIntl} from 'react-intl';
@@ -415,7 +417,7 @@ describe('ExpandedView in a direct message video call', () => {
         expect(findElement(tree, byID('calls-popout-mic'))?.props.toggleId).toBe('calls-popout-mute-button');
         expect(findElement(tree, byID('calls-popout-camera'))).not.toBeNull();
         expect(findElement(tree, byID('calls-popout-raise-hand-button'))).toBeNull();
-        expect(findElement(tree, (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(true);
+        expect(findElement(tree, (el) => el.type === ReactionButton)).not.toBeNull();
         expect(findElement(tree, (el) => el.type === CallHeader)?.props.viewDisabled).toBe(!showsStage);
         expect(findElement(tree, (el) => el.type === CallNoticeStack)).not.toBeNull();
         if (!showsStage) {
@@ -549,16 +551,48 @@ describe('ExpandedView in a direct message video call', () => {
         expect(findElement(tree, (el) => el.type === ParticipantsGrid)?.props.morphAvatars).toBe(false);
     });
 
-    test('shows raise hand in non-DM calls and hides it in DM calls', () => {
+    test('shows a raise hand button in non-DM calls and hides it in DM calls', () => {
         const dmView = makeView();
-        expect(findElement(dmView.render(), (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(true);
+        expect(findElement(dmView.render(), byID('calls-popout-raise-hand-button'))).toBeNull();
         dmView.handleKBShortcuts(new KeyboardEvent('keydown', {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true}));
         expect(fakeClient().raiseHand).not.toHaveBeenCalled();
 
         const channelView = makeView({channel: {id: 'channel-id', type: 'O', name: 'town-square'}});
-        expect(findElement(channelView.render(), (el) => el.type === ReactionButton)?.props.hideRaiseHand).toBe(false);
+        expect(findElement(channelView.render(), byID('calls-popout-raise-hand-button'))).not.toBeNull();
         channelView.handleKBShortcuts(new KeyboardEvent('keydown', {key: 'y', code: 'KeyY', ctrlKey: true, shiftKey: true}));
         expect(fakeClient().raiseHand).toHaveBeenCalledTimes(1);
+    });
+
+    test('places the raise hand button right before the reactions button', () => {
+        const tree = makeView({channel: {id: 'channel-id', type: 'O', name: 'town-square'}}).render();
+        const controls = findElement(tree, (el) => React.Children.toArray(el.props.children as React.ReactNode).some((child) => React.isValidElement(child) && child.type === ReactionButton));
+        const children = React.Children.toArray(controls?.props.children as React.ReactNode) as Array<React.ReactElement<Record<string, unknown>>>;
+        const reactionIndex = children.findIndex((child) => child.type === ReactionButton);
+
+        expect(children[reactionIndex - 1]?.props.id).toBe('calls-popout-raise-hand-button');
+    });
+
+    test.each([
+        [false, 'raise-hand-button', 'Raise hand', '', HandRightOutlineIcon, 'raiseHand'],
+        [true, 'lower-hand-button', 'Lower hand', 'white', HandRightIcon, 'unraiseHand'],
+    ] as const)('with the hand raised: %s, the button is %s with tooltip %s and toggles the hand', (raised, testID, label, bgColor, icon, method) => {
+        const view = makeView({
+            channel: {id: 'channel-id', type: 'O', name: 'town-square'},
+            currentSession: {...session, raised_hand: raised ? 1 : 0},
+        });
+        const button = findElement(view.render(), byID('calls-popout-raise-hand-button'));
+
+        expect(button?.props).toMatchObject({
+            dataTestId: testID,
+            tooltipText: label,
+            ariaLabel: label,
+            ariaPressed: raised,
+            bgColor,
+        });
+        expect((button?.props.icon as React.ReactElement).type).toBe(icon);
+
+        (button?.props.onToggle as () => void)();
+        expect(fakeClient()[method]).toHaveBeenCalledTimes(1);
     });
 
     test('keeps the audio layout when the call can\'t publish a camera', () => {

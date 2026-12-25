@@ -74,10 +74,19 @@ import {
     ScreenSharingSession,
 } from './types';
 import {parseReactionPayload} from './validation';
+import {formatVideoStats, VideoStatsDirection, videoStatsFromReport, VideoStatsLogTracker} from './video_stats';
+
+// A video track's stats report from one poll, kept with what's needed to log it.
+type VideoStatsSample = {
+    sid: string;
+    label: string;
+    direction: VideoStatsDirection;
+    muted: boolean;
+    report: RTCStatsReport;
+};
 
 // trackMetadata extracts the diagnostic fields getStats() reports for a track,
-// from its underlying MediaStreamTrack. Mirrors the shape produced by the legacy
-// pion client so the --- Call Stats --- block looks the same on both paths.
+// from its underlying MediaStreamTrack, for the --- Call Stats --- block.
 function trackMetadata(track: LocalTrack | RemoteTrack): TrackMetadata {
     const mst = track.mediaStreamTrack;
     return {
@@ -216,6 +225,7 @@ export default class CallClient extends EventEmitter {
     // best stats we can log for forensics. See startStatsPolling().
     private lastStats: CallsClientStats | null = null;
     private statsPollTimer: ReturnType<typeof setInterval> | null = null;
+    private videoStatsLog = new VideoStatsLogTracker();
 
     // Mutex for ensureMicrophoneTrack — set synchronously before the first await so
     // concurrent callers are blocked immediately.
@@ -300,14 +310,47 @@ export default class CallClient extends EventEmitter {
         return summary;
     }
 
+    // localVideoPubSummary adds what a published camera or screen share was set
+    // up to send: the capture's size and frame rate, whether it's simulcast, and
+    // the highest bitrate and frame rate its encodings allow. The encoder hasn't
+    // produced frames yet, so the actual values come from the first stats poll
+    // (see logVideoStatsChanges).
+    private localVideoPubSummary(pub: LocalTrackPublication) {
+        const summary = this.trackPubSummary(pub);
+        const track = pub.track;
+        if (!track) {
+            return summary;
+        }
+
+        const settings = track.mediaStreamTrack.getSettings();
+        summary.capture = `${settings.width}x${settings.height}@${Math.round(settings.frameRate ?? 0)}`;
+        summary.simulcast = pub.simulcasted;
+
+        const encodings = track.sender?.getParameters().encodings ?? [];
+        const maxOf = (values: (number | undefined)[]) => {
+            const set = values.filter((v): v is number => v !== undefined);
+            return set.length ? Math.max(...set) : undefined;
+        };
+        summary.maxBitrate = maxOf(encodings.map((e) => e.maxBitrate));
+        summary.maxFps = maxOf(encodings.map((e) => e.maxFramerate));
+        return summary;
+    }
+
     // trackSummary is the equivalent compact view for a subscribed remote track.
-    private trackSummary(track: RemoteTrack) {
-        return {
+    // For video it adds the size and simulcast the sender announced; the
+    // received size and frame rate come from the first stats poll.
+    private trackSummary(track: RemoteTrack, pub?: RemoteTrackPublication) {
+        const summary: Record<string, unknown> = {
             sid: track.sid,
             source: track.source,
             kind: track.kind,
             streamState: track.streamState,
         };
+        if (pub?.kind === Track.Kind.Video) {
+            summary.dimensions = pub.dimensions ? `${pub.dimensions.width}x${pub.dimensions.height}` : undefined;
+            summary.simulcast = pub.simulcasted;
+        }
+        return summary;
     }
 
     // True while the LiveKit room is connected and we haven't torn down. Note this
@@ -457,6 +500,7 @@ export default class CallClient extends EventEmitter {
     // the peer connections are gone, so a fresh read is not possible.
     private startStatsPolling(): void {
         this.stopStatsPolling();
+        this.videoStatsLog.clear();
 
         // Take an immediate sample rather than waiting a full interval, so a call
         // that fails early still has stats — in particular the ICE candidate pairs,
@@ -481,9 +525,10 @@ export default class CallClient extends EventEmitter {
     // a transient read failure just means we keep the previous sample.
     private pollStats = async (): Promise<void> => {
         try {
-            const stats = await this.getStats();
-            if (stats) {
-                this.lastStats = stats;
+            const sample = await this.sampleStats();
+            if (sample) {
+                this.lastStats = sample.stats;
+                this.logVideoStatsChanges(sample.videoSamples);
             }
         } catch (err) {
             logDebug('CallClient: periodic stats capture failed', err);
@@ -1355,30 +1400,47 @@ export default class CallClient extends EventEmitter {
     }
 
     public async getStats(): Promise<CallsClientStats | null> {
+        return (await this.sampleStats())?.stats ?? null;
+    }
+
+    // sampleStats reads every track's stats report once. Besides the merged
+    // call stats, it returns the video reports still paired with their track,
+    // which the merge loses, for logVideoStatsChanges.
+    private async sampleStats(): Promise<{stats: CallsClientStats; videoSamples: VideoStatsSample[]} | null> {
         if (!this.room) {
             return null;
         }
 
         const tracksInfo: TrackMetadata[] = [];
         const reports: RTCStatsReport[] = [];
+        const videoSamples: VideoStatsSample[] = [];
 
-        const collect = async (track: LocalTrack | RemoteTrack) => {
+        const collect = async (track: LocalTrack | RemoteTrack, video?: Omit<VideoStatsSample, 'report'>) => {
             tracksInfo.push(trackMetadata(track));
             try {
                 const report = await track.getRTCStatsReport();
                 if (report) {
                     reports.push(report);
+                    if (video) {
+                        videoSamples.push({...video, report});
+                    }
                 }
             } catch (err) {
                 logWarn(`CallClient: failed to get RTC stats for track ${track.sid} (${track.source})`, err);
             }
         };
 
-        // Our published tracks (microphone, screen video/audio).
+        // Our published tracks (microphone, camera, screen video/audio).
         const collecting: Promise<void>[] = [];
         for (const pub of this.room.localParticipant.trackPublications.values()) {
             if (pub.track) {
-                collecting.push(collect(pub.track));
+                const video = pub.kind === Track.Kind.Video ? {
+                    sid: pub.trackSid,
+                    label: `local ${pub.source}`,
+                    direction: 'local' as const,
+                    muted: pub.isMuted,
+                } : undefined;
+                collecting.push(collect(pub.track, video));
             }
         }
 
@@ -1386,7 +1448,13 @@ export default class CallClient extends EventEmitter {
         for (const participant of this.room.remoteParticipants.values()) {
             for (const pub of participant.trackPublications.values()) {
                 if (pub.track) {
-                    collecting.push(collect(pub.track));
+                    const video = pub.kind === Track.Kind.Video ? {
+                        sid: pub.trackSid,
+                        label: `remote ${pub.source} for user ${this.parseUserIdAndSessionIdFromIdentity(participant).userID}`,
+                        direction: 'remote' as const,
+                        muted: pub.isMuted,
+                    } : undefined;
+                    collecting.push(collect(pub.track, video));
                 }
             }
         }
@@ -1394,11 +1462,37 @@ export default class CallClient extends EventEmitter {
         await Promise.all(collecting);
 
         return {
-            initTime: this.initTime,
-            channelID: this.channelID,
-            tracksInfo,
-            rtcStats: reports.length ? parseRTCStats(mergeStatsReports(reports)) : null,
+            stats: {
+                initTime: this.initTime,
+                channelID: this.channelID,
+                tracksInfo,
+                rtcStats: reports.length ? parseRTCStats(mergeStatsReports(reports)) : null,
+            },
+            videoSamples,
         };
+    }
+
+    // logVideoStatsChanges writes a line for each video track whose resolution,
+    // frame rate, simulcast layers, quality limitation or freeze count moved
+    // since it was last logged, at most once a minute per track. Muted tracks are
+    // skipped and forgotten, so they log afresh once unmuted.
+    private logVideoStatsChanges(samples: VideoStatsSample[]) {
+        const now = Date.now();
+        const live = new Set<string>();
+        for (const {sid, label, direction, muted, report} of samples) {
+            if (muted) {
+                continue;
+            }
+            const snapshot = videoStatsFromReport(report, direction);
+            if (!snapshot) {
+                continue;
+            }
+            live.add(sid);
+            if (this.videoStatsLog.shouldLog(sid, snapshot, now)) {
+                logDebug(`CallClient: video stats changed (${label})`, formatVideoStats(sid, snapshot));
+            }
+        }
+        this.videoStatsLog.retain(live);
     }
 
     // Server-minted at join and stable for the lifetime of the client, so it
@@ -1739,7 +1833,7 @@ export default class CallClient extends EventEmitter {
      */
     private handleLocalTrackPublished(localTrackPublication: LocalTrackPublication, localParticipant: LocalParticipant) {
         if (localTrackPublication.source === Track.Source.Camera) {
-            logDebug('CallClient: local camera track published', this.trackPubSummary(localTrackPublication));
+            logDebug('CallClient: local camera track published', this.localVideoPubSummary(localTrackPublication));
             this.emitCameraState(localParticipant);
         }
 
@@ -1765,7 +1859,8 @@ export default class CallClient extends EventEmitter {
         // LiveKit publishes ScreenShare and ScreenShareAudio as two separate tracks,
         // so this fires once per source.
         if (localTrackPublication.source === Track.Source.ScreenShare || localTrackPublication.source === Track.Source.ScreenShareAudio) {
-            logDebug('CallClient: local screen share track published', this.trackPubSummary(localTrackPublication));
+            const summary = localTrackPublication.kind === Track.Kind.Video ? this.localVideoPubSummary(localTrackPublication) : this.trackPubSummary(localTrackPublication);
+            logDebug('CallClient: local screen share track published', summary);
             this.emitScreenSharingSession();
         }
     }
@@ -1844,7 +1939,7 @@ export default class CallClient extends EventEmitter {
      * - a remote participant's screen-share video starts flowing to us. The track goes to the widget for `<video>` playback.
      * - a remote participant's camera starts flowing to us. Tiles read it through getCameraTrack.
      */
-    private handleRemoteTrackSubscribed(remoteTrack: RemoteTrack, _remoteTrackPublication: RemoteTrackPublication, remoteParticipant: RemoteParticipant) {
+    private handleRemoteTrackSubscribed(remoteTrack: RemoteTrack, remoteTrackPublication: RemoteTrackPublication, remoteParticipant: RemoteParticipant) {
         const {userID} = this.parseUserIdAndSessionIdFromIdentity(remoteParticipant);
 
         if (remoteTrack.source === Track.Source.Microphone || remoteTrack.source === Track.Source.ScreenShareAudio) {
@@ -1852,12 +1947,12 @@ export default class CallClient extends EventEmitter {
         }
 
         if (remoteTrack.source === Track.Source.Camera) {
-            logDebug(`CallClient: remote camera stream subscribed for user ${userID}`, this.trackSummary(remoteTrack));
+            logDebug(`CallClient: remote camera stream subscribed for user ${userID}`, this.trackSummary(remoteTrack, remoteTrackPublication));
             this.emitCameraState(remoteParticipant);
         }
 
         if (remoteTrack.source === Track.Source.ScreenShare || remoteTrack.source === Track.Source.ScreenShareAudio) {
-            logDebug(`CallClient: remote screen share stream subscribed for user ${userID}`, this.trackSummary(remoteTrack));
+            logDebug(`CallClient: remote screen share stream subscribed for user ${userID}`, this.trackSummary(remoteTrack, remoteTrackPublication));
             this.emitScreenSharingSession();
         }
     }

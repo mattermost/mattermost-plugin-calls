@@ -6,6 +6,8 @@
 import './call_widget.scss';
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
+import HandRightOutlineIcon from '@mattermost/compass-icons/components/hand-right-outline';
 import {Channel} from '@mattermost/types/channels';
 import {Team} from '@mattermost/types/teams';
 import {UserProfile} from '@mattermost/types/users';
@@ -39,12 +41,10 @@ import LeaveCallIcon from 'src/components/icons/leave_call_icon';
 import MutedIcon from 'src/components/icons/muted_icon';
 import ParticipantsIcon from 'src/components/icons/participants';
 import PopOutIcon from 'src/components/icons/popout';
-import RaisedHandIcon from 'src/components/icons/raised_hand';
 import RecordCircleIcon from 'src/components/icons/record_circle';
 import RecordSquareIcon from 'src/components/icons/record_square';
 import ShareScreenIcon from 'src/components/icons/share_screen';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
-import UnraisedHandIcon from 'src/components/icons/unraised_hand';
 import UnshareScreenIcon from 'src/components/icons/unshare_screen';
 import {CallIncomingCondensed} from 'src/components/incoming_calls/call_incoming_condensed';
 import {RingbackContainer} from 'src/components/incoming_calls/ringback_container';
@@ -1131,7 +1131,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
     renderRaiseHandMenuItem = () => {
         const {formatMessage} = this.props.intl;
         const isHandRaised = this.isHandRaised();
-        const HandIcon = isHandRaised ? UnraisedHandIcon : RaisedHandIcon;
+        const HandIcon = isHandRaised ? HandRightIcon : HandRightOutlineIcon;
         const label = isHandRaised ? formatMessage({defaultMessage: 'Lower hand'}) : formatMessage({defaultMessage: 'Raise hand'});
 
         return (
@@ -1162,8 +1162,8 @@ export default class CallWidget extends React.PureComponent<Props, State> {
                         }}
                     >
                         <HandIcon
-                            style={{width: '16px', height: '16px'}}
-                            fill={isHandRaised ? 'var(--away-indicator)' : 'rgba(var(--center-channel-color-rgb), 0.64)'}
+                            size={16}
+                            color='rgba(var(--center-channel-color-rgb), 0.64)'
                         />
                         <span>{label}</span>
                     </div>

@@ -4,8 +4,10 @@
 import {Channel, ChannelType} from '@mattermost/types/channels';
 import {GlobalState} from '@mattermost/types/store';
 
+import CallClient from './clients/call/call_client';
 import {pluginId} from './manifest';
-import {hasPermissionsToEnableCalls, isAnyVideoCallsEnabled, isRecordingInCurrentCall} from './selectors';
+import {hasPermissionsToEnableCalls, isAnyVideoCallsEnabled, isInCall, isLimitRestricted, isParticipantLimitReached, isRecordingInCurrentCall} from './selectors';
+import {ChannelType as IncomingChannelType, IncomingCallNotification} from './types/types';
 
 const CHANNEL_ID = 'channel-id';
 const TEAM_ID = 'team-id';
@@ -90,5 +92,130 @@ describe('isAnyVideoCallsEnabled', () => {
         ['multi-party video is on but unlicensed', {EnableDMVideo: false, EnableMultiPartyVideo: true, MultiPartyVideoAllowed: false}, false],
     ])('when %s', (_, config, expected) => {
         expect(isAnyVideoCallsEnabled(stateWithConfig(config))).toBe(expected);
+    });
+});
+
+describe('isParticipantLimitReached', () => {
+    const OTHER_USER_ID = 'other-user-id';
+    const stateWithCall = (maxCallParticipants: number) => ({
+        entities: {
+            users: {
+                currentUserId: USER_ID,
+                profiles: {
+                    [USER_ID]: {id: USER_ID},
+                    [OTHER_USER_ID]: {id: OTHER_USER_ID},
+                },
+            },
+            channels: {currentChannelId: 'some-other-channel'},
+        },
+        [`plugins-${pluginId}`]: {
+            callsConfig: {MaxCallParticipants: maxCallParticipants},
+            sessions: {
+                [CHANNEL_ID]: {
+                    s1: {session_id: 's1', user_id: USER_ID},
+                    s2: {session_id: 's2', user_id: OTHER_USER_ID},
+                },
+            },
+        },
+    } as unknown as GlobalState);
+
+    test('is true when the call in that channel is at the limit, whatever channel is open', () => {
+        expect(isParticipantLimitReached(stateWithCall(2), CHANNEL_ID)).toBe(true);
+    });
+
+    test('is false below the limit', () => {
+        expect(isParticipantLimitReached(stateWithCall(3), CHANNEL_ID)).toBe(false);
+    });
+
+    test('is false for a channel without a call', () => {
+        expect(isParticipantLimitReached(stateWithCall(2), 'quiet-channel')).toBe(false);
+    });
+
+    test('is false when there is no limit', () => {
+        expect(isParticipantLimitReached(stateWithCall(0), CHANNEL_ID)).toBe(false);
+    });
+
+    test('counts sessions, as the server does, so a user on two devices counts twice', () => {
+        const state = stateWithCall(2) as unknown as {[key: string]: {sessions: Record<string, unknown>}};
+        state[`plugins-${pluginId}`].sessions = {
+            [CHANNEL_ID]: {
+                s1: {session_id: 's1', user_id: USER_ID},
+                s2: {session_id: 's2', user_id: USER_ID},
+            },
+        };
+        expect(isParticipantLimitReached(state as unknown as GlobalState, CHANNEL_ID)).toBe(true);
+    });
+
+    test('isLimitRestricted checks the call in the open channel', () => {
+        const state = stateWithCall(2) as unknown as {entities: {channels: {currentChannelId: string}}};
+        expect(isLimitRestricted(state as unknown as GlobalState)).toBe(false);
+        state.entities.channels.currentChannelId = CHANNEL_ID;
+        expect(isLimitRestricted(state as unknown as GlobalState)).toBe(true);
+    });
+
+    test('counts sessions whose profiles have not been fetched', () => {
+        const state = stateWithCall(2) as unknown as {entities: {users: {profiles: Record<string, unknown>}}};
+        state.entities.users.profiles = {};
+        expect(isParticipantLimitReached(state as unknown as GlobalState, CHANNEL_ID)).toBe(true);
+    });
+});
+
+describe('this client\'s call', () => {
+    const OTHER_CHANNEL_ID = 'other-channel-id';
+
+    type PluginState = {
+        clientStateReducer?: {channelID: string, sessionID: string} | null;
+        sessions?: Record<string, Record<string, {session_id: string, user_id: string}>>;
+        incomingCalls?: IncomingCallNotification[];
+    };
+
+    const makeCallState = (plugin: PluginState = {}) => ({
+        entities: {
+            users: {currentUserId: USER_ID},
+        },
+        [`plugins-${pluginId}`]: {
+            clientStateReducer: null,
+            sessions: {},
+            ...plugin,
+        },
+    } as unknown as GlobalState);
+
+    const setCallsClientChannel = (channelID: string) => {
+        window.callsClient = {channelID} as unknown as CallClient;
+    };
+
+    afterEach(() => {
+        delete window.callsClient;
+    });
+
+    describe('isInCall', () => {
+        test('is true while this client is in a call in the channel', () => {
+            setCallsClientChannel(CHANNEL_ID);
+            expect(isInCall(makeCallState(), CHANNEL_ID)).toBe(true);
+        });
+
+        test('is true while the desktop app is in a call in the channel', () => {
+            expect(isInCall(makeCallState({clientStateReducer: {channelID: CHANNEL_ID, sessionID: 's'}}), CHANNEL_ID)).toBe(true);
+        });
+
+        test('is false for another channel', () => {
+            setCallsClientChannel(OTHER_CHANNEL_ID);
+            expect(isInCall(makeCallState(), CHANNEL_ID)).toBe(false);
+        });
+
+        test('is false when the user is only in the call from another device', () => {
+            const sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: USER_ID}}};
+            expect(isInCall(makeCallState({sessions}), CHANNEL_ID)).toBe(false);
+        });
+
+        test('is false for a channel with no id while not in a call', () => {
+            expect(isInCall(makeCallState(), '')).toBe(false);
+        });
+
+        test('is false for a callee whose call is still ringing', () => {
+            const incomingCalls: IncomingCallNotification[] = [{callID: 'call-id', channelID: CHANNEL_ID, callerID: 'caller-id', startAt: 1, type: IncomingChannelType.DM}];
+            const sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: 'caller-id'}}};
+            expect(isInCall(makeCallState({incomingCalls, sessions}), CHANNEL_ID)).toBe(false);
+        });
     });
 });

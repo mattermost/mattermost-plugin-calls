@@ -17,7 +17,7 @@ import {getThread} from 'mattermost-redux/selectors/entities/threads';
 import {getCurrentUserId, getUser, isCurrentUserSystemAdmin} from 'mattermost-redux/selectors/entities/users';
 import {ActionFunc, ActionFuncAsync, DispatchFunc, GetStateFunc} from 'mattermost-redux/types/actions';
 import {generateId} from 'mattermost-redux/utils/helpers';
-import {MessageDescriptor} from 'react-intl';
+import {defineMessage, MessageDescriptor, PrimitiveType} from 'react-intl';
 import {AnyAction, Dispatch} from 'redux';
 import {batchActions} from 'redux-batched-actions';
 import RestClient from 'src/clients/rest';
@@ -37,6 +37,7 @@ import {
     incomingCalls,
     isCurrentUserOwnerOfCurrentCall,
     isPhoneCallInChannel,
+    maxParticipants,
     ringingEnabled,
     ringingForCall,
     shouldPlayJoinUserSound,
@@ -372,7 +373,7 @@ export const displayCallsTestModeUser = () => {
     };
 };
 
-export const displayGenericErrorModal = (title: MessageDescriptor, message: MessageDescriptor, confirmText?: MessageDescriptor) => {
+export const displayGenericErrorModal = (title: MessageDescriptor, message: MessageDescriptor, confirmText?: MessageDescriptor, messageValues?: Record<string, PrimitiveType>) => {
     return async (dispatch: DispatchFunc) => {
         dispatch(modals.openModal({
             modalId: IDGenericErrorModal,
@@ -381,10 +382,24 @@ export const displayGenericErrorModal = (title: MessageDescriptor, message: Mess
                 title,
                 message,
                 confirmText,
+                messageValues,
             },
         }));
 
         return {};
+    };
+};
+
+// displayParticipantLimitReachedModal explains a Join that was refused because the call is at MaxCallParticipants.
+// Mattermost's Start call menu replaces the header button whose tooltip used to say so.
+export const displayParticipantLimitReachedModal = (): ActionFuncAsync => {
+    return async (dispatch, getState) => {
+        return dispatch(displayGenericErrorModal(
+            defineMessage({defaultMessage: 'Unable to start or join call'}),
+            defineMessage({defaultMessage: 'This call is at its maximum capacity of {count, plural, =1 {# participant} other {# participants}}.'}),
+            undefined,
+            {count: maxParticipants(getState())},
+        ));
     };
 };
 
@@ -774,10 +789,12 @@ export const syncChannelsCallState = (channels: CallChannelState[], {skipChannel
     };
 };
 
-export const setClientConnecting = (value: boolean) => (dispatch: Dispatch) => {
+// channelID is the call's channel, where it is known. A phone call learns it only once the server places the call.
+export const setClientConnecting = (value: boolean, channelID?: string) => (dispatch: Dispatch) => {
     dispatch({
         type: CLIENT_CONNECTING,
         data: value,
+        channelID,
     });
 };
 

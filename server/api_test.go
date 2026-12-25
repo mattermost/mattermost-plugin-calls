@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/mattermost/mattermost-plugin-calls/server/cluster"
 	"github.com/mattermost/mattermost-plugin-calls/server/enterprise"
+	"github.com/mattermost/mattermost-plugin-calls/server/public"
 
 	serverMocks "github.com/mattermost/mattermost-plugin-calls/server/mocks/github.com/mattermost/mattermost-plugin-calls/server/interfaces"
 	pluginMocks "github.com/mattermost/mattermost-plugin-calls/server/mocks/github.com/mattermost/mattermost/server/public/plugin"
@@ -18,6 +20,7 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
 
+	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -118,5 +121,56 @@ func TestHandleGetAllCallChannelStatesFresh(t *testing.T) {
 		require.Len(t, channels, 1, target)
 		require.Equal(t, channelID, channels[0]["channel_id"], target)
 		require.NotNil(t, channels[0]["call"], target)
+	}
+}
+
+func TestHandlePostCallsChannel(t *testing.T) {
+	mockAPI := &pluginMocks.MockAPI{}
+	mockMetrics := &serverMocks.MockMetrics{}
+
+	store, tearDown := NewTestStore(t)
+	t.Cleanup(tearDown)
+
+	cfg := &configuration{}
+	cfg.SetDefaults()
+
+	p := &Plugin{
+		MattermostPlugin: plugin.MattermostPlugin{API: mockAPI},
+		metrics:          mockMetrics,
+		store:            store,
+		configuration:    cfg,
+	}
+
+	userID := model.NewId()
+	channelID := model.NewId()
+
+	mockMetrics.On("IncWebSocketEvent", mock.Anything, mock.Anything).Maybe()
+	mockAPI.On("HasPermissionTo", userID, model.PermissionManageSystem).Return(true)
+	mockAPI.On("PublishWebSocketEvent", mock.AnythingOfType("string"), mock.Anything,
+		mock.AnythingOfType("*model.WebsocketBroadcast")).Maybe()
+	mockAPI.On("LogDebug", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe()
+
+	// The first request creates the stored channel, the later ones update it.
+	for _, enabled := range []bool{false, true, false} {
+		body := `{"enabled": false}`
+		if enabled {
+			body = `{"enabled": true}`
+		}
+		req := httptest.NewRequest(http.MethodPost, "/"+channelID, strings.NewReader(body))
+		req.Header.Set("Mattermost-User-Id", userID)
+		req = mux.SetURLVars(req, map[string]string{"channel_id": channelID})
+		w := httptest.NewRecorder()
+
+		p.handlePostCallsChannel(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code, body)
+		require.Equal(t, "application/json", w.Header().Get("Content-Type"), body)
+
+		var channel public.CallsChannel
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&channel), body)
+		require.Equal(t, channelID, channel.ChannelID, body)
+		require.Equal(t, enabled, channel.Enabled, body)
 	}
 }

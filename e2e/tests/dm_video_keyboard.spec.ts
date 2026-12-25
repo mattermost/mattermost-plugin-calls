@@ -4,6 +4,7 @@
 import {expect, Locator, Page, test} from '@playwright/test';
 
 import {apiSetEnableDMVideo} from '../config';
+import {channelHeaderCallButton} from '../constants';
 import PlaywrightDevPage from '../page';
 import {acquireLockForTest, getUsernamesForTest, getUserStoragesForTest, newUserPageInBrowser, releaseLock} from '../utils';
 
@@ -40,7 +41,7 @@ test.describe('video calls in direct messages with the keyboard only', {tag: '@l
         await callee.goto();
         await caller.gotoDM(usernames[1]);
 
-        const joinButton = page.locator('#calls-join-button');
+        const joinButton = page.locator(channelHeaderCallButton);
         await tabTo(page, joinButton);
         await page.keyboard.press('Enter');
         await page.waitForFunction(() => window.callsClient && window.callsClient.isConnected && !window.callsClient.isDisconnected);

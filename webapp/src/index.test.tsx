@@ -2,18 +2,25 @@
 // See LICENSE.txt for license information.
 
 import {GlobalState} from '@mattermost/types/store';
-import {render, waitFor} from '@testing-library/react';
+import {render, screen, waitFor} from '@testing-library/react';
 import initialState from 'mattermost-redux/store/initial_state';
 import React from 'react';
+import {IntlProvider} from 'react-intl';
 import {AnyAction} from 'redux';
+import {RECEIVED_CHANNEL_STATE} from 'src/action_types';
 import CallClient, {CALL_EVENT, CameraState} from 'src/clients/call';
 import RestClient from 'src/clients/rest';
+import ChannelHeaderButton from 'src/components/channel_header_button';
+import ChannelHeaderDropdownButton from 'src/components/channel_header_dropdown_button';
 import AudioDevicesSettingsSection from 'src/components/user_settings/audio_devices_settings_section';
 import RaiseHandSettingsSection from 'src/components/user_settings/raise_hand_settings_section';
 import ScreenSharingSettingsSection from 'src/components/user_settings/screen_sharing_settings_section';
 import VideoDevicesSettingsSection from 'src/components/user_settings/video_devices_settings_section';
+import {LEGACY_DESKTOP_JOIN_TIMEOUT_MS} from 'src/constants';
 import reducer from 'src/reducers';
+import {isMac} from 'src/shortcuts';
 import {userCameraOff, userCameraOn} from 'src/state/camera_on_ids/actions';
+import {unInitialized} from 'src/state/session/actions';
 import {PluginRegistry, Store} from 'src/types/mattermost-webapp';
 
 import Plugin from './index';
@@ -29,6 +36,13 @@ jest.mock('src/clients/call', () => ({
     ...jest.requireActual('src/clients/call'),
     __esModule: true,
     default: jest.fn(),
+}));
+
+jest.mock('src/actions', () => ({
+    ...jest.requireActual('src/actions'),
+    displayFreeTrial: jest.fn(() => ({type: 'mock/displayFreeTrial'})),
+    displayParticipantLimitReachedModal: jest.fn(() => ({type: 'mock/displayParticipantLimitReachedModal'})),
+    setClientConnecting: jest.fn((value: boolean, channelID?: string) => ({type: 'mock/setClientConnecting', value, channelID})),
 }));
 
 jest.mock('src/clients/rest', () => ({
@@ -122,10 +136,13 @@ describe('Plugin', () => {
         (RestClient.fetch as jest.Mock).mockResolvedValue([]);
     });
 
+    const originalWebappUtils = window.WebappUtils;
+
     afterEach(() => {
         plugin.uninitialize();
         delete window.callsClient;
         delete window.currentCallData;
+        window.WebappUtils = originalWebappUtils;
     });
 
     describe('camera events', () => {
@@ -219,6 +236,32 @@ describe('Plugin', () => {
             ]));
         });
 
+        const freshChannelsFetched = () => expect(RestClient.fetch).toHaveBeenCalledWith(expect.stringContaining('fresh=true'), expect.anything());
+
+        test('resets call state when no call is going or being joined', async () => {
+            const registry = makeRegistry();
+            const store = makeStore(makeState(false));
+            initializePlugin(plugin, registry, store);
+
+            reconnect(registry);
+
+            expect(store.dispatch).toHaveBeenCalledWith(unInitialized());
+            await waitFor(freshChannelsFetched);
+        });
+
+        test('keeps the connecting state of a join still in flight', async () => {
+            const state = makeState(false);
+            (state as unknown as {'plugins-com.mattermost.calls': {clientConnecting: boolean}})['plugins-com.mattermost.calls'].clientConnecting = true;
+            const registry = makeRegistry();
+            const store = makeStore(state);
+            initializePlugin(plugin, registry, store);
+
+            reconnect(registry);
+
+            expect(store.dispatch).not.toHaveBeenCalledWith(unInitialized());
+            await waitFor(freshChannelsFetched);
+        });
+
         test('re-syncs the popout call only on reconnect', async () => {
             const reSyncMuteAndHandState = jest.fn();
             window.opener = {callsClient: {channelID: CHANNEL_ID, reSyncMuteAndHandState, disconnect: jest.fn()}};
@@ -234,6 +277,283 @@ describe('Plugin', () => {
             reconnect(registry);
 
             await waitFor(() => expect(reSyncMuteAndHandState).toHaveBeenCalledTimes(1));
+        });
+    });
+
+    describe('Start call menu', () => {
+        const ICON = 0;
+        const LABELS = 1;
+        const START_CALL_ACTION = 2;
+        const MOBILE_ICON = 3;
+        const MOBILE_LABEL = 4;
+        const START_PHONE_CALL_ACTION = 5;
+        const GET_CALL_LINK = 6;
+        const CALL_SETTINGS_ACTION = 7;
+
+        const registeredArgs = (state = makeState(false)) => {
+            const registry = makeRegistry();
+            const store = makeStore(state);
+            initializePlugin(plugin, registry, store);
+            expect(registry.registerCallButtonAction).toHaveBeenCalledTimes(1);
+            return {args: registry.registerCallButtonAction.mock.calls[0], store};
+        };
+
+        test('registers positionally, with every core 12.4 argument', () => {
+            const {args} = registeredArgs();
+            expect(args).toHaveLength(8);
+            expect(args[ICON]).toBe(ChannelHeaderButton);
+            expect(args[LABELS]).toBe(ChannelHeaderDropdownButton);
+            expect(typeof args[START_CALL_ACTION]).toBe('function');
+            expect(typeof args[START_PHONE_CALL_ACTION]).toBe('function');
+            expect(typeof args[CALL_SETTINGS_ACTION]).toBe('function');
+            expect(typeof args[GET_CALL_LINK]).toBe('function');
+        });
+
+        test('passes the phone icon and the Start call text for mobile on servers before 12.4', () => {
+            const {args} = registeredArgs();
+            const Icon = args[MOBILE_ICON];
+            const DropdownText = args[MOBILE_LABEL];
+
+            const {container} = render(
+                <IntlProvider locale='en'>
+                    <Icon/>
+                    <DropdownText/>
+                </IntlProvider>,
+                {legacyRoot: true},
+            );
+
+            expect(container.querySelector('.icon-phone')).not.toBeNull();
+            expect(screen.getByText('Start call')).toBeDefined();
+        });
+
+        test('builds the call link from the current state', () => {
+            const state = makeState(false) as unknown as {entities: {teams: unknown}};
+            state.entities.teams = {currentTeamId: 'team-id', teams: {'team-id': {id: 'team-id', name: 'alpha'}}};
+            const {args} = registeredArgs(state as unknown as GlobalState);
+            const channel = {id: CHANNEL_ID, type: 'D', team_id: '', name: `${USER_ID}__other-id`};
+            expect(args[GET_CALL_LINK](channel)).toMatch(new RegExp(`/alpha/channels/${CHANNEL_ID}\\?join_call=true$`));
+        });
+
+        const makeFullCallState = (serverVersion = '12.4.0', currentChannelId = 'town-square-id') => {
+            const otherId = 'other-id';
+            const state = makeState(false);
+
+            // makeState builds fresh nested objects, so they can be filled in place.
+            const writable = state as unknown as {
+                entities: {users: {profiles: Record<string, unknown>}, channels: {currentChannelId: string}, general: {serverVersion: string}},
+                'plugins-com.mattermost.calls': {callsConfig: {MaxCallParticipants: number}, calls: unknown, sessions: unknown},
+            };
+            writable.entities.users.profiles[otherId] = {id: otherId};
+            writable.entities.channels.currentChannelId = currentChannelId;
+            writable.entities.general = {...writable.entities.general, serverVersion};
+            writable['plugins-com.mattermost.calls'].callsConfig.MaxCallParticipants = 1;
+            writable['plugins-com.mattermost.calls'].calls = {[CHANNEL_ID]: {ID: 'call-id', channelID: CHANNEL_ID, startAt: 1, ownerID: otherId, threadID: ''}};
+            writable['plugins-com.mattermost.calls'].sessions = {[CHANNEL_ID]: {s1: {session_id: 's1', user_id: otherId}}};
+            return state;
+        };
+
+        const startCall = async (state: ReturnType<typeof makeState>) => {
+            const registry = makeRegistry();
+            const store = makeStore(state);
+            initializePlugin(plugin, registry, store);
+
+            await registry.registerCallButtonAction.mock.calls[0][START_CALL_ACTION]({id: CHANNEL_ID, team_id: ''});
+            return store;
+        };
+
+        test('explains a join refused because the call is full, even when another channel is open', async () => {
+            const store = await startCall(makeFullCallState());
+
+            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('leaves a full call in the open channel to the header button tooltip before core 12.4', async () => {
+            const store = await startCall(makeFullCallState('12.3.0', CHANNEL_ID));
+
+            expect(store.dispatch).not.toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('offers the free trial from the full header button on Cloud Starter before core 12.4', async () => {
+            const state = makeFullCallState('12.3.0', CHANNEL_ID);
+            const writable = state as unknown as {
+                entities: {general: {license: Record<string, string>}},
+                'plugins-com.mattermost.calls': {callsConfig: {sku_short_name: string}},
+            };
+            writable.entities.general.license = {Cloud: 'true'};
+            writable['plugins-com.mattermost.calls'].callsConfig.sku_short_name = 'starter';
+
+            const store = await startCall(state);
+
+            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayFreeTrial'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('explains a full call in the open channel before core 12.4 when joined by the shortcut', async () => {
+            const store = makeStore(makeFullCallState('12.3.0', CHANNEL_ID));
+            initializePlugin(plugin, makeRegistry(), store);
+
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 's', code: 'KeyS', altKey: true, metaKey: isMac(), ctrlKey: !isMac()}));
+
+            await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'}));
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('explains a full call in another channel before core 12.4, as the profile popover joins one', async () => {
+            const store = await startCall(makeFullCallState('12.3.0'));
+
+            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        test('explains a full call in the open channel from core 12.4, which has no header button tooltip', async () => {
+            const store = await startCall(makeFullCallState('12.4.0', CHANNEL_ID));
+
+            expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
+        });
+
+        test('does nothing when already in the full call', async () => {
+            window.callsClient = {channelID: CHANNEL_ID, reSyncMuteAndHandState: jest.fn(), disconnect: jest.fn()} as unknown as CallClient;
+
+            const store = await startCall(makeFullCallState());
+
+            expect(store.dispatch).not.toHaveBeenCalledWith({type: 'mock/displayParticipantLimitReachedModal'});
+            expect(CallClient).not.toHaveBeenCalled();
+        });
+
+        describe('connecting', () => {
+            const connectingTo = {type: 'mock/setClientConnecting', value: true, channelID: CHANNEL_ID};
+            const stoppedConnecting = {type: 'mock/setClientConnecting', value: false, channelID: undefined};
+
+            // A call that has room, so starting it goes ahead.
+            const makeJoinableState = () => {
+                const state = makeFullCallState();
+                (state as unknown as {'plugins-com.mattermost.calls': {callsConfig: {MaxCallParticipants: number}}})['plugins-com.mattermost.calls'].callsConfig.MaxCallParticipants = 0;
+                return state;
+            };
+
+            afterEach(() => {
+                delete window.desktopAPI;
+                delete window.desktop;
+            });
+
+            test('stops when the call client fails to start', async () => {
+                (CallClient as unknown as jest.Mock).mockImplementation(() => {
+                    throw new Error('boom');
+                });
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting));
+                expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+            });
+
+            test('stops once the desktop app has joined the call', async () => {
+                const joinCall = jest.fn().mockResolvedValue({type: 'calls-joined-call', callID: CHANNEL_ID, sessionID: 'session-id'});
+                window.desktopAPI = {joinCall} as unknown as typeof window.desktopAPI;
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting));
+                expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+                expect(store.dispatch).toHaveBeenCalledWith(expect.objectContaining({data: {channel_id: CHANNEL_ID, session_id: 'session-id'}}));
+                expect(CallClient).not.toHaveBeenCalled();
+            });
+
+            test('stops when the desktop app fails to join the call', async () => {
+                window.desktopAPI = {joinCall: jest.fn().mockRejectedValue(new Error('boom'))} as unknown as typeof window.desktopAPI;
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting));
+                expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+            });
+
+            test('keeps connecting until a legacy desktop app reports the join', async () => {
+                window.desktop = {version: '5.4.0'} as unknown as typeof window.desktop;
+                const postMessage = jest.spyOn(window, 'postMessage').mockImplementation(() => {});
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type: 'calls-join-call'}), expect.anything()));
+                expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+                expect(store.dispatch).not.toHaveBeenCalledWith(stoppedConnecting);
+                postMessage.mockRestore();
+            });
+
+            describe('when a legacy desktop app does not answer', () => {
+                let postMessage: jest.SpyInstance;
+                let setTimeoutSpy: jest.SpyInstance;
+
+                beforeEach(() => {
+                    window.desktop = {version: '5.4.0'} as unknown as typeof window.desktop;
+                    postMessage = jest.spyOn(window, 'postMessage').mockImplementation(() => {});
+                    setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+                });
+
+                afterEach(() => {
+                    postMessage.mockRestore();
+                    setTimeoutSpy.mockRestore();
+                });
+
+                const startLegacyJoin = async () => {
+                    const store = await startCall(makeJoinableState());
+                    await waitFor(() => expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type: 'calls-join-call'}), expect.anything()));
+                    const index = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === LEGACY_DESKTOP_JOIN_TIMEOUT_MS);
+                    expect(index).toBeGreaterThanOrEqual(0);
+                    return {store, onTimeout: setTimeoutSpy.mock.calls[index][0] as () => void, timer: setTimeoutSpy.mock.results[index].value};
+                };
+
+                test('stops connecting once the join times out', async () => {
+                    const {store, onTimeout} = await startLegacyJoin();
+                    expect(store.dispatch).not.toHaveBeenCalledWith(stoppedConnecting);
+
+                    onTimeout();
+
+                    expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting);
+                });
+
+                test.each([
+                    ['reports the join', {type: 'calls-joined-call', message: {callID: CHANNEL_ID, sessionID: 'session-id'}}],
+                    ['reports an error', {type: 'calls-error', message: {err: 'client-error', errMsg: 'boom', callID: CHANNEL_ID}}],
+                ])('cancels the timeout once it %s', async (_, data) => {
+                    const clearTimeoutSpy = jest.spyOn(window, 'clearTimeout');
+                    const {timer} = await startLegacyJoin();
+
+                    window.dispatchEvent(new MessageEvent('message', {origin: window.origin, data}));
+
+                    expect(clearTimeoutSpy).toHaveBeenCalledWith(timer);
+                    clearTimeoutSpy.mockRestore();
+                });
+
+                // A join that timed out can still be answered once a join in another channel is pending.
+                test.each([
+                    ['reports the join', {type: 'calls-joined-call', message: {callID: 'other-channel-id', sessionID: 'session-id'}}],
+                    ['reports an error', {type: 'calls-error', message: {err: 'client-error', errMsg: 'boom', callID: 'other-channel-id'}}],
+                ])('keeps the pending join when it %s for another channel', async (_, data) => {
+                    const clearTimeoutSpy = jest.spyOn(window, 'clearTimeout');
+                    const {store, timer} = await startLegacyJoin();
+
+                    window.dispatchEvent(new MessageEvent('message', {origin: window.origin, data}));
+
+                    expect(clearTimeoutSpy).not.toHaveBeenCalledWith(timer);
+                    expect(store.dispatch).not.toHaveBeenCalledWith(stoppedConnecting);
+                    clearTimeoutSpy.mockRestore();
+                });
+            });
+        });
+
+        test('opens User Settings on the Calls tab', async () => {
+            const openUserSettings = jest.fn(() => ({type: 'open-user-settings'}));
+            window.WebappUtils = {openUserSettings} as unknown as typeof window.WebappUtils;
+            const {args, store} = registeredArgs();
+
+            args[CALL_SETTINGS_ACTION]();
+
+            const thunk = (store.dispatch.mock.lastCall as unknown[] | undefined)?.[0] as (dispatch: jest.Mock) => Promise<unknown>;
+            await thunk(jest.fn());
+            expect(openUserSettings).toHaveBeenCalledWith({activeTab: 'com.mattermost.calls', isContentProductSettings: true});
         });
     });
 
@@ -289,6 +609,41 @@ describe('Plugin', () => {
                 {title: 'calls-screen-sharing', component: ScreenSharingSettingsSection},
                 {title: 'calls-raise-hand', component: RaiseHandSettingsSection},
             ]);
+        });
+    });
+
+    describe('channel header menu action', () => {
+        const clickMenuAction = async () => {
+            const state = makeState(true);
+            const store = makeStore({
+                ...state,
+                entities: {...state.entities, channels: {...state.entities.channels, currentChannelId: CHANNEL_ID}},
+            } as GlobalState);
+            const registry = makeRegistry();
+            initializePlugin(plugin, registry, store);
+            (RestClient.fetch as jest.Mock).mockClear();
+            store.dispatch.mockClear();
+
+            await registry.registerChannelHeaderMenuAction.mock.calls[0][1]();
+            return store;
+        };
+
+        test.each([
+            ['a JSON response', {channel_id: CHANNEL_ID, enabled: false}],
+            ['a response the client could not parse', `{"channel_id":"${CHANNEL_ID}","enabled":false}\n`],
+        ])('stores the requested state from %s', async (_, response) => {
+            (RestClient.fetch as jest.Mock).mockResolvedValue(response);
+
+            const store = await clickMenuAction();
+
+            expect(RestClient.fetch).toHaveBeenCalledWith(expect.stringContaining(`/${CHANNEL_ID}`), {
+                method: 'post',
+                body: JSON.stringify({enabled: false}),
+            });
+            expect(store.dispatch).toHaveBeenCalledWith({
+                type: RECEIVED_CHANNEL_STATE,
+                data: {id: CHANNEL_ID, enabled: false},
+            });
         });
     });
 });

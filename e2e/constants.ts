@@ -17,3 +17,10 @@ export const userPrefix = 'calls-user';
 export const userPassword = 'U$er-sample-pass1';
 export const channelPrefix = 'calls';
 export const pluginID = 'com.mattermost.calls';
+
+// The channel header's call menu button in the webapp (12.4+), the left half when it is a split button.
+export const coreCallMenuButton = '#startCallMenuButton';
+
+// The channel header's button that starts or joins a call: the webapp's call menu button, or Calls' own button on
+// servers whose webapp predates the call menu.
+export const channelHeaderCallButton = `${coreCallMenuButton}, #calls-join-button`;

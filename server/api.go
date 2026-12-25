@@ -579,6 +579,7 @@ func (p *Plugin) handlePostCallsChannel(w http.ResponseWriter, r *http.Request) 
 		if res.Err != "" {
 			return
 		}
+		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(storedChannel); err != nil {
 			p.LogError(err.Error())
 		}
@@ -681,14 +682,12 @@ func (p *Plugin) handleGetLiveKitToken(w http.ResponseWriter, r *http.Request) {
 
 	var allowCamera bool
 	if cfg := p.getConfiguration(); requestingUserID != p.getBotID() && (cfg.dmVideoEnabled() || cfg.multiPartyVideoEnabled()) {
-		channel, appErr := p.API.GetChannel(requestingChannelID)
-		if appErr != nil {
-			p.LogError("failed to get channel", "err", appErr.Error(), "channel_id", requestingChannelID)
-			res.Err = "Internal server error"
-			res.Code = http.StatusInternalServerError
-			return
+		// If the channel lookup fails we fallback to issuing the token without camera permissions instead of failing.
+		if channel, appErr := p.API.GetChannel(requestingChannelID); appErr != nil {
+			p.LogWarn("failed to get channel, issuing token without camera", "err", appErr.Error(), "channel_id", requestingChannelID)
+		} else {
+			allowCamera = cfg.cameraAllowed(channel.Type, activeCall.Props.Type, p.licenseChecker.MultiPartyVideoAllowed())
 		}
-		allowCamera = cfg.cameraAllowed(channel.Type, activeCall.Props.Type, p.licenseChecker.MultiPartyVideoAllowed())
 	}
 
 	token, lkURL, err := p.mintLiveKitToken(requestingUserID, requestingChannelID, requestingSessionID, allowCamera)

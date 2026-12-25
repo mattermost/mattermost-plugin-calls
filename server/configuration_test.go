@@ -200,24 +200,24 @@ func TestGetClientConfig(t *testing.T) {
 	require.Equal(t, p.getConfiguration().AllowEnableCalls, clientCfg.AllowEnableCalls)
 	require.Equal(t, model.NewPointer(false), clientCfg.DefaultEnabled)
 	require.Equal(t, p.getConfiguration().DefaultEnabled, clientCfg.DefaultEnabled)
-	require.Equal(t, model.NewPointer(false), clientCfg.EnableDMVideo)
+	require.Equal(t, model.NewPointer(true), clientCfg.EnableDMVideo)
 	require.Equal(t, model.NewPointer(false), clientCfg.EnableMultiPartyVideo)
 
 	*p.configuration.AllowEnableCalls = false
 	*p.configuration.DefaultEnabled = true
-	*p.configuration.EnableDMVideo = true
+	*p.configuration.EnableDMVideo = false
 	*p.configuration.EnableMultiPartyVideo = true
 	clientCfg = p.getClientConfig(p.getConfiguration())
 	require.Equal(t, true, *clientCfg.AllowEnableCalls)
 	require.Equal(t, p.getConfiguration().DefaultEnabled, clientCfg.DefaultEnabled)
-	require.Equal(t, model.NewPointer(true), clientCfg.EnableDMVideo)
+	require.Equal(t, model.NewPointer(false), clientCfg.EnableDMVideo)
 	require.Equal(t, model.NewPointer(true), clientCfg.EnableMultiPartyVideo)
 
 	// Clone copies the value rather than sharing the pointer.
 	cloned := p.getConfiguration().Clone()
-	require.Equal(t, model.NewPointer(true), cloned.EnableDMVideo)
-	*cloned.EnableDMVideo = false
-	require.True(t, *p.configuration.EnableDMVideo)
+	require.Equal(t, model.NewPointer(false), cloned.EnableDMVideo)
+	*cloned.EnableDMVideo = true
+	require.False(t, *p.configuration.EnableDMVideo)
 	require.Equal(t, model.NewPointer(true), cloned.EnableMultiPartyVideo)
 	*cloned.EnableMultiPartyVideo = false
 	require.True(t, *p.configuration.EnableMultiPartyVideo)

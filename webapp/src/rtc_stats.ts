@@ -1,10 +1,11 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// Vendored from @mattermost/calls-common (src/rtc_stats.ts). calls-common is
-// being deprecated; this parses a standard W3C RTCStatsReport into the plugin's
-// RTCStats shape (see src/types/webrtc.ts). Kept byte-for-byte equivalent so the
-// `--- Call Stats ---` log output matches the legacy v1 client.
+// Originally vendored from @mattermost/calls-common (src/rtc_stats.ts). Parses a
+// standard W3C RTCStatsReport into the plugin's RTCStats shape (see
+// src/types/webrtc.ts), which is what the `--- Call Stats ---` log block holds.
+// Video streams also carry resolution, frame rate and quality fields; audio
+// entries keep the original field list.
 
 import {ICEStats, RTCCandidatePairStats, RTCStats, SSRCStats} from 'src/types/webrtc';
 
@@ -24,6 +25,14 @@ export function newRTCLocalInboundStats(report: any) {
         pliCount: report.pliCount,
         jitter: report.jitter,
         jitterBufferDelay: report.jitterBufferDelay,
+        ...(report.kind === 'video' ? {
+            frameWidth: report.frameWidth,
+            frameHeight: report.frameHeight,
+            framesPerSecond: report.framesPerSecond,
+            framesDropped: report.framesDropped,
+            freezeCount: report.freezeCount,
+            totalFreezesDuration: report.totalFreezesDuration,
+        } : {}),
     };
 }
 
@@ -41,6 +50,14 @@ export function newRTCLocalOutboundStats(report: any) {
         nackCount: report.nackCount,
         pliCount: report.pliCount,
         targetBitrate: report.targetBitrate,
+        ...(report.kind === 'video' ? {
+            rid: report.rid,
+            frameWidth: report.frameWidth,
+            frameHeight: report.frameHeight,
+            framesPerSecond: report.framesPerSecond,
+            qualityLimitationReason: report.qualityLimitationReason,
+            qualityLimitationResolutionChanges: report.qualityLimitationResolutionChanges,
+        } : {}),
     };
 }
 
