@@ -93,6 +93,7 @@ import {
     shareAudioWithScreen,
     untranslatable,
 } from 'src/utils';
+import {CallAlertPatches, withAlerts} from 'src/utils/call_alerts';
 import {serverDismissedAt} from 'src/utils/clock_skew';
 import {CallAlertID, CAMERA_ALERT_IDS, CAMERA_ERROR_ALERT_IDS, isVideoMode, showCameras} from 'src/video_mode';
 import styled, {createGlobalStyle, css} from 'styled-components';
@@ -411,17 +412,12 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }
     }
 
+    setAlerts = (patches: CallAlertPatches) => {
+        this.setState((prevState) => ({alerts: withAlerts(prevState.alerts, patches)}));
+    };
+
     setMissingScreenPermissions = (missing: boolean, forward?: boolean) => {
-        this.setState({
-            alerts: {
-                ...this.state.alerts,
-                missingScreenPermissions: {
-                    ...this.state.alerts.missingScreenPermissions,
-                    active: missing,
-                    show: missing,
-                },
-            },
-        });
+        this.setAlerts({missingScreenPermissions: {active: missing, show: missing}});
 
         if (forward && window.opener?.callActions?.setMissingScreenPermissions) {
             window.opener.callActions.setMissingScreenPermissions(missing);
@@ -501,20 +497,15 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
     };
 
     setAudioDevices = (devices: MediaDevices) => {
-        this.setState({
+        this.setState((prevState) => ({
             audioInputs: devices.inputs,
             audioOutputs: devices.outputs,
-            currentAudioInputDevice: getCallsClient()?.currentAudioInputDevice ?? this.state.currentAudioInputDevice,
-            currentAudioOutputDevice: getCallsClient()?.currentAudioOutputDevice ?? this.state.currentAudioOutputDevice,
-            alerts: {
-                ...this.state.alerts,
-                missingAudioInput: {
-                    ...this.state.alerts.missingAudioInput,
-                    active: devices.inputs.length === 0,
-                    show: devices.inputs.length === 0,
-                },
-            },
-        });
+            currentAudioInputDevice: getCallsClient()?.currentAudioInputDevice ?? prevState.currentAudioInputDevice,
+            currentAudioOutputDevice: getCallsClient()?.currentAudioOutputDevice ?? prevState.currentAudioOutputDevice,
+        }));
+
+        const missing = devices.inputs.length === 0;
+        this.setAlerts({missingAudioInput: {active: missing, show: missing}});
     };
 
     onLeaveMenuOpen = (open: boolean) => {
@@ -598,14 +589,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
     // Only the newest camera error shows, and all of them clear once the camera turns on.
     setCameraErrorAlert = (alertID: CallAlertID | null) => {
-        this.setState((prevState) => {
-            const alerts = {...prevState.alerts};
-            CAMERA_ALERT_IDS.forEach((id) => {
-                const show = id === alertID;
-                alerts[id] = {active: show, show};
-            });
-            return {alerts};
-        });
+        this.setAlerts(Object.fromEntries(CAMERA_ALERT_IDS.map((id) => [id, {active: id === alertID, show: id === alertID}])));
     };
 
     rearmConnectionNoticeWhenStable = () => {
@@ -840,34 +824,18 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         }));
 
         onClient(CALL_EVENT.DEVICE_FALLBACK, (device: MediaDeviceInfo) => {
+            const fallback = {
+                active: true,
+                show: true,
+                args: {
+                    deviceLabel: device.label,
+                    i: (text: React.ReactNode) => <i>{text}</i>,
+                },
+            };
             if (device.kind === 'audioinput') {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        audioInputDeviceFallback: {
-                            active: true,
-                            show: true,
-                            args: {
-                                deviceLabel: device.label,
-                                i: (text: React.ReactNode) => <i>{text}</i>,
-                            },
-                        },
-                    },
-                });
+                this.setAlerts({audioInputDeviceFallback: fallback});
             } else if (device.kind === 'audiooutput') {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        audioOutputDeviceFallback: {
-                            active: true,
-                            show: true,
-                            args: {
-                                deviceLabel: device.label,
-                                i: (text: React.ReactNode) => <i>{text}</i>,
-                            },
-                        },
-                    },
-                });
+                this.setAlerts({audioOutputDeviceFallback: fallback});
             }
         });
 
@@ -882,28 +850,12 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         });
         onClient(CALL_EVENT.ERROR, (err: Error) => {
             if (err?.message === AudioInputPermissionsErr.message) {
-                this.setState({
-                    alerts: {
-                        ...this.state.alerts,
-                        missingAudioInputPermissions: {
-                            active: true,
-                            show: true,
-                        },
-                    },
-                });
+                this.setAlerts({missingAudioInputPermissions: {active: true, show: true}});
             }
         });
 
         onClient(CALL_EVENT.INIT_AUDIO, () => {
-            this.setState({
-                alerts: {
-                    ...this.state.alerts,
-                    missingAudioInputPermissions: {
-                        active: false,
-                        show: false,
-                    },
-                },
-            });
+            this.setAlerts({missingAudioInputPermissions: {active: false, show: false}});
         });
         this.setAudioDevices(callsClient.getAudioDevices());
 
@@ -912,16 +864,9 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         // eslint-disable-next-line react/no-did-mount-set-state
         this.setState({
             micStatus: callsClient.getMicStatus(),
-            alerts: {
-                ...this.state.alerts,
-                missingAudioInputPermissions: {
-                    ...this.state.alerts.missingAudioInputPermissions,
-                    active: false,
-                    show: false,
-                },
-            },
             screenTrack,
         });
+        this.setAlerts({missingAudioInputPermissions: {active: false, show: false}});
 
         if (window.opener) {
             // core styling for rhs in expanded window
@@ -1039,15 +984,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             return;
         }
 
-        this.setState((prevState) => ({
-            alerts: {
-                ...prevState.alerts,
-                [alertID]: {
-                    ...prevState.alerts[alertID],
-                    show: false,
-                },
-            },
-        }));
+        this.setAlerts({[alertID]: {show: false}});
     };
 
     // In the call window, permission, device and network warnings sit in the header,
