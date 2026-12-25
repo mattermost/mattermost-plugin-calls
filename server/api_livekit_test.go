@@ -502,6 +502,45 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 		}
 	})
 
+	t.Run("channel lookup failure issues a token without camera", func(t *testing.T) {
+		p, mockAPI, _ := setupPlugin(t)
+		apiRouter := p.newAPIRouter()
+
+		userID := model.NewId()
+		channelID := model.NewId()
+		sessionID := model.NewId()
+
+		setLiveKitConfig(p)
+		p.configuration.EnableDMVideo = model.NewPointer(true)
+		callID := createActiveCall(t, p, channelID)
+		createCallSession(t, p, sessionID, userID, callID)
+
+		mockAPI.On("HasPermissionToChannel", userID, channelID, model.PermissionReadChannel).Return(true).Once()
+		mockAPI.On("GetUser", userID).Return(&model.User{Id: userID}, nil).Once()
+		mockAPI.On("GetChannel", channelID).Return(nil, &model.AppError{Message: "boom"}).Once()
+		mockAPI.On("LogWarn", "failed to get channel, issuing token without camera",
+			"origin", mock.AnythingOfType("string"), "err", mock.AnythingOfType("string"), "channel_id", channelID).Once()
+
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", fmt.Sprintf("/livekit-token?channel_id=%s&session_id=%s", channelID, sessionID), nil)
+		r.Header.Set("Mattermost-User-Id", userID)
+		apiRouter.ServeHTTP(w, r)
+
+		resp := w.Result()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var tokenResp map[string]string
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&tokenResp))
+		verifier, err := auth.ParseAPIToken(tokenResp["token"])
+		require.NoError(t, err)
+		_, claims, err := verifier.Verify(testLiveKitAPISecret)
+		require.NoError(t, err)
+		require.False(t, claims.Video.GetCanPublishSource(livekit.TrackSource_CAMERA))
+		require.True(t, claims.Video.GetCanPublishSource(livekit.TrackSource_MICROPHONE))
+		mockAPI.AssertNumberOfCalls(t, "GetChannel", 1)
+		mockAPI.AssertNumberOfCalls(t, "LogWarn", 1)
+	})
+
 	t.Run("unauthenticated", func(t *testing.T) {
 		p, _, _ := setupPlugin(t)
 		apiRouter := p.newAPIRouter()
