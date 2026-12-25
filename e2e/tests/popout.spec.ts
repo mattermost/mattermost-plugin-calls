@@ -320,11 +320,8 @@ test.describe('popout window - reactions', {tag: '@livekit'}, () => {
             context.waitForEvent('page'),
             page.click('#calls-widget-expand-button'),
         ]);
-        await expect(popOut.locator('#calls-popout-emoji-picker-button')).toBeVisible();
+        await expect(popOut.locator('#calls-popout-raise-hand-button')).toBeVisible();
 
-        await popOut.locator('#calls-popout-emoji-picker-button').click();
-
-        await expect(popOut.getByTestId('raise-hand-button')).toBeVisible();
         await popOut.getByTestId('raise-hand-button').click();
         await expect(popOut.getByTestId('lower-hand-button')).toBeVisible();
         await popOut.getByTestId('lower-hand-button').click();

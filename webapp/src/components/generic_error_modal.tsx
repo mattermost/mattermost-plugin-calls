@@ -3,7 +3,7 @@
 
 import React, {ComponentProps} from 'react';
 import {ModalHeader} from 'react-bootstrap';
-import {MessageDescriptor, useIntl} from 'react-intl';
+import {MessageDescriptor, PrimitiveType, useIntl} from 'react-intl';
 import GenericModal from 'src/components/generic_modal';
 import styled from 'styled-components';
 
@@ -11,6 +11,7 @@ type CustomProps = {
     title: MessageDescriptor,
     message: MessageDescriptor,
     confirmText?: MessageDescriptor,
+    messageValues?: Record<string, PrimitiveType>,
 };
 
 type Props = Partial<ComponentProps<typeof GenericModal>> & CustomProps;
@@ -36,7 +37,7 @@ export const GenericErrorModal = (modalProps: Props) => {
             }}
         >
             <ColumnContainer>
-                {formatMessage(modalProps.message)}
+                {formatMessage(modalProps.message, modalProps.messageValues)}
             </ColumnContainer>
         </StyledGenericModal>
     );

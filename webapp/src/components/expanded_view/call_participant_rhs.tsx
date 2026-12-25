@@ -2,6 +2,7 @@
 // See LICENSE.txt for license information.
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
 import {UserProfile} from '@mattermost/types/users';
 import {Client4} from 'mattermost-redux/client';
 import React, {CSSProperties} from 'react';
@@ -12,7 +13,6 @@ import DotMenu, {DotMenuButton} from 'src/components/dot_menu/dot_menu';
 import {Emoji} from 'src/components/emoji/emoji';
 import {StyledDropdownMenu} from 'src/components/expanded_view/styled_components';
 import {HostControlsMenu} from 'src/components/host_controls_menu';
-import HandEmoji from 'src/components/icons/hand';
 import MutedIcon from 'src/components/icons/muted_icon';
 import ScreenIcon from 'src/components/icons/screen_icon';
 import {ThreeDotsButton} from 'src/components/icons/three_dots';
@@ -115,12 +115,9 @@ const CallParticipantRHS = ({session, profile, isYou, isHost, iAmHost, isSharing
                     </div>
                 }
                 {isHandRaised &&
-                    <HandEmoji
-                        style={{
-                            fill: 'var(--away-indicator)',
-                            width: '16px',
-                            height: '16px',
-                        }}
+                    <HandRightIcon
+                        size={16}
+                        color='var(--away-indicator)'
                     />
                 }
 
