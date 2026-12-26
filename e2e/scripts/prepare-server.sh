@@ -149,17 +149,23 @@ timeout --foreground 90s bash -c "until docker run --rm --quiet --name ${COMPOSE
 # Fails unless the container runs the given image and the image matches the
 # FIPS pattern. docker-compose.yaml falls back to public images when an IMAGE_*
 # variable is unset, so the FIPS job would otherwise pass without FIPS images.
+# Every image is checked before failing, and an image set by tag alone prints
+# the digest it pulled, so a version bump can pin all its digests from one run.
+fips_check_failed=false
 function check_fips_image {
 	local container image=$2 pattern=$3
 	container=$(docker inspect --format '{{.Name}}' "$1")
 	container=${container#/}
 	if [[ "${image}" != ${pattern} ]]; then
 		echo "${container}: '${image}' is not a FIPS image, want ${pattern}"
-		exit 1
+		echo "${container}: pulled digests: $(docker image inspect --format '{{join .RepoDigests " "}}' "${image}" 2>/dev/null)"
+		fips_check_failed=true
+		return
 	fi
 	if [[ "$(docker inspect --format '{{.Image}}' "${container}")" != "$(docker image inspect --format '{{.Id}}' "${image}")" ]]; then
 		echo "${container} is not running ${image}"
-		exit 1
+		fips_check_failed=true
+		return
 	fi
 	echo "${container} runs ${image}"
 }
@@ -170,4 +176,7 @@ if [[ "${EXPECT_FIPS}" == "true" ]]; then
 	check_fips_image "$(docker compose -f ${DOCKER_COMPOSE_FILE} ps -q redis)" "${IMAGE_REDIS:-}" 'cgr.dev/mattermost.com/redis-fips:*@sha256:*'
 	check_fips_image "${CONTAINER_SERVER}1" "${IMAGE_SERVER}" 'mattermostdevelopment/mattermost-enterprise-fips-edition:*'
 	check_fips_image "${CONTAINER_SERVER}2" "${IMAGE_SERVER}" 'mattermostdevelopment/mattermost-enterprise-fips-edition:*'
+	if [[ "${fips_check_failed}" == "true" ]]; then
+		exit 1
+	fi
 fi
