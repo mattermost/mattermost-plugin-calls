@@ -43,7 +43,7 @@
     "@babel/preset-react": "7.29.17",
     "@babel/preset-typescript": "7.29.17",
     "@formatjs/cli": "6.23.8",
-    "@mattermost/desktop-api": "5.10.0-1",
+    "@mattermost/desktop-api": "6.3.0-2",
     "@mattermost/eslint-plugin": "1.1.0-0",
     "@mattermost/types": "11.8.0",
     "@testing-library/dom": "10.4.2",
