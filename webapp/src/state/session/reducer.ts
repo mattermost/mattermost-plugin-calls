@@ -17,7 +17,6 @@ import {
     USER_REACTED,
     USER_REACTED_TIMEOUT,
     USER_UNMUTED,
-    USERS_VOICE_ACTIVITY_CHANGED,
 } from './action_types';
 import {Actions} from './actions';
 
@@ -75,48 +74,9 @@ export const reducer: Reducer<State, Actions> = (initialState = emptyState, acti
                     session_id: action.data.session_id,
                     user_id: action.data.userID,
                     unmuted: false,
-                    voice: false,
                     raised_hand: 0,
                 },
             },
-        };
-    }
-
-    case USERS_VOICE_ACTIVITY_CHANGED: {
-        const allSessions = initialState[action.data.channelID];
-
-        if (!allSessions) {
-            return initialState;
-        }
-
-        // With this flag we avoid creating a new state object if no changes are made
-        let stateChanged = false;
-
-        const nextState: State[Channel['id']] = {};
-
-        // Walk every session in the channel — sessions present in the active-speakers list
-        // get voice: true, sessions absent from it get voice: false.
-        for (const sessionID of Object.keys(allSessions)) {
-            const currentSession = allSessions[sessionID];
-            const isSessionInActiveSpeakersList = action.data.session_ids.includes(sessionID);
-
-            // If the voice flag already matches the new speaking state, reuse the existing session object reference.
-            if (currentSession.voice === isSessionInActiveSpeakersList) {
-                nextState[sessionID] = currentSession;
-            } else {
-                // Else, voice flag flipped — create a new session object with the updated value.
-                nextState[sessionID] = {...currentSession, voice: isSessionInActiveSpeakersList};
-                stateChanged = true;
-            }
-        }
-
-        if (!stateChanged) {
-            return initialState;
-        }
-
-        return {
-            ...initialState,
-            [action.data.channelID]: nextState,
         };
     }
 

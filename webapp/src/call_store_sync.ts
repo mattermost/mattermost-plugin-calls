@@ -9,9 +9,15 @@ import {applyCallHostChanged} from 'src/host_change';
 import {trackSIPCallStatus} from 'src/phone_call';
 import {applyScreenSharingChanged} from 'src/screen_sharing';
 import {getCallIDForChannel} from 'src/selectors';
+import {trackFeaturedSpeaker} from 'src/speaking/track_featured_speaker';
+import {trackSpeaking} from 'src/speaking/track_speaking';
 import {userCameraChanged} from 'src/state/camera_on_ids/actions';
 import {localSessionReconnected, localSessionReconnecting, sessionConnectionQualityChanged} from 'src/state/connection_quality/actions';
-import {userLoweredHand, userMuted, userRaisedHand, usersVoiceActivityChanged, userUnmuted} from 'src/state/session/actions';
+import {featuredSpeakerChanged} from 'src/state/featured_speaker/actions';
+import {userLoweredHand, userMuted, userRaisedHand, userUnmuted} from 'src/state/session/actions';
+import {sessionsInCalls} from 'src/state/session/selectors';
+import {sessionStartedSpeaking, sessionStoppedSpeaking} from 'src/state/speaking_ids/actions';
+import {speakingIdsInChannel} from 'src/state/speaking_ids/selectors';
 import {Store} from 'src/types/mattermost-webapp';
 import {PhoneCallState} from 'src/types/types';
 import {applyCallJobState, dispatchCaption, dispatchReaction} from 'src/websocket_handlers';
@@ -59,14 +65,43 @@ export function syncCallClientToStore(client: CallClient, store: Pick<Store, 'di
     });
 
     if (roomState) {
-        listen(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, (sessionIDs: string[], userIDs: string[]) => {
-            store.dispatch(usersVoiceActivityChanged(channelID(), sessionIDs, userIDs));
+        const isUnmuted = (session: string) => Boolean(sessionsInCalls(store.getState())[channelID()]?.[session]?.unmuted);
+        const featured = trackFeaturedSpeaker({
+            canFeature: isUnmuted,
+            speakingIDs: () => speakingIdsInChannel(store.getState(), channelID()),
+            onChange: (session) => store.dispatch(featuredSpeakerChanged(channelID(), session)),
+        });
+        const speaking = trackSpeaking({
+            isMuted: (session) => !isUnmuted(session),
+            onStart: (session) => {
+                store.dispatch(sessionStartedSpeaking(channelID(), session));
+                featured.speakingChanged();
+            },
+            onStop: (session) => {
+                store.dispatch(sessionStoppedSpeaking(channelID(), session));
+                featured.speakingChanged();
+            },
+        });
+        unsubscribers.push(speaking.stop, featured.stop);
+
+        // The featured speaker sees the new order before anyone in it starts speaking, so it picks from it.
+        listen(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, (sessionIDs: string[]) => {
+            featured.heard(sessionIDs);
+            speaking.heard(sessionIDs);
+        });
+
+        // The store ends speaking on mute and leave itself; the trackers only have to catch up.
+        listen(CALL_EVENT.MUTE, (session: string) => {
+            speaking.forget(session);
+            featured.speakingChanged();
         });
         listen(CALL_EVENT.USER_JOINED, (session: string, userID: string, isFromInitialSync?: boolean) => {
             store.dispatch(joinUser(channelID(), userID, session, Boolean(isFromInitialSync)));
         });
         listen(CALL_EVENT.USER_LEFT, (session: string, userID: string) => {
+            speaking.forget(session);
             store.dispatch(leaveUser(channelID(), userID, session));
+            featured.left(session);
         });
         listen(CALL_EVENT.RAISE_HAND, (session: string, userID: string, raisedHandTimestamp: number) => {
             store.dispatch(userRaisedHand(channelID(), session, userID, raisedHandTimestamp));

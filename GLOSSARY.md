@@ -33,3 +33,13 @@ _Avoid_: Call button dropdown, header button
 **Call link**:
 A URL that opens a channel and joins the call in it. It names the channel, never the other user. A DM or GM link goes through the team the copier is viewing, as `/call link` does, so it works for anyone who is a member of that team.
 _Avoid_: Join link, invite link
+
+## Speaking
+
+**Speaking**:
+A **Session** is speaking from the moment LiveKit hears it until it has been quiet for a short hold, so brief pauses between words don't count as stopping. Muting or leaving the call ends it at once, with no hold. Only the microphone counts: sound from a shared screen never makes anyone speaking. Every speaking cue on every surface (tile rings, participant lists, the widget's top bar, the recording) uses this one rule.
+_Avoid_: Voice, voice activity, talking (for the state)
+
+**Featured speaker**:
+The one **Session** a call shows as "the speaker", always someone who is **Speaking** when they become it. When the featured speaker stops speaking, the loudest person still speaking takes over at once; while they are still speaking, someone else takes over only after being the loudest for a short while without a break, so coughs and short interjections don't move it. With nobody speaking, it stays with the last featured speaker. The widget's top bar and the recording name the featured speaker only while they are **Speaking**, so they say no one is talking exactly when nobody is, and that can be you. A video stage leaves you out unless you are alone, and keeps showing its featured speaker through silence.
+_Avoid_: Active speaker, dominant speaker, loudest speaker

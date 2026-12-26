@@ -18,7 +18,6 @@ import {
     USER_REACTED,
     USER_REACTED_TIMEOUT,
     USER_UNMUTED,
-    USERS_VOICE_ACTIVITY_CHANGED,
 } from './action_types';
 
 export const unInitialized = () => ({
@@ -45,16 +44,6 @@ export const userJoined = (channelID: Channel['id'], sessionID: string, userID: 
     },
 });
 export type ActionUserJoined = ReturnType<typeof userJoined>
-
-export const usersVoiceActivityChanged = (channelID: Channel['id'], sessionIDs: string[], userIDs: string[]) => ({
-    type: USERS_VOICE_ACTIVITY_CHANGED,
-    data: {
-        channelID,
-        session_ids: sessionIDs,
-        userIDs,
-    },
-});
-export type ActionUsersVoiceActivityChanged = ReturnType<typeof usersVoiceActivityChanged>
 
 export const userMuted = (channelID: Channel['id'], sessionID: string, userID: string) => ({
     type: USER_MUTED,
@@ -151,7 +140,6 @@ export type Actions =
   | ActionUnInitialized
   | ActionSessionsReceived
   | ActionUserJoined
-  | ActionUsersVoiceActivityChanged
   | ActionUserMuted
   | ActionUserUnmuted
   | ActionUserRaisedHand

@@ -8,7 +8,7 @@ import {Client4} from 'mattermost-redux/client';
 import React from 'react';
 import Avatar from 'src/components/avatar/avatar';
 
-import {getActiveSpeakerProfile} from './active_speaker';
+import {useSpeakerProfile} from './speaker_profile';
 
 interface ParticipantAvatarProps {
     profile?: UserProfile | null;
@@ -49,6 +49,6 @@ interface SpeakerAvatarProps {
 }
 
 export function SpeakerAvatar(props: SpeakerAvatarProps) {
-    const activeSpeakerProfile = getActiveSpeakerProfile(props.sessions, props.profiles);
-    return <ParticipantAvatar profile={activeSpeakerProfile}/>;
+    const speakerProfile = useSpeakerProfile(props.sessions, props.profiles);
+    return <ParticipantAvatar profile={speakerProfile}/>;
 }

@@ -3,10 +3,12 @@
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
 import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
+import {GlobalState} from '@mattermost/types/store';
 import {UserProfile} from '@mattermost/types/users';
 import {Client4} from 'mattermost-redux/client';
 import React, {CSSProperties} from 'react';
 import {useIntl} from 'react-intl';
+import {useSelector} from 'react-redux';
 import Avatar from 'src/components/avatar/avatar';
 import {HostBadge} from 'src/components/badge';
 import DotMenu, {DotMenuButton} from 'src/components/dot_menu/dot_menu';
@@ -18,6 +20,7 @@ import ScreenIcon from 'src/components/icons/screen_icon';
 import {ThreeDotsButton} from 'src/components/icons/three_dots';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
 import {useHostControls} from 'src/components/use_host_controls';
+import {isSpeakingForSession} from 'src/state/speaking_ids/selectors';
 import {getUserDisplayName} from 'src/utils';
 import styled, {css} from 'styled-components';
 
@@ -37,7 +40,7 @@ const CallParticipantRHS = ({session, profile, isYou, isHost, iAmHost, isSharing
     const {hoverOn, hoverOff, onOpenChange, showHostControls} = useHostControls(isYou, isHost, iAmHost);
 
     const isMuted = !session.unmuted;
-    const isSpeaking = Boolean(session.voice);
+    const isSpeaking = useSelector((state: GlobalState) => isSpeakingForSession(state, session.session_id));
     const isHandRaised = Boolean(session.raised_hand > 0);
     let youStyle: CSSProperties = {color: 'rgba(var(--center-channel-color-rgb), 0.56)'};
     if (isYou && isHost) {
