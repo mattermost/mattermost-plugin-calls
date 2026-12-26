@@ -38,7 +38,7 @@ services:
   livekit:
     # The FIPS e2e job overrides the LiveKit, Redis and SIP images with
     # Chainguard FIPS builds.
-    image: ${IMAGE_LIVEKIT:-livekit/livekit-server:v1.14.0}
+    image: ${IMAGE_LIVEKIT:-livekit/livekit-server:v1.14.1}
     restart: on-failure
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml
@@ -72,7 +72,7 @@ services:
   # LiveKit SIP bridge. Shares the dev compose's config (../../dev/livekit-sip.yaml) so the
   # two paths can't drift; the smoke test drives it via the LiveKit SIP API.
   livekit-sip:
-    image: ${IMAGE_LIVEKIT_SIP:-livekit/sip:v1.20.0}
+    image: ${IMAGE_LIVEKIT_SIP:-livekit/sip:v1.30.0}
     restart: on-failure
     # Chainguard's entrypoint already passes --config=/sip/config.yaml, so the
     # config is mounted there for both images.

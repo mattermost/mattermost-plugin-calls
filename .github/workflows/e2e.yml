@@ -248,8 +248,8 @@ jobs:
     env:
       EXPECT_FIPS: true
       # Chainguard FIPS builds of the compose services.
-      IMAGE_LIVEKIT: cgr.dev/mattermost.com/livekit-server-fips:1.14.0@sha256:808095a28697ede5d828f4c870c7c8029b7a596ece378368e989d4fa35bc93a2
-      IMAGE_LIVEKIT_SIP: cgr.dev/mattermost.com/livekit-sip-fips:1.20.0@sha256:c4f0084fac602adcbae01056fa075c0abe6eeab84d4b79d91df497f6fdfc1d0c
+      IMAGE_LIVEKIT: cgr.dev/mattermost.com/livekit-server-fips:1.14.1
+      IMAGE_LIVEKIT_SIP: cgr.dev/mattermost.com/livekit-sip-fips:1.30.0
       IMAGE_REDIS: cgr.dev/mattermost.com/redis-fips:8.12.2@sha256:c460ad9719ae787206785f58d7912ede20be58d42cb851c998cefc61b6364354
       COMPOSE_PROJECT_NAME: e2e_tests
       DOCKER_NETWORK: e2e_tests

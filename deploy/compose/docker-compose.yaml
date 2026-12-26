@@ -16,7 +16,7 @@
 
 services:
   livekit:
-    image: livekit/livekit-server:v1.14.0
+    image: livekit/livekit-server:v1.14.1
     restart: unless-stopped
     command: --config /etc/livekit.yaml
     ports:
@@ -65,7 +65,7 @@ services:
   # The RTP range must be reachable by your SIP provider (UDP, both directions).
   # Outbound-only dialing does not need 5060 open to the internet.
   livekit-sip:
-    image: livekit/sip:v1.20.0
+    image: livekit/sip:v1.30.0
     profiles: ["sip"]
     restart: unless-stopped
     command: --config /etc/sip.yaml
