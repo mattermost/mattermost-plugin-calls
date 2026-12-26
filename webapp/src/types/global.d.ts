@@ -46,10 +46,4 @@ declare global {
 
         registerPlugin(id: string, plugin: unknown): void,
     }
-
-    interface HTMLVideoElement {
-        webkitRequestFullscreen: () => void,
-        msRequestFullscreen: () => void,
-        mozRequestFullscreen: () => void,
-    }
 }
