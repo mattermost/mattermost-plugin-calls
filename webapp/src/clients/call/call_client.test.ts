@@ -353,6 +353,19 @@ describe('CallClient', () => {
             expect(errorListener).not.toHaveBeenCalled();
             expect(client.isConnected).toBe(false);
         });
+
+        // LiveKit disconnects the room before rejecting when it can't reach the server.
+        test('emits ERROR when the connection fails and LiveKit disconnects the room', async () => {
+            mockRoom.connect.mockImplementationOnce(async () => {
+                mockRoom.fire(RoomEvent.Disconnected, DisconnectReason.UNKNOWN_REASON);
+                throw new Error('could not establish signal connection');
+            });
+            const errorListener = jest.fn();
+            client.on(CALL_EVENT.ERROR, errorListener);
+
+            await expect(client.connect({channelID: 'test-channel'})).rejects.toThrow('could not establish signal connection');
+            expect(errorListener).toHaveBeenCalledWith(expect.any(Error));
+        });
     });
 
     describe('isConnected / isDisconnected getters', () => {
