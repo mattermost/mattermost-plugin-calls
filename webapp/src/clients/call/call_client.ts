@@ -439,6 +439,13 @@ export default class CallClient extends EventEmitter {
                 return;
             }
 
+            // The room went away mid-connect, e.g. the server deleted it when the call ended, and the
+            // DISCONNECTED handlers have already cleaned up. That isn't a failed join.
+            if (this.disconnected) {
+                logDebug('CallClient: connect aborted by room disconnect (during room.connect)');
+                return;
+            }
+
             logErr('CallClient: room connection error', err);
             this.roomConnected = false;
             this.connectPayload = null;

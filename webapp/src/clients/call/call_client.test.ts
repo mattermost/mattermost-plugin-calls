@@ -336,6 +336,23 @@ describe('CallClient', () => {
             expect(errorListener).toHaveBeenCalledWith(expect.any(Error));
             expect((client as unknown as {room: unknown}).room).toBeNull();
         });
+
+        // A phone call the other side refuses ends on the server while the caller is still connecting.
+        test('resolves without ERROR when the room is deleted while connecting', async () => {
+            mockRoom.connect.mockImplementationOnce(async () => {
+                mockRoom.fire(RoomEvent.Disconnected, DisconnectReason.ROOM_DELETED);
+                throw new Error('room connection has been cancelled');
+            });
+            const errorListener = jest.fn();
+            const disconnectedListener = jest.fn();
+            client.on(CALL_EVENT.ERROR, errorListener);
+            client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
+
+            await expect(client.connect({channelID: 'test-channel'})).resolves.toBeUndefined();
+            expect(disconnectedListener).toHaveBeenCalledWith(DisconnectReason.ROOM_DELETED);
+            expect(errorListener).not.toHaveBeenCalled();
+            expect(client.isConnected).toBe(false);
+        });
     });
 
     describe('isConnected / isDisconnected getters', () => {
