@@ -21,8 +21,7 @@
     "@mattermost/calls-common": "github:mattermost/calls-common#27f51ad83e0426d850bb4313a00c654f9c890f38",
     "@mattermost/client": "11.8.0",
     "@mattermost/compass-icons": "0.1.67",
-    "@mattermost/compass-ui": "0.1.0-alpha.38",
-    "@msgpack/msgpack": "3.1.3",
+    "@mattermost/compass-ui": "0.1.0-alpha.39",
     "bootstrap": "3.4.1",
     "core-js": "3.51.0",
     "luxon": "3.7.2",
@@ -40,14 +39,11 @@
   },
   "devDependencies": {
     "@babel/core": "7.29.20",
-    "@babel/plugin-proposal-object-rest-spread": "7.20.7",
-    "@babel/plugin-proposal-optional-chaining": "7.21.0",
-    "@babel/plugin-syntax-dynamic-import": "7.8.3",
     "@babel/preset-env": "7.29.20",
     "@babel/preset-react": "7.29.17",
     "@babel/preset-typescript": "7.29.17",
     "@formatjs/cli": "6.23.8",
-    "@mattermost/desktop-api": "5.10.0-1",
+    "@mattermost/desktop-api": "6.3.0-2",
     "@mattermost/eslint-plugin": "1.1.0-0",
     "@mattermost/types": "11.8.0",
     "@testing-library/dom": "10.4.2",
@@ -61,12 +57,11 @@
     "babel-loader": "10.1.1",
     "babel-plugin-formatjs": "11.3.16",
     "babel-plugin-styled-components": "2.4.0",
-    "babel-plugin-typescript-to-proptypes": "2.1.0",
     "css-loader": "7.1.5",
     "eslint": "8.57.1",
     "eslint-import-resolver-webpack": "0.13.11",
     "eslint-plugin-formatjs": "4.13.0",
-    "eslint-plugin-header": "3.1.1",
+    "eslint-plugin-headers": "1.3.5",
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "4.6.2",
     "eslint-plugin-simple-import-sort": "14.0.0",
@@ -100,9 +95,6 @@
       "typescript": "$typescript"
     },
     "@mattermost/desktop-api": {
-      "typescript": "$typescript"
-    },
-    "babel-plugin-typescript-to-proptypes": {
       "typescript": "$typescript"
     },
     "mattermost-redux": {

@@ -4,7 +4,7 @@ globs: webapp/**/*.ts,webapp/src/**/*.tsx,standalone/**/*.ts,standalone/**/*.tsx
 alwaysApply: false
 ---
 
-- The license header required by `AGENTS.md` is enforced here by the `header/header` ESLint rule.
+- The license header required by `AGENTS.md` is enforced here by the `headers/header-format` ESLint rule (`eslint-plugin-headers`).
 - Check a package with `npm run lint` and `npm run check-types` from within `webapp/` or `standalone/`.
 - Imports are sorted by `simple-import-sort`; unused imports fail the lint.
 - Top-level constants that hold a fixed value (numbers, strings, lookup objects) use `UPPER_SNAKE_CASE`, whether exported or file-private, with a unit suffix where it applies: `STATS_POLL_INTERVAL_MS = 10_000`. Local `const` bindings inside functions stay camelCase.

@@ -24,7 +24,7 @@ spec:
         - {key: calls, operator: Equal, value: "true", effect: NoSchedule}
       containers:
         - name: sip
-          image: livekit/sip:v1.20.0
+          image: livekit/sip:v1.30.0
           envFrom:
             - secretRef: {name: livekit-sip}   # LIVEKIT_API_KEY, LIVEKIT_API_SECRET
           ports:
