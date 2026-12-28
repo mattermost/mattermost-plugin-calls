@@ -161,6 +161,7 @@ export default class CallClient extends EventEmitter {
     private roomConnected = false;
     private disconnecting = false;
     private disconnected = false;
+    private disconnectCompleted: Promise<void> | null = null;
     private disconnectReason?: DisconnectReason;
     private connectPayload: ConnectPayload | null = null;
 
@@ -382,6 +383,13 @@ export default class CallClient extends EventEmitter {
             // from the server rather than from a WebSocket connection, which is
             // what lets us join with no Calls WebSocket at all.
             const response = connectPayload.session ?? await this.createSession(connectPayload);
+
+            // The user left while the join request was in flight, and teardown has already run.
+            if (this.disconnecting) {
+                logDebug('CallClient: connect aborted by concurrent disconnect (after session create)');
+                return;
+            }
+
             token = response.token;
             url = response.url;
             this.sessionID = response.session_id;
@@ -403,7 +411,7 @@ export default class CallClient extends EventEmitter {
                 this.emit(CALL_EVENT.CALL_STATE, response.call_state);
             }
         } catch (err) {
-            // If the user cancelled the network request before it connected, we will have already teared down
+            // The user left while the join request was in flight, and teardown has already run.
             if (this.disconnecting) {
                 logDebug('CallClient: connect aborted by concurrent disconnect (during session create)');
                 return;
@@ -426,6 +434,12 @@ export default class CallClient extends EventEmitter {
             }
 
             logWarn('CallClient: prepareConnection failed though it is non-fatal', prepareErr);
+        }
+
+        // The user left while prepareConnection was in flight, and teardown has already run.
+        if (this.disconnecting) {
+            logDebug('CallClient: connect aborted by concurrent disconnect (during prepareConnection)');
+            return;
         }
 
         try {
@@ -470,20 +484,38 @@ export default class CallClient extends EventEmitter {
         if (this.disconnected) {
             return Promise.resolve();
         }
+
+        // A leave is already in progress, so wait for it rather than leaving again.
+        if (this.disconnectCompleted) {
+            return this.disconnectCompleted;
+        }
+
         this.disconnecting = true;
+        this.disconnectCompleted = new Promise<void>((resolve) => this.once(CALL_EVENT.DISCONNECTED, () => resolve()));
         this.emit(CALL_EVENT.DISCONNECTING);
 
-        const isDisconnectCompleted = new Promise<void>((resolve) => this.once(CALL_EVENT.DISCONNECTED, () => resolve()));
-
         if (this.room && this.room.state !== ConnectionState.Disconnected) {
-            this.room.disconnect();
+            const room = this.room;
+            room.disconnect().catch((err) => {
+                logErr('CallClient: room disconnect failed, tearing down directly', err);
+                if (this.disconnected) {
+                    return;
+                }
+
+                // DISCONNECTING has already ended any phone call, so finish leaving here. LiveKit stops
+                // our tracks only once it has disconnected, so stop them to release the mic, camera and screen.
+                for (const publication of room.localParticipant.trackPublications.values()) {
+                    publication.track?.stop();
+                }
+                this.handleDisconnected(DisconnectReason.CLIENT_INITIATED);
+            });
         } else {
             // room.disconnect() will not emit the event in this state, so run
             // handleDisconnected directly to ensure teardown still occurs.
             this.handleDisconnected(DisconnectReason.CLIENT_INITIATED);
         }
 
-        return isDisconnectCompleted;
+        return this.disconnectCompleted;
     }
 
     // startStatsPolling samples RTC stats on an interval while the call is live,

@@ -21,12 +21,24 @@ The part of **In call** before this client's connection is established: starting
 _Avoid_: Loading, pending
 
 **Join**:
-This client's attempt to start or join a call, from the user's action until it is connected or fails. A failed join ends **Connecting** without the client being **In call**.
+This client's attempt to start or join a call, from the user's action until it is connected, fails, the user **Leaves**, or the call ends. Only a failed join is an error; it ends **Connecting** without the client being **In call**.
 _Avoid_: Connect (for the user action), call setup
 
 **Incoming call**:
 A DM or GM call that is ringing this user, who hasn't joined it yet. The callee is not **In call**.
 _Avoid_: Ringing (ambiguous between caller and callee)
+
+**Leave**:
+This client ending its own **In call**, whether still **Connecting** or connected.
+_Avoid_: Cancel, hang up, disconnect
+
+**Cancel**:
+The caller ending a DM or GM call before anyone answers it.
+_Avoid_: Leave
+
+**Switch call**:
+Leaving the current call and joining a call in another channel in one step, confirmed in the switch call modal.
+_Avoid_: Leave and join, call switching
 
 ## Entry points
 

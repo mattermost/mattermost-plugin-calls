@@ -627,30 +627,160 @@ describe('CallClient', () => {
             expect(disconnectedListener).toHaveBeenCalled();
         });
 
-        it('cancelling mid-connect bails quietly without emitting ERROR', async () => {
-            mockRoom.state = ConnectionState.Disconnected;
+        // A new call starts only once the previous one has torn down (Switch call).
+        test('resolves only after DISCONNECTED', async () => {
+            await client.connect({channelID: 'test-channel'});
+            mockRoom.state = ConnectionState.Connected;
 
-            // Hold the join request open so we can cancel while still "Connecting…".
-            let rejectSession: (e: Error) => void = () => {};
-            (RestClient.fetch as jest.Mock).mockImplementationOnce(
-                () => new Promise((_resolve, reject) => {
-                    rejectSession = reject;
-                }),
-            );
+            const order: string[] = [];
+            client.on(CALL_EVENT.DISCONNECTED, () => order.push('disconnected'));
+
+            const disconnected = client.disconnect().then(() => order.push('resolved'));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(order).toEqual([]);
+
+            mockRoom.fire(RoomEvent.Disconnected);
+            await disconnected;
+            expect(order).toEqual(['disconnected', 'resolved']);
+        });
+
+        test('a second disconnect during teardown waits for the first without leaving again', async () => {
+            await client.connect({channelID: 'test-channel'});
+            mockRoom.state = ConnectionState.Connected;
+
+            const disconnectingListener = jest.fn();
+            const disconnectedListener = jest.fn();
+            client.on(CALL_EVENT.DISCONNECTING, disconnectingListener);
+            client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
+
+            const first = client.disconnect();
+            const second = client.disconnect();
+
+            expect(second).toBe(first);
+            expect(disconnectingListener).toHaveBeenCalledTimes(1);
+            expect(mockRoom.disconnect).toHaveBeenCalledTimes(1);
+
+            mockRoom.fire(RoomEvent.Disconnected);
+            await expect(second).resolves.toBeUndefined();
+            expect(disconnectedListener).toHaveBeenCalledTimes(1);
+        });
+
+        test('finishes leaving and stops the local tracks when LiveKit fails to disconnect', async () => {
+            await client.connect({channelID: 'test-channel'});
+            mockRoom.state = ConnectionState.Connected;
+
+            const mic = {stop: jest.fn()};
+            const camera = {stop: jest.fn()};
+            mockRoom.localParticipant.trackPublications = new Map([
+                ['mic-sid', {track: mic}],
+                ['camera-sid', {track: camera}],
+                ['unpublished-sid', {track: undefined}],
+            ]);
+            mockRoom.disconnect.mockRejectedValueOnce(new Error('could not close the connection'));
 
             const errorListener = jest.fn();
+            const disconnectedListener = jest.fn();
             client.on(CALL_EVENT.ERROR, errorListener);
+            client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
 
-            const connectPromise = client.connect({channelID: 'test-channel'});
-
-            // User hangs up before the room connected → direct teardown.
-            client.disconnect();
-
-            rejectSession(new Error('request aborted'));
-
-            await expect(connectPromise).resolves.toBeUndefined();
-            expect(errorListener).not.toHaveBeenCalled();
+            await expect(client.disconnect()).resolves.toBeUndefined();
+            expect(mic.stop).toHaveBeenCalled();
+            expect(camera.stop).toHaveBeenCalled();
+            expect(disconnectedListener).toHaveBeenCalledWith(DisconnectReason.CLIENT_INITIATED);
             expect(client.isDisconnected).toBe(true);
+            expect(errorListener).not.toHaveBeenCalled();
+        });
+
+        describe('leaving while Connecting', () => {
+            test('ends quietly when the join request fails after the Leave', async () => {
+                mockRoom.state = ConnectionState.Disconnected;
+
+                // Hold the join request open so the user can leave while still Connecting.
+                let rejectSession: (e: Error) => void = () => {};
+                (RestClient.fetch as jest.Mock).mockImplementationOnce(
+                    () => new Promise((_resolve, reject) => {
+                        rejectSession = reject;
+                    }),
+                );
+
+                const errorListener = jest.fn();
+                client.on(CALL_EVENT.ERROR, errorListener);
+
+                const connectPromise = client.connect({channelID: 'test-channel'});
+
+                // The user leaves before the room connected → direct teardown.
+                client.disconnect();
+
+                rejectSession(new Error('request aborted'));
+
+                await expect(connectPromise).resolves.toBeUndefined();
+                expect(errorListener).not.toHaveBeenCalled();
+                expect(client.isDisconnected).toBe(true);
+            });
+
+            test('ends quietly, without the call state, when the join request succeeds after the Leave', async () => {
+                mockRoom.state = ConnectionState.Disconnected;
+
+                let resolveSession: (response: unknown) => void = () => {};
+                (RestClient.fetch as jest.Mock).mockImplementationOnce(
+                    () => new Promise((resolve) => {
+                        resolveSession = resolve;
+                    }),
+                );
+
+                const callStateListener = jest.fn();
+                const errorListener = jest.fn();
+                client.on(CALL_EVENT.CALL_STATE, callStateListener);
+                client.on(CALL_EVENT.ERROR, errorListener);
+
+                const connectPromise = client.connect({channelID: 'test-channel'});
+                client.disconnect();
+                resolveSession({...sessionResponse});
+
+                await expect(connectPromise).resolves.toBeUndefined();
+                expect(callStateListener).not.toHaveBeenCalled();
+                expect(errorListener).not.toHaveBeenCalled();
+                expect(mockRoom.prepareConnection).not.toHaveBeenCalled();
+                expect(mockRoom.connect).not.toHaveBeenCalled();
+            });
+
+            test('stops before connecting the room when the Leave comes during prepareConnection', async () => {
+                mockRoom.state = ConnectionState.Disconnected;
+                mockRoom.prepareConnection.mockImplementationOnce(async () => {
+                    client.disconnect();
+                });
+
+                const errorListener = jest.fn();
+                client.on(CALL_EVENT.ERROR, errorListener);
+
+                await expect(client.connect({channelID: 'test-channel'})).resolves.toBeUndefined();
+                expect(mockRoom.connect).not.toHaveBeenCalled();
+                expect(errorListener).not.toHaveBeenCalled();
+                expect(client.isDisconnected).toBe(true);
+            });
+
+            test('ends quietly when the Leave cancels room.connect', async () => {
+                // LiveKit rejects the pending connect as cancelled and then reports the room disconnected.
+                mockRoom.connect.mockImplementationOnce(async () => {
+                    mockRoom.state = ConnectionState.Connecting;
+                    client.disconnect();
+                    throw new Error('Client initiated disconnect');
+                });
+                mockRoom.disconnect.mockImplementationOnce(async () => {
+                    mockRoom.fire(RoomEvent.Disconnected, DisconnectReason.CLIENT_INITIATED);
+                });
+
+                const errorListener = jest.fn();
+                const disconnectedListener = jest.fn();
+                client.on(CALL_EVENT.ERROR, errorListener);
+                client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
+
+                await expect(client.connect({channelID: 'test-channel'})).resolves.toBeUndefined();
+                expect(mockRoom.disconnect).toHaveBeenCalledTimes(1);
+                expect(disconnectedListener).toHaveBeenCalledTimes(1);
+                expect(disconnectedListener).toHaveBeenCalledWith(DisconnectReason.CLIENT_INITIATED);
+                expect(errorListener).not.toHaveBeenCalled();
+            });
         });
     });
 
