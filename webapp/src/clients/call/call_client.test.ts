@@ -691,6 +691,31 @@ describe('CallClient', () => {
             expect(errorListener).not.toHaveBeenCalled();
         });
 
+        test('does not tear down twice when LiveKit disconnects and then rejects', async () => {
+            await client.connect({channelID: 'test-channel'});
+            mockRoom.state = ConnectionState.Connected;
+
+            const mic = {stop: jest.fn()};
+            mockRoom.localParticipant.trackPublications = new Map([['mic-sid', {track: mic}]]);
+
+            let rejectDisconnect: (e: Error) => void = () => {};
+            mockRoom.disconnect.mockReturnValueOnce(new Promise((_, reject) => {
+                rejectDisconnect = reject;
+            }));
+
+            const disconnectedListener = jest.fn();
+            client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
+
+            const disconnected = client.disconnect();
+            mockRoom.fire(RoomEvent.Disconnected);
+            rejectDisconnect(new Error('could not close the connection'));
+            await disconnected;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(disconnectedListener).toHaveBeenCalledTimes(1);
+            expect(mic.stop).not.toHaveBeenCalled();
+        });
+
         describe('leaving while Connecting', () => {
             test('ends quietly when the join request fails after the Leave', async () => {
                 mockRoom.state = ConnectionState.Disconnected;
