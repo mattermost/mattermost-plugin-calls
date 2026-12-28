@@ -608,6 +608,22 @@ describe('Plugin', () => {
                     await expectEndedOnce();
                 });
 
+                test('ends it once when a legacy desktop app does not answer', async () => {
+                    window.desktop = {version: '5.4.0'} as unknown as typeof window.desktop;
+                    const postMessage = jest.spyOn(window, 'postMessage').mockImplementation(() => {});
+                    const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+
+                    await dial();
+                    await waitFor(() => expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type: 'calls-join-call'}), expect.anything()));
+                    const index = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === LEGACY_DESKTOP_JOIN_TIMEOUT_MS);
+                    expect(endCallRequests()).toHaveLength(0);
+                    (setTimeoutSpy.mock.calls[index][0] as () => void)();
+
+                    await expectEndedOnce();
+                    postMessage.mockRestore();
+                    setTimeoutSpy.mockRestore();
+                });
+
                 test('ends it once when the desktop app reports an error', async () => {
                     let reportError: (err: string, channelID?: string, errMsg?: string) => void = () => {};
                     window.desktopAPI = {
@@ -832,13 +848,14 @@ describe('Plugin', () => {
                     return {store, onTimeout: setTimeoutSpy.mock.calls[index][0] as () => void, timer: setTimeoutSpy.mock.results[index].value};
                 };
 
-                test('stops connecting once the join times out', async () => {
+                test('stops connecting and shows the error once the join times out', async () => {
                     const {store, onTimeout} = await startLegacyJoin();
                     expect(store.dispatch).not.toHaveBeenCalledWith(stoppedConnecting);
 
                     onTimeout();
 
-                    expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting);
+                    expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting);
+                    expect(store.dispatch).toHaveBeenCalledWith(expect.objectContaining({type: 'mock/displayCallErrorModal', channelID: CHANNEL_ID}));
                 });
 
                 test.each([

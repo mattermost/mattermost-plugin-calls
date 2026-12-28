@@ -789,8 +789,7 @@ export default class Plugin {
                         channelID,
                         timeout: setTimeout(() => {
                             legacyDesktopJoin = undefined;
-                            logErr('desktop app did not answer calls-join-call');
-                            store.dispatch(setClientConnecting(false));
+                            handleFailedJoin(new Error('desktop app did not answer calls-join-call'));
                         }, LEGACY_DESKTOP_JOIN_TIMEOUT_MS),
                     };
                     return;
