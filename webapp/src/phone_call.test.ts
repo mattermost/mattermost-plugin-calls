@@ -16,6 +16,7 @@ import {
 import type CallClient from 'src/clients/call/call_client';
 import {CALL_EVENT} from 'src/clients/call/constants';
 import RestClient from 'src/clients/rest';
+import {logErr} from 'src/log';
 import {channelIDForCurrentCall, clientConnecting, defaultEnabled, getCallIDForChannel, sipOutboundEnabled} from 'src/selectors';
 import {PHONE_LEG_STATUS_CHANGED} from 'src/state/phone_legs/action_types';
 import {CallPostStatus} from 'src/types/types';
@@ -852,6 +853,16 @@ describe('phone_call', () => {
             endPhoneCallAfterFailedJoin('bot-dm');
 
             expect(mockedHostEndCallForEveryone).not.toHaveBeenCalled();
+        });
+
+        test('logs a failure to end the phone call without rejecting', async () => {
+            const err = new Error('boom');
+            mockedHostEndCallForEveryone.mockRejectedValue(err);
+            await placeCall(store);
+
+            await expect(endPhoneCallAfterFailedJoin('bot-dm')).resolves.toBeUndefined();
+
+            expect(logErr).toHaveBeenCalledWith('failed to end phone call after a failed join', err);
         });
     });
 

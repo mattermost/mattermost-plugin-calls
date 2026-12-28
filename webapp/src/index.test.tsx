@@ -607,6 +607,22 @@ describe('Plugin', () => {
 
                     await expectEndedOnce();
                 });
+
+                test('ends it once when the desktop app reports an error', async () => {
+                    let reportError: (err: string, channelID?: string, errMsg?: string) => void = () => {};
+                    window.desktopAPI = {
+                        joinCall: jest.fn(() => new Promise(() => {})),
+                        onCallsError: jest.fn((listener: typeof reportError) => {
+                            reportError = listener;
+                            return () => {};
+                        }),
+                    } as unknown as typeof window.desktopAPI;
+
+                    await dial();
+                    reportError('client-error', CHANNEL_ID, 'boom');
+
+                    await expectEndedOnce();
+                });
             });
 
             describe('after setting up the call', () => {
@@ -667,6 +683,26 @@ describe('Plugin', () => {
                     expect(registry.registerRootComponent).toHaveBeenCalled();
                     expect(registry.unregisterComponent).toHaveBeenCalledWith('registerRootComponent-id');
                 });
+
+                test('unregisters the expanded view it registered for desktop apps before 5.3 once the call ends', async () => {
+                    const client = makeCallClient();
+                    (CallClient as unknown as jest.Mock).mockImplementation(() => client);
+                    window.desktop = {version: '5.2.0'} as unknown as typeof window.desktop;
+                    const registry = makeRegistry();
+
+                    await startCall(makeJoinableState(), registry);
+                    await waitFor(() => expect(client.connect).toHaveBeenCalled());
+                    expect(registry.unregisterComponent).not.toHaveBeenCalled();
+
+                    const playSound = jest.spyOn(utils, 'playSound').mockImplementation(() => {});
+                    try {
+                        client.emit(CALL_EVENT.DISCONNECTED);
+                    } finally {
+                        playSound.mockRestore();
+                    }
+
+                    expect(registry.unregisterComponent).toHaveBeenCalledWith('registerRootComponent-id');
+                });
             });
 
             test('stops once the desktop app has joined the call', async () => {
@@ -697,6 +733,57 @@ describe('Plugin', () => {
                 const store = await startCall(makeJoinableState());
 
                 await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(showedCallError(err)));
+            });
+
+            test.each([
+                ['5.6.0', {}],
+                ['6.4.2', {pluginID: 'com.mattermost.calls'}],
+            ])('asks desktop app %s to join the call', async (version, extra) => {
+                const joinCall = jest.fn().mockResolvedValue({callID: CHANNEL_ID, sessionID: 'session-id'});
+                window.desktopAPI = {joinCall} as unknown as typeof window.desktopAPI;
+                window.desktop = {version} as unknown as typeof window.desktop;
+
+                await startCall(makeJoinableState());
+
+                await waitFor(() => expect(joinCall).toHaveBeenCalledTimes(1));
+                const payload = joinCall.mock.calls[0][0];
+                expect(payload).toMatchObject({callID: CHANNEL_ID, ...extra});
+                expect('pluginID' in payload).toBe('pluginID' in extra);
+            });
+
+            describe('when the desktop app reports an error', () => {
+                let reportError: (err: string, channelID?: string, errMsg?: string) => void;
+
+                const initializeWithDesktopErrors = () => {
+                    window.desktopAPI = {
+                        onCallsError: jest.fn((listener: typeof reportError) => {
+                            reportError = listener;
+                            return () => {};
+                        }),
+                    } as unknown as typeof window.desktopAPI;
+                    const store = makeStore(makeJoinableState());
+                    initializePlugin(plugin, makeRegistry(), store);
+                    return store;
+                };
+
+                // The widget sends the call's channel ID where Desktop's typings name a call ID.
+                test('stops and shows the call error for the call\'s channel', () => {
+                    const store = initializeWithDesktopErrors();
+
+                    reportError('client-error', CHANNEL_ID, 'boom');
+
+                    expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting);
+                    expect(store.dispatch).toHaveBeenCalledWith(showedCallError(new Error('boom')));
+                });
+
+                test('stops without an error for an error other than a client error', () => {
+                    const store = initializeWithDesktopErrors();
+
+                    reportError('screen-permissions', CHANNEL_ID);
+
+                    expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting);
+                    expect(store.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({type: 'mock/displayCallErrorModal'}));
+                });
             });
 
             // Desktop resolves without a join when it declines one, e.g. for a call already running on another server,
