@@ -24,7 +24,7 @@ import {getCallsClient, isCallsPopOut, isMobile, sendDesktopEvent, shouldRenderD
 import {
     dialFromUI,
     dialPhoneNumber,
-    endPhoneCallAfterDesktopError,
+    endPhoneCallAfterFailedJoin,
     handlePhoneCallEnd,
     installTelLinkInterceptor,
     leaveCallEndedByServer,
@@ -800,7 +800,7 @@ describe('phone_call', () => {
         });
     });
 
-    describe('endPhoneCallAfterDesktopError', () => {
+    describe('endPhoneCallAfterFailedJoin', () => {
         const store = {dispatch: jest.fn(), getState: jest.fn(() => ({}))};
 
         beforeEach(() => {
@@ -813,14 +813,15 @@ describe('phone_call', () => {
         ])('ends the phone call this window placed when the widget reports an error for $label', async ({channelID}) => {
             await placeCall(store);
 
-            endPhoneCallAfterDesktopError(channelID);
+            endPhoneCallAfterFailedJoin(channelID);
 
-            expect(mockedHostEndCallForEveryone).toHaveBeenCalledWith('bot-dm');
+            // The call ID keeps a late request from ending a newer call in the same channel.
+            expect(mockedHostEndCallForEveryone).toHaveBeenCalledWith('bot-dm', 'call-id');
         });
 
         it('does not report the call as failed once it has been ended', async () => {
             await placeCall(store);
-            endPhoneCallAfterDesktopError('bot-dm');
+            endPhoneCallAfterFailedJoin('bot-dm');
 
             handlePhoneCallEnd(store as never, 'call-id', CallPostStatus.Failed);
 
@@ -830,8 +831,8 @@ describe('phone_call', () => {
         it('ends the call only once', async () => {
             await placeCall(store);
 
-            endPhoneCallAfterDesktopError('bot-dm');
-            endPhoneCallAfterDesktopError('bot-dm');
+            endPhoneCallAfterFailedJoin('bot-dm');
+            endPhoneCallAfterFailedJoin('bot-dm');
 
             expect(mockedHostEndCallForEveryone).toHaveBeenCalledTimes(1);
         });
@@ -839,7 +840,7 @@ describe('phone_call', () => {
         it('leaves the phone call alone for an error from another channel', async () => {
             await placeCall(store);
 
-            endPhoneCallAfterDesktopError('other-channel');
+            endPhoneCallAfterFailedJoin('other-channel');
 
             expect(mockedHostEndCallForEveryone).not.toHaveBeenCalled();
         });
@@ -848,7 +849,7 @@ describe('phone_call', () => {
             await placeCall(store);
             handlePhoneCallEnd(store as never, 'call-id', CallPostStatus.Ended);
 
-            endPhoneCallAfterDesktopError('bot-dm');
+            endPhoneCallAfterFailedJoin('bot-dm');
 
             expect(mockedHostEndCallForEveryone).not.toHaveBeenCalled();
         });
