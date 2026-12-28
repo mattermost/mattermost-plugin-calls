@@ -20,6 +20,10 @@ _Avoid_: User limit
 The part of **In call** before this client's connection is established: starting or joining, not yet connected.
 _Avoid_: Loading, pending
 
+**Join**:
+This client's attempt to start or join a call, from the user's action until it is connected or fails. A failed join ends **Connecting** without the client being **In call**.
+_Avoid_: Connect (for the user action), call setup
+
 **Incoming call**:
 A DM or GM call that is ringing this user, who hasn't joined it yet. The callee is not **In call**.
 _Avoid_: Ringing (ambiguous between caller and callee)

@@ -5,6 +5,7 @@ import {GlobalState} from '@mattermost/types/store';
 import {render, screen, waitFor} from '@testing-library/react';
 import initialState from 'mattermost-redux/store/initial_state';
 import React from 'react';
+import {createRoot} from 'react-dom/client';
 import {IntlProvider} from 'react-intl';
 import {AnyAction} from 'redux';
 import {RECEIVED_CHANNEL_STATE} from 'src/action_types';
@@ -17,11 +18,13 @@ import RaiseHandSettingsSection from 'src/components/user_settings/raise_hand_se
 import ScreenSharingSettingsSection from 'src/components/user_settings/screen_sharing_settings_section';
 import VideoDevicesSettingsSection from 'src/components/user_settings/video_devices_settings_section';
 import {LEGACY_DESKTOP_JOIN_TIMEOUT_MS} from 'src/constants';
+import {dialFromUI} from 'src/phone_call';
 import reducer from 'src/reducers';
 import {isMac} from 'src/shortcuts';
 import {userCameraOff, userCameraOn} from 'src/state/camera_on_ids/actions';
 import {unInitialized} from 'src/state/session/actions';
 import {PluginRegistry, Store} from 'src/types/mattermost-webapp';
+import * as utils from 'src/utils';
 
 import Plugin from './index';
 
@@ -40,6 +43,7 @@ jest.mock('src/clients/call', () => ({
 
 jest.mock('src/actions', () => ({
     ...jest.requireActual('src/actions'),
+    displayCallErrorModal: jest.fn((err: Error, channelID?: string) => ({type: 'mock/displayCallErrorModal', err, channelID})),
     displayFreeTrial: jest.fn(() => ({type: 'mock/displayFreeTrial'})),
     displayParticipantLimitReachedModal: jest.fn(() => ({type: 'mock/displayParticipantLimitReachedModal'})),
     setClientConnecting: jest.fn((value: boolean, channelID?: string) => ({type: 'mock/setClientConnecting', value, channelID})),
@@ -348,8 +352,7 @@ describe('Plugin', () => {
             return state;
         };
 
-        const startCall = async (state: ReturnType<typeof makeState>) => {
-            const registry = makeRegistry();
+        const startCall = async (state: ReturnType<typeof makeState>, registry = makeRegistry()) => {
             const store = makeStore(state);
             initializePlugin(plugin, registry, store);
 
@@ -421,6 +424,7 @@ describe('Plugin', () => {
         describe('connecting', () => {
             const connectingTo = {type: 'mock/setClientConnecting', value: true, channelID: CHANNEL_ID};
             const stoppedConnecting = {type: 'mock/setClientConnecting', value: false, channelID: undefined};
+            const showedCallError = (err: Error) => ({type: 'mock/displayCallErrorModal', err, channelID: CHANNEL_ID});
 
             // A call that has room, so starting it goes ahead.
             const makeJoinableState = () => {
@@ -441,12 +445,284 @@ describe('Plugin', () => {
 
                 const store = await startCall(makeJoinableState());
 
-                await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting));
+                await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting));
                 expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
             });
 
+            test('shows the call error when the call client fails to start', async () => {
+                const err = new Error('boom');
+                (CallClient as unknown as jest.Mock).mockImplementation(() => {
+                    throw err;
+                });
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(showedCallError(err)));
+            });
+
+            test('stops and shows the call error when the join fails before setting up the call', async () => {
+                const err = new Error('boom');
+                const getChannelURL = jest.spyOn(utils, 'getChannelURL').mockImplementation(() => {
+                    throw err;
+                });
+
+                try {
+                    const store = await startCall(makeJoinableState());
+
+                    await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(showedCallError(err)));
+                    expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting);
+                } finally {
+                    getChannelURL.mockRestore();
+                }
+            });
+
+            test('keeps the current call when leaving it for another one fails', async () => {
+                const err = new Error('boom');
+                const currentClient = {channelID: 'current-channel-id', disconnect: jest.fn().mockRejectedValueOnce(err).mockResolvedValue(undefined), reSyncMuteAndHandState: jest.fn()};
+                window.callsClient = currentClient as unknown as CallClient;
+                (CallClient as unknown as jest.Mock).mockImplementation(makeCallClient);
+                const store = makeStore(makeJoinableState());
+                initializePlugin(plugin, makeRegistry(), store);
+
+                // The Switch call modal joins the new call by message.
+                window.dispatchEvent(new MessageEvent('message', {origin: window.origin, data: {type: 'connectCall', channelID: CHANNEL_ID}}));
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(showedCallError(err)));
+                expect(window.callsClient).toBe(currentClient);
+                expect(CallClient).not.toHaveBeenCalled();
+            });
+
+            describe('after a failed join', () => {
+                let restoreSpies: Array<() => void> = [];
+
+                afterEach(() => {
+                    restoreSpies.forEach((restore) => restore());
+                    restoreSpies = [];
+                });
+
+                test.each([
+                    ['the call client fails to start', () => {
+                        (CallClient as unknown as jest.Mock).mockImplementation(() => {
+                            throw new Error('boom');
+                        });
+                        return () => (CallClient as unknown as jest.Mock).mock.calls.length;
+                    }],
+                    ['the join fails before setting up the call', () => {
+                        const getChannelURL = jest.spyOn(utils, 'getChannelURL').mockImplementation(() => {
+                            throw new Error('boom');
+                        });
+                        restoreSpies.push(() => getChannelURL.mockRestore());
+                        return () => getChannelURL.mock.calls.length;
+                    }],
+                    ['the desktop app fails to join the call', () => {
+                        const joinCall = jest.fn().mockRejectedValue(new Error('boom'));
+                        window.desktopAPI = {joinCall} as unknown as typeof window.desktopAPI;
+                        return () => joinCall.mock.calls.length;
+                    }],
+                    ['the desktop app declines to join the call', () => {
+                        const joinCall = jest.fn().mockResolvedValue(undefined);
+                        window.desktopAPI = {joinCall} as unknown as typeof window.desktopAPI;
+                        return () => joinCall.mock.calls.length;
+                    }],
+                ])('starts the next call when %s', async (_, makeJoinFail) => {
+                    const attempts = makeJoinFail();
+                    const state = makeJoinableState();
+                    const pluginState = (state as unknown as {'plugins-com.mattermost.calls': {clientConnecting: boolean}})['plugins-com.mattermost.calls'];
+                    const registry = makeRegistry();
+                    const store = makeStore(state);
+
+                    // Connecting follows what the plugin dispatches, so a join left connecting refuses the next one.
+                    (store.dispatch as jest.Mock).mockImplementation((action: {type: string; value?: boolean}) => {
+                        if (action.type === 'mock/setClientConnecting') {
+                            pluginState.clientConnecting = Boolean(action.value);
+                        }
+                        return {};
+                    });
+                    initializePlugin(plugin, registry, store);
+                    const start = () => registry.registerCallButtonAction.mock.calls[0][START_CALL_ACTION]({id: CHANNEL_ID, team_id: ''});
+
+                    await start();
+                    await waitFor(() => expect(attempts()).toBe(1));
+                    await waitFor(() => expect(pluginState.clientConnecting).toBe(false));
+                    await start();
+
+                    await waitFor(() => expect(attempts()).toBe(2));
+                });
+            });
+
+            describe('for a phone call', () => {
+                const phoneCall = {
+                    session_id: 'session-id',
+                    token: 'token',
+                    url: 'wss://livekit.example.com',
+                    call_state: {},
+                    call_id: 'phone-call-id',
+                    channel_id: CHANNEL_ID,
+                };
+                const endCallURL = `/plugins/com.mattermost.calls/calls/${CHANNEL_ID}/host/end`;
+
+                const dial = async () => {
+                    const state = makeJoinableState();
+                    const callsConfig = (state as unknown as {'plugins-com.mattermost.calls': {callsConfig: Record<string, unknown>}})['plugins-com.mattermost.calls'].callsConfig;
+                    callsConfig.EnableSIPOutbound = true;
+                    callsConfig.SIPOutboundAllowed = true;
+                    callsConfig.DefaultEnabled = true;
+                    (RestClient.fetch as jest.Mock).mockImplementation(async (url: string) => (url.endsWith('/phone-call') ? phoneCall : []));
+                    const store = makeStore(state);
+                    initializePlugin(plugin, makeRegistry(), store);
+
+                    await dialFromUI('+15555550123');
+                    return store;
+                };
+
+                const endCallRequests = () => (RestClient.fetch as jest.Mock).mock.calls.filter(([url]) => url === endCallURL);
+
+                const expectEndedOnce = async () => {
+                    await waitFor(() => expect(endCallRequests()).toHaveLength(1));
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                    expect(endCallRequests()).toHaveLength(1);
+                };
+
+                test.each([
+                    ['the call client fails to start', () => {
+                        (CallClient as unknown as jest.Mock).mockImplementation(() => {
+                            throw new Error('boom');
+                        });
+                    }],
+                    ['the desktop app fails to join the call', () => {
+                        window.desktopAPI = {joinCall: jest.fn().mockRejectedValue(new Error('boom'))} as unknown as typeof window.desktopAPI;
+                    }],
+                    ['the desktop app declines to join the call', () => {
+                        window.desktopAPI = {joinCall: jest.fn().mockResolvedValue(undefined)} as unknown as typeof window.desktopAPI;
+                    }],
+                    ['connecting fails', () => {
+                        const client = makeCallClient();
+                        client.connect.mockImplementation(() => Promise.reject(new Error('boom')));
+                        (CallClient as unknown as jest.Mock).mockImplementation(() => client);
+                    }],
+                ])('ends it once when %s', async (_, makeJoinFail) => {
+                    makeJoinFail();
+
+                    await dial();
+
+                    await expectEndedOnce();
+                });
+
+                test('ends it once when a legacy desktop app does not answer', async () => {
+                    window.desktop = {version: '5.4.0'} as unknown as typeof window.desktop;
+                    const postMessage = jest.spyOn(window, 'postMessage').mockImplementation(() => {});
+                    const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+
+                    await dial();
+                    await waitFor(() => expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({type: 'calls-join-call'}), expect.anything()));
+                    const index = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === LEGACY_DESKTOP_JOIN_TIMEOUT_MS);
+                    expect(endCallRequests()).toHaveLength(0);
+                    (setTimeoutSpy.mock.calls[index][0] as () => void)();
+
+                    await expectEndedOnce();
+                    postMessage.mockRestore();
+                    setTimeoutSpy.mockRestore();
+                });
+
+                test('ends it once when the desktop app reports an error', async () => {
+                    let reportError: (err: string, channelID?: string, errMsg?: string) => void = () => {};
+                    window.desktopAPI = {
+                        joinCall: jest.fn(() => new Promise(() => {})),
+                        onCallsError: jest.fn((listener: typeof reportError) => {
+                            reportError = listener;
+                            return () => {};
+                        }),
+                    } as unknown as typeof window.desktopAPI;
+
+                    await dial();
+                    reportError('client-error', CHANNEL_ID, 'boom');
+
+                    await expectEndedOnce();
+                });
+            });
+
+            describe('after setting up the call', () => {
+                let callsRoot: HTMLElement;
+
+                beforeEach(() => {
+                    callsRoot = document.createElement('div');
+                    callsRoot.id = 'calls';
+                    document.body.appendChild(callsRoot);
+                });
+
+                afterEach(() => {
+                    callsRoot.remove();
+                });
+
+                const failures: Array<[string, (client: ReturnType<typeof makeCallClient>) => void]> = [
+
+                    // Wiring the client into the store is the last step before connecting.
+                    ['wiring the client into the store fails', (client) => {
+                        client.on.mockImplementation((event: string) => {
+                            if (event === CALL_EVENT.MUTE) {
+                                throw new Error('boom');
+                            }
+                        });
+                    }],
+                    ['connecting fails', (client) => {
+                        client.connect.mockImplementation(() => Promise.reject(new Error('boom')));
+                    }],
+                ];
+
+                const makeFailingCallClient = (makeJoinFail: (client: ReturnType<typeof makeCallClient>) => void) => {
+                    const client = makeCallClient();
+                    makeJoinFail(client);
+                    (CallClient as unknown as jest.Mock).mockImplementation(() => client);
+                };
+
+                test.each(failures)('takes down what the join set up when %s', async (_, makeJoinFail) => {
+                    makeFailingCallClient(makeJoinFail);
+
+                    const store = await startCall(makeJoinableState());
+
+                    await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting));
+                    const widgetRoot = (createRoot as jest.Mock).mock.results[0].value;
+                    expect(widgetRoot.render).toHaveBeenCalled();
+                    expect(widgetRoot.unmount).toHaveBeenCalled();
+                    expect(window.callsClient).toBeUndefined();
+                    expect(window.currentCallData).toBeUndefined();
+                });
+
+                test.each(failures)('unregisters the expanded view it registered for desktop apps before 5.3 when %s', async (_, makeJoinFail) => {
+                    makeFailingCallClient(makeJoinFail);
+                    window.desktop = {version: '5.2.0'} as unknown as typeof window.desktop;
+                    const registry = makeRegistry();
+
+                    const store = await startCall(makeJoinableState(), registry);
+
+                    await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting));
+                    expect(registry.registerRootComponent).toHaveBeenCalled();
+                    expect(registry.unregisterComponent).toHaveBeenCalledWith('registerRootComponent-id');
+                });
+
+                test('unregisters the expanded view it registered for desktop apps before 5.3 once the call ends', async () => {
+                    const client = makeCallClient();
+                    (CallClient as unknown as jest.Mock).mockImplementation(() => client);
+                    window.desktop = {version: '5.2.0'} as unknown as typeof window.desktop;
+                    const registry = makeRegistry();
+
+                    await startCall(makeJoinableState(), registry);
+                    await waitFor(() => expect(client.connect).toHaveBeenCalled());
+                    expect(registry.unregisterComponent).not.toHaveBeenCalled();
+
+                    const playSound = jest.spyOn(utils, 'playSound').mockImplementation(() => {});
+                    try {
+                        client.emit(CALL_EVENT.DISCONNECTED);
+                    } finally {
+                        playSound.mockRestore();
+                    }
+
+                    expect(registry.unregisterComponent).toHaveBeenCalledWith('registerRootComponent-id');
+                });
+            });
+
             test('stops once the desktop app has joined the call', async () => {
-                const joinCall = jest.fn().mockResolvedValue({type: 'calls-joined-call', callID: CHANNEL_ID, sessionID: 'session-id'});
+                const joinCall = jest.fn().mockResolvedValue({callID: CHANNEL_ID, sessionID: 'session-id'});
                 window.desktopAPI = {joinCall} as unknown as typeof window.desktopAPI;
 
                 const store = await startCall(makeJoinableState());
@@ -462,8 +738,79 @@ describe('Plugin', () => {
 
                 const store = await startCall(makeJoinableState());
 
-                await waitFor(() => expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting));
+                await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting));
                 expect(store.dispatch).toHaveBeenCalledWith(connectingTo);
+            });
+
+            test('shows the call error when the desktop app fails to join the call', async () => {
+                const err = new Error('boom');
+                window.desktopAPI = {joinCall: jest.fn().mockRejectedValue(err)} as unknown as typeof window.desktopAPI;
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(showedCallError(err)));
+            });
+
+            test.each([
+                ['5.6.0', {}],
+                ['6.4.2', {pluginID: 'com.mattermost.calls'}],
+            ])('asks desktop app %s to join the call', async (version, extra) => {
+                const joinCall = jest.fn().mockResolvedValue({callID: CHANNEL_ID, sessionID: 'session-id'});
+                window.desktopAPI = {joinCall} as unknown as typeof window.desktopAPI;
+                window.desktop = {version} as unknown as typeof window.desktop;
+
+                await startCall(makeJoinableState());
+
+                await waitFor(() => expect(joinCall).toHaveBeenCalledTimes(1));
+                const payload = joinCall.mock.calls[0][0];
+                expect(payload).toMatchObject({callID: CHANNEL_ID, ...extra});
+                expect('pluginID' in payload).toBe('pluginID' in extra);
+            });
+
+            describe('when the desktop app reports an error', () => {
+                let reportError: (err: string, channelID?: string, errMsg?: string) => void;
+
+                const initializeWithDesktopErrors = () => {
+                    window.desktopAPI = {
+                        onCallsError: jest.fn((listener: typeof reportError) => {
+                            reportError = listener;
+                            return () => {};
+                        }),
+                    } as unknown as typeof window.desktopAPI;
+                    const store = makeStore(makeJoinableState());
+                    initializePlugin(plugin, makeRegistry(), store);
+                    return store;
+                };
+
+                // The widget sends the call's channel ID where Desktop's typings name a call ID.
+                test('stops and shows the call error for the call\'s channel', () => {
+                    const store = initializeWithDesktopErrors();
+
+                    reportError('client-error', CHANNEL_ID, 'boom');
+
+                    expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting);
+                    expect(store.dispatch).toHaveBeenCalledWith(showedCallError(new Error('boom')));
+                });
+
+                test('stops without an error for an error other than a client error', () => {
+                    const store = initializeWithDesktopErrors();
+
+                    reportError('screen-permissions', CHANNEL_ID);
+
+                    expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting);
+                    expect(store.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({type: 'mock/displayCallErrorModal'}));
+                });
+            });
+
+            // Desktop resolves without a join when it declines one, e.g. for a call already running on another server,
+            // which it reports itself.
+            test('stops without an error when the desktop app declines to join the call', async () => {
+                window.desktopAPI = {joinCall: jest.fn().mockResolvedValue(undefined)} as unknown as typeof window.desktopAPI;
+
+                const store = await startCall(makeJoinableState());
+
+                await waitFor(() => expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting));
+                expect(store.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({type: 'mock/displayCallErrorModal'}));
             });
 
             test('keeps connecting until a legacy desktop app reports the join', async () => {
@@ -501,13 +848,14 @@ describe('Plugin', () => {
                     return {store, onTimeout: setTimeoutSpy.mock.calls[index][0] as () => void, timer: setTimeoutSpy.mock.results[index].value};
                 };
 
-                test('stops connecting once the join times out', async () => {
+                test('stops connecting and shows the error once the join times out', async () => {
                     const {store, onTimeout} = await startLegacyJoin();
                     expect(store.dispatch).not.toHaveBeenCalledWith(stoppedConnecting);
 
                     onTimeout();
 
-                    expect(store.dispatch).toHaveBeenLastCalledWith(stoppedConnecting);
+                    expect(store.dispatch).toHaveBeenCalledWith(stoppedConnecting);
+                    expect(store.dispatch).toHaveBeenCalledWith(expect.objectContaining({type: 'mock/displayCallErrorModal', channelID: CHANNEL_ID}));
                 });
 
                 test.each([

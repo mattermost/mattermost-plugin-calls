@@ -191,20 +191,6 @@ export function leaveCallEndedByServer(store: Store, channelID: string, callID: 
     }
 }
 
-// The Desktop widget reports a failure only to the window that placed the call.
-// Left alone, the server keeps the call until its no-answer timer, refusing a
-// redial and then reporting it as failed on top of the widget's own error.
-export function endPhoneCallAfterDesktopError(channelID?: string) {
-    if (!unreportedCallID || (channelID && channelID !== unreportedChannelID)) {
-        return;
-    }
-
-    const callChannelID = unreportedChannelID;
-    unreportedCallID = '';
-    unreportedChannelID = '';
-    hostEndCallForEveryone(callChannelID).catch((err) => logErr('failed to end phone call after Desktop error', err));
-}
-
 export function placePhoneCall(number: string, target?: PhoneCallTarget) {
     const body: Record<string, string> = {number};
     if (target?.targetUserID) {
@@ -428,6 +414,27 @@ export function trackSIPCallStatus(store: Pick<Store, 'dispatch'>, client: CallC
         client.off(CALL_EVENT.SIP_STATUS_CHANGED, onStatus);
         client.off(CALL_EVENT.SIP_LEFT, onStatus);
     };
+}
+
+// Ends the phone call this window placed when the caller's join fails before
+// watchPhoneCall takes over: setting up the call failed, Desktop declined the join,
+// or the Desktop widget reported a failure, which it reports only to the window that
+// placed the call. Left alone, the server keeps the call until its no-answer timer,
+// refusing a redial and then reporting it as failed on top of the join's own error.
+export async function endPhoneCallAfterFailedJoin(channelID?: string) {
+    if (!unreportedCallID || (channelID && channelID !== unreportedChannelID)) {
+        return;
+    }
+
+    const callID = unreportedCallID;
+    const callChannelID = unreportedChannelID;
+    unreportedCallID = '';
+    unreportedChannelID = '';
+    try {
+        await hostEndCallForEveryone(callChannelID, callID);
+    } catch (err) {
+        logErr('failed to end phone call after a failed join', err);
+    }
 }
 
 // Ends the phone call once the caller's client leaves it or never joins it. The
