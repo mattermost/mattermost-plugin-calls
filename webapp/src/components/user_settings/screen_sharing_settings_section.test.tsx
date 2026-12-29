@@ -33,7 +33,7 @@ describe('ScreenSharingSettingsSection', () => {
         await userEvent.click(screen.getByText('Edit'));
 
         expect(screen.getByRole('heading', {name: 'Screen share audio'})).toBeInTheDocument();
-        expect(screen.getByText('Includes sound from your computer, or only from the tab when you share a browser tab. In the desktop app, you can turn it off each time you share.')).toBeInTheDocument();
+        expect(screen.getByText('Includes sound from your computer, or only from the tab when you share a browser tab. In the desktop app, also select Include screen share audio each time you share.')).toBeInTheDocument();
         expect(screen.getByLabelText('On')).toBeChecked();
     });
 
