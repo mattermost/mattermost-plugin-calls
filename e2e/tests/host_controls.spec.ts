@@ -1,7 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import {expect, test} from '@playwright/test';
+import {expect, Locator, test} from '@playwright/test';
 
 import PlaywrightDevPage, {HostControlAction, HostNotice} from '../page';
 import {
@@ -17,6 +17,11 @@ const userStorages = getUserStoragesForTest();
 const usernames = getUsernamesForTest();
 
 test.setTimeout(400000);
+
+// The host controls menu lists only the actions that apply to the participant's current state.
+async function expectMenuItems(menu: Locator, items: HostControlAction[]) {
+    await expect(menu.getByRole('button')).toHaveText(items);
+}
 
 test.beforeEach(async ({page}) => {
     const devPage = new PlaywrightDevPage(page);
@@ -223,8 +228,7 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         await user0Popout.expectHostToBeOnPopout(usernames[0]);
         await user1Popout.expectHostToBeOnPopout(usernames[0]);
 
-        // host change snapshot
-        expect(await (await user0Popout.getDropdownMenuOnPopout(usernames[1])).screenshot()).toMatchSnapshot('host-change-menu-popout.png');
+        await expectMenuItems(await user0Popout.getDropdownMenuOnPopout(usernames[1]), [HostControlAction.MakeHost, HostControlAction.Remove]);
         await user0Popout.closeDropdownMenuOnPopout();
 
         // Can change to user 1
@@ -257,8 +261,7 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         await user0Popout.expectMutedOnPopout(usernames[1], false);
         await user1Popout.expectMutedOnPopout(usernames[1], false);
 
-        // mute snapshot
-        expect(await (await user0Popout.getDropdownMenuOnPopout(usernames[1])).screenshot()).toMatchSnapshot('mute-menu-popout.png');
+        await expectMenuItems(await user0Popout.getDropdownMenuOnPopout(usernames[1]), [HostControlAction.Mute, HostControlAction.MakeHost, HostControlAction.Remove]);
         await user0Popout.closeDropdownMenuOnPopout();
 
         // mute 1
@@ -273,8 +276,7 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         await user1Page.raiseHand();
         await user0Popout.expectRaisedHandOnPopout(usernames[1]);
 
-        // lower hand snapshot
-        expect(await (await user0Popout.getDropdownMenuOnPopout(usernames[1])).screenshot()).toMatchSnapshot('lower-hand-popout.png');
+        await expectMenuItems(await user0Popout.getDropdownMenuOnPopout(usernames[1]), [HostControlAction.LowerHand, HostControlAction.MakeHost, HostControlAction.Remove]);
         await user0Popout.closeDropdownMenuOnPopout();
 
         // Lower 1's hand
@@ -335,8 +337,7 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         await user0Popout.expectHostToBeOnPopout(usernames[0]);
         await user1Popout.expectHostToBeOnPopout(usernames[0]);
 
-        // host change snapshot
-        expect(await (await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1])).screenshot()).toMatchSnapshot('host-change-menu-popout-rhs.png');
+        await expectMenuItems(await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1]), [HostControlAction.MakeHost, HostControlAction.Remove]);
         await user0Popout.closeDropdownMenuOnPopoutRHS(usernames[1]);
 
         // move mouse
@@ -376,8 +377,7 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         await user0Popout.expectMutedOnPopout(usernames[1], false);
         await user1Popout.expectMutedOnPopout(usernames[1], false);
 
-        // mute snapshot
-        expect(await (await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1])).screenshot()).toMatchSnapshot('mute-menu-popout-rhs.png');
+        await expectMenuItems(await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1]), [HostControlAction.Mute, HostControlAction.MakeHost, HostControlAction.Remove]);
         await user0Popout.closeDropdownMenuOnPopoutRHS(usernames[1]);
 
         // move mouse
@@ -395,8 +395,7 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         await user1Page.raiseHand();
         await user0Popout.expectRaisedHandOnPopout(usernames[1]);
 
-        // lower hand snapshot
-        expect(await (await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1])).screenshot()).toMatchSnapshot('lower-hand-popout-rhs.png');
+        await expectMenuItems(await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1]), [HostControlAction.LowerHand, HostControlAction.MakeHost, HostControlAction.Remove]);
         await user0Popout.closeDropdownMenuOnPopoutRHS(usernames[1]);
 
         // move mouse
@@ -420,8 +419,9 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         await user0Popout.expectMutedOnPopout(usernames[1], false);
         await user0Popout.expectMutedOnPopout(usernames[2], false);
 
-        // mute others snapshot
-        expect(await (user0Popout.page.getByTestId('rhs-participant-list-header')).screenshot()).toMatchSnapshot('mute-others-popout-rhs.png');
+        const rhsHeader = user0Popout.page.getByTestId('rhs-participant-list-header');
+        await expect(rhsHeader).toContainText('Participants');
+        await expect(rhsHeader.getByRole('button', {name: 'Mute others'})).toBeVisible();
 
         // mute others
         await user0Popout.muteOthersOnPopoutRHS();
@@ -443,8 +443,7 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         //
         // REMOVE FROM CALL
         //
-        // remove from call snapshot
-        expect(await (await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1])).screenshot()).toMatchSnapshot('remove-popout-rhs.png');
+        await expectMenuItems(await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1]), [HostControlAction.MakeHost, HostControlAction.Remove]);
         await user0Popout.closeDropdownMenuOnPopoutRHS(usernames[1]);
 
         // move mouse
@@ -464,8 +463,7 @@ test.describe('host controls', {tag: '@livekit'}, () => {
         await user1Page.shareScreen();
         await user0Popout.expectScreenSharedOnPopout();
 
-        // stop screenshare snapshot
-        expect(await (await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1])).screenshot()).toMatchSnapshot('stop-screenshare-popout-rhs.png');
+        await expectMenuItems(await user0Popout.getDropdownMenuOnPopoutRHS(usernames[1]), [HostControlAction.StopScreenshare, HostControlAction.MakeHost, HostControlAction.Remove]);
         await user0Popout.closeDropdownMenuOnPopoutRHS(usernames[1]);
 
         // move mouse

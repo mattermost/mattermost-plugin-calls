@@ -57,29 +57,23 @@ test.describe('join call', {tag: '@livekit'}, () => {
         // start a call
         const userPage = await startCall(userStorages[1]);
 
-        const joinCallButton = page.locator('.post__body').last().locator('button:has-text("Join call")');
-        await expect(joinCallButton).toBeVisible();
+        const callThread = page.getByTestId('call-thread').last();
+        await expect(callThread).toBeVisible();
+        await expect(callThread).toContainText('Call started');
+        await expect(callThread).toContainText(`by ${usernames[1]}`);
+        await expect(callThread.getByAltText('profile image')).toHaveCount(1);
+        await expect(callThread.getByRole('button', {name: 'Leave call'})).toHaveCount(0);
 
-        await expect(page.locator('data-testid=call-thread').last()).toBeVisible();
-
-        // We update the text content to make the snapshot matching consistent since usernames will vary depending on test parallelism.
-        const textEl = page.locator('.post__body').last().getByText(`by ${usernames[1]}`);
-        await expect(textEl).toBeVisible();
-        await textEl.evaluate((el, username) => {
-            if (el.textContent) {
-                el.textContent = el.textContent.replace(username, 'testuser');
-            }
-        }, usernames[1]);
-
-        expect(await page.locator('data-testid=call-thread').last().screenshot()).toMatchSnapshot('call-thread-join.png');
-
+        const joinCallButton = callThread.getByRole('button', {name: 'Join call'});
+        await expect(joinCallButton).toBeEnabled();
         await joinCallButton.click();
         await expect(page.locator('#calls-widget')).toBeVisible();
         await expect(page.getByTestId('calls-widget-loading-overlay')).toBeHidden();
 
-        expect(await page.locator('data-testid=call-thread').last().screenshot()).toMatchSnapshot('call-thread-leave.png');
+        await expect(callThread.getByAltText('profile image')).toHaveCount(2);
+        await expect(joinCallButton).toHaveCount(0);
 
-        const leaveCallButton = page.locator('.post__body').last().getByRole('button', {name: 'Leave'});
+        const leaveCallButton = callThread.getByRole('button', {name: 'Leave call'});
         await expect(leaveCallButton).toBeVisible();
         await leaveCallButton.click();
 
