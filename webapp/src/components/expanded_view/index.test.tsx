@@ -223,11 +223,11 @@ describe('ConnectedExpandedView video props', () => {
         expect(renderView({isPhoneCall: true}).isPhoneCall).toBe(true);
     });
 
-    test('defaults the camera and connection while the store has no session for us', () => {
+    test('defaults the camera but keeps our connection state while the store has no session for us', () => {
         const props = renderView({sessions: [otherSession], cameraOn: ['session-id'], connectionQuality: {'session-id': 'poor'}});
 
         expect(props.currentSession).toBeUndefined();
         expect(props.isCameraOn).toBe(false);
-        expect(props.ownConnectionState).toBe('good');
+        expect(props.ownConnectionState).toBe('poor');
     });
 });

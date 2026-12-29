@@ -66,7 +66,6 @@ describe('EnableDMVideo', () => {
     });
 
     test.each([
-        ['undefined', undefined], // eslint-disable-line no-undefined
         ['string false', 'false'],
         ['boolean false', false],
     ])('is off when the value is %s', (_, value) => {
@@ -77,6 +76,7 @@ describe('EnableDMVideo', () => {
     });
 
     test.each([
+        ['undefined (the default)', undefined], // eslint-disable-line no-undefined
         ['string true', 'true'],
         ['boolean true', true],
     ])('is on when the value is %s', (_, value) => {

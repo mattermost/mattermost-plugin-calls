@@ -3,8 +3,10 @@
   <head>
     <meta charset="utf-8"/>
     <title><%= htmlWebpackPlugin.options.title %></title>
+    <%= htmlWebpackPlugin.tags.headTags.filter((tag) => tag.tagName === 'meta').join('') %>
   </head>
   <body style="overflow: hidden; background: transparent;">
-    <div id="root" />
+    <div id="root"></div>
+    <script data-calls-loader data-src="<%= htmlWebpackPlugin.files.js.join(' ') %>"><%= loaderSource %></script>
   </body>
 </html>

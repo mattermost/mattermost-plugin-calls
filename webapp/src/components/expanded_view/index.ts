@@ -37,7 +37,7 @@ import {
     transcriptionsEnabled,
 } from 'src/selectors';
 import {isCameraOnForSession} from 'src/state/camera_on_ids/selectors';
-import {connectionStateForSession} from 'src/state/connection_quality/selectors';
+import {ownConnectionStateForCurrentCall} from 'src/state/connection_quality/selectors';
 import {screenSharingSessionForCurrentCall} from 'src/state/screen_sharing_ids/selectors';
 import {
     profilesInCurrentCallMap,
@@ -113,7 +113,7 @@ const mapStateToProps = (state: GlobalState) => {
         isPhoneCall: isCurrentCallPhoneCall(state),
         isCameraOn: isCameraOnForSession(state, currentSession?.session_id ?? ''),
         isOtherCameraOn: isCameraOnForSession(state, otherSessions[0]?.session_id ?? ''),
-        ownConnectionState: connectionStateForSession(state, currentSession?.session_id ?? ''),
+        ownConnectionState: ownConnectionStateForCurrentCall(state),
     };
 };
 

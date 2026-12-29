@@ -37,6 +37,7 @@ export class FakeCallClient extends EventEmitter {
     setAudioInputDevice = jest.fn(async (_device: MediaDeviceInfo) => undefined);
     setAudioOutputDevice = jest.fn(async (_device: MediaDeviceInfo) => undefined);
     setVideoInputDevice = jest.fn(async (_device: MediaDeviceInfo) => undefined);
+    getActiveVideoInputDeviceId = jest.fn((): string | undefined => undefined);
     canPublishCamera = jest.fn(() => true);
     getSessionID = jest.fn(() => 'session-id');
     getRemoteScreenTrack = jest.fn(() => this.remoteScreenTrack);

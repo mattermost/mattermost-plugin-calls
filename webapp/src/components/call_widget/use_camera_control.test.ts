@@ -28,6 +28,8 @@ describe('getCameraStatus', () => {
         ['not found clears once a camera is plugged in', false, CameraError.NotFound, false, 1, null, 'ready'],
         ['a camera in use is ready so a retry may work', false, CameraError.DeviceInUse, false, 1, null, 'ready'],
         ['a disconnected camera is ready', false, CameraError.Disconnected, false, 1, null, 'ready'],
+        ['a camera turned off after a system switch is ready to turn back on', false, CameraError.SwitchedBySystem, false, 1, null, 'ready'],
+        ['a previously selected camera that is not connected is ready once another is chosen', false, CameraError.SavedCameraNotConnected, false, 1, null, 'ready'],
         ['another error is ready', false, CameraError.Other, false, 1, null, 'ready'],
     ] as const)('%s', (_, starting, error, cameraOn, deviceCount, permission, expected) => {
         expect(getCameraStatus({starting, error, cameraOn, deviceCount, permission})).toBe(expected);

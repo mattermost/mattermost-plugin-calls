@@ -152,10 +152,6 @@ export const CallAlertStatesDefault = {
         active: false,
         show: false,
     },
-    degradedCallQuality: {
-        active: false,
-        show: false,
-    },
     audioInputDeviceFallback: {
         active: false,
         show: false,
@@ -181,6 +177,14 @@ export const CallAlertStatesDefault = {
         show: false,
     },
     cameraDisconnected: {
+        active: false,
+        show: false,
+    },
+    cameraSwitchedBySystem: {
+        active: false,
+        show: false,
+    },
+    cameraSavedNotConnected: {
         active: false,
         show: false,
     },

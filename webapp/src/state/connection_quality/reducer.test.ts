@@ -6,7 +6,6 @@ import {callEnded, localSessionClose, unInitialized, userLeft} from 'src/state/s
 
 import {localSessionReconnected, localSessionReconnecting, sessionConnectionQualityChanged} from './actions';
 import {reducer} from './reducer';
-import {connectionStateForSession, degradedConnectionsForCurrentCall} from './selectors';
 
 describe('connectionQuality reducer', () => {
     test('starts empty', () => {
@@ -119,36 +118,5 @@ describe('connectionQuality reducer', () => {
         const state = reducer(undefined, sessionConnectionQualityChanged('channelA', 's1', CONNECTION_QUALITY.Poor));
 
         expect(reducer(state, action as never)).toBe(state);
-    });
-});
-
-describe('connection quality selectors', () => {
-    const stateWith = (connectionQuality: Record<string, Record<string, string>>, channelID: string) => ({
-        'plugins-com.mattermost.calls': {
-            connectionQuality,
-            clientStateReducer: {channelID},
-        },
-    } as unknown as Parameters<typeof degradedConnectionsForCurrentCall>[0]);
-
-    const connectionQuality = {
-        channelA: {s1: 'poor', s2: 'reconnecting'},
-        channelB: {s3: 'poor'},
-    };
-
-    test('degradedConnectionsForCurrentCall returns the degraded sessions in the current call', () => {
-        expect(degradedConnectionsForCurrentCall(stateWith(connectionQuality, 'channelA'))).toEqual({s1: 'poor', s2: 'reconnecting'});
-    });
-
-    test('degradedConnectionsForCurrentCall is empty when no session in the current call is degraded', () => {
-        expect(degradedConnectionsForCurrentCall(stateWith(connectionQuality, 'channelC'))).toEqual({});
-    });
-
-    test.each([
-        ['s1', 'poor'],
-        ['s2', 'reconnecting'],
-        ['s3', 'good'],
-        ['unknown', 'good'],
-    ])('connectionStateForSession(%s) is %s in the current call', (sessionID, expected) => {
-        expect(connectionStateForSession(stateWith(connectionQuality, 'channelA'), sessionID)).toBe(expected);
     });
 });

@@ -3,7 +3,6 @@
 
 import React, {ComponentProps, useRef, useState} from 'react';
 import {Overlay} from 'react-bootstrap';
-import {PrimaryButton} from 'src/components/buttons';
 import {StyledTooltip} from 'src/components/shared';
 import Shortcut from 'src/components/shortcut';
 import styled from 'styled-components';
@@ -57,8 +56,8 @@ export const DropdownMenu = styled.div`
 type DotMenuProps = {
     children: React.ReactNode;
     icon: JSX.Element;
-    dotMenuButton?: typeof DotMenuButton | typeof PrimaryButton;
-    dropdownMenu?: typeof DropdownMenu;
+    dotMenuButton?: React.ElementType;
+    dropdownMenu?: React.ElementType;
     title?: string;
     disabled?: boolean;
     className?: string;
@@ -159,7 +158,7 @@ const DotMenu = ({
         >
             <Menu
                 data-testid='dropdownmenu'
-                onClick={(e) => {
+                onClick={(e: React.MouseEvent) => {
                     e.stopPropagation();
                     if (closeOnClick) {
                         setOpenWrapper(false);

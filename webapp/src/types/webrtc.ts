@@ -1,10 +1,10 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// RTC stats types vendored from @mattermost/calls-common (src/types/webrtc.ts).
-// calls-common is being deprecated; the parsed-stats shape lives here so the
-// plugin no longer depends on it for RTC stats. parseRTCStats (src/rtc_stats.ts)
-// produces these from a standard RTCStatsReport.
+// RTC stats types originally vendored from @mattermost/calls-common
+// (src/types/webrtc.ts). parseRTCStats (src/rtc_stats.ts) produces these from a
+// standard RTCStatsReport. The optional video fields are set only for video
+// streams.
 
 export type SSRCStats = {
     [key: number]: {
@@ -41,6 +41,12 @@ export type RTCLocalInboundStats = {
     packetsDiscarded: number;
     jitter: number;
     jitterBufferDelay: number;
+    frameWidth?: number;
+    frameHeight?: number;
+    framesPerSecond?: number;
+    framesDropped?: number;
+    freezeCount?: number;
+    totalFreezesDuration?: number;
 }
 
 export type RTCLocalOutboundStats = {
@@ -52,6 +58,12 @@ export type RTCLocalOutboundStats = {
     retransmittedBytesSent: number;
     nackCount: number;
     targetBitrate: number;
+    rid?: string;
+    frameWidth?: number;
+    frameHeight?: number;
+    framesPerSecond?: number;
+    qualityLimitationReason?: string;
+    qualityLimitationResolutionChanges?: number;
 }
 
 export type RTCRemoteInboundStats = {

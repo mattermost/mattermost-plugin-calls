@@ -2,7 +2,7 @@
 // See LICENSE.txt for license information.
 
 import type {AnyAction} from 'redux';
-import {ADD_INCOMING_CALL, CALL_REC_PROMPT_DISMISSED, CALL_RECORDING_STATE, REMOVE_INCOMING_CALL} from 'src/action_types';
+import {ADD_INCOMING_CALL, CALL_REC_PROMPT_DISMISSED, CALL_RECORDING_STATE, CLIENT_CONNECTING, REMOVE_INCOMING_CALL} from 'src/action_types';
 import {localSessionClose, unInitialized} from 'src/state/session/actions';
 
 import reducer from './reducers';
@@ -46,6 +46,49 @@ describe('incomingCalls', () => {
         );
 
         expect(state.incomingCalls).toHaveLength(0);
+    });
+});
+
+describe('clientConnecting', () => {
+    const connecting = (data: boolean) => ({type: CLIENT_CONNECTING, data});
+
+    // Core's Start call menu reads this key as a boolean.
+    test('is a boolean under the key core reads', () => {
+        expect(apply({type: 'init'}).clientConnecting).toBe(false);
+        expect(apply(connecting(true)).clientConnecting).toBe(true);
+    });
+
+    test('clears once connecting ends', () => {
+        expect(apply(connecting(true), connecting(false)).clientConnecting).toBe(false);
+    });
+
+    test('clears on uninitialize', () => {
+        expect(apply(connecting(true), unInitialized()).clientConnecting).toBe(false);
+    });
+});
+
+describe('connectingChannelID', () => {
+    const connecting = (data: boolean, cID?: string) => ({type: CLIENT_CONNECTING, data, channelID: cID});
+
+    test('is empty while not connecting', () => {
+        expect(apply({type: 'init'}).connectingChannelID).toBe('');
+    });
+
+    test('records the channel being connected to', () => {
+        expect(apply(connecting(true, channelID)).connectingChannelID).toBe(channelID);
+    });
+
+    test('is empty while placing a phone call, then picks up its channel once placed', () => {
+        expect(apply(connecting(true)).connectingChannelID).toBe('');
+        expect(apply(connecting(true), connecting(true, channelID)).connectingChannelID).toBe(channelID);
+    });
+
+    test('clears once connecting ends', () => {
+        expect(apply(connecting(true, channelID), connecting(false)).connectingChannelID).toBe('');
+    });
+
+    test('clears on uninitialize', () => {
+        expect(apply(connecting(true, channelID), unInitialized()).connectingChannelID).toBe('');
     });
 });
 

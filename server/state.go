@@ -303,17 +303,6 @@ func (cs *callState) getStates(botID string) []UserStateClient {
 	return states
 }
 
-func (cs *callState) onlyUserLeft(userID string) bool {
-	var found bool
-	for _, session := range cs.sessions {
-		if session.UserID != userID {
-			return false
-		}
-		found = true
-	}
-	return found
-}
-
 // distinctNonBotUserIDs returns the set of users connected to the call, ignoring the Calls bot and
 // collapsing a user's multiple devices into one entry. A DM call with one entry here has not been
 // answered: only the caller is in it, however many clients they joined from.

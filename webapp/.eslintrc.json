@@ -22,7 +22,7 @@
     "formatjs",
     "unused-imports",
     "simple-import-sort",
-    "header"
+    "headers"
   ],
   "env": {
     "browser": true,
@@ -145,11 +145,14 @@
     ],
     "global-require": 2,
     "guard-for-in": 2,
-    "header/header": [
+    "headers/header-format": [
       2,
-      "line",
-      " Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.\n See LICENSE.txt for license information.",
-      2
+      {
+        "source": "string",
+        "style": "line",
+        "content": "Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.\nSee LICENSE.txt for license information.",
+        "trailingNewlines": 2
+      }
     ],
     "id-blacklist": 0,
     "import/no-unresolved": 0,

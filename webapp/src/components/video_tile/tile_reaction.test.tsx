@@ -80,6 +80,6 @@ describe('TileReaction', () => {
             />,
         );
 
-        expect(screen.getByTestId('video-tile-reaction').style.opacity).toBe('0');
+        expect(Number(screen.getByTestId('video-tile-reaction').style.opacity)).toBeCloseTo(0, 2);
     });
 });

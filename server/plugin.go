@@ -13,7 +13,6 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/mattermost/mattermost-plugin-calls/server/batching"
 	"github.com/mattermost/mattermost-plugin-calls/server/cluster"
 	"github.com/mattermost/mattermost-plugin-calls/server/db"
 	"github.com/mattermost/mattermost-plugin-calls/server/enterprise"
@@ -48,10 +47,9 @@ type Plugin struct {
 
 	metrics interfaces.Metrics
 
-	mut      sync.RWMutex
-	nodeID   string // the node cluster id
-	stopCh   chan struct{}
-	sessions map[string]*session
+	mut    sync.RWMutex
+	nodeID string // the node cluster id
+	stopCh chan struct{}
 
 	jobService *jobService
 
@@ -104,10 +102,6 @@ type Plugin struct {
 
 	// Database
 	store *db.Store
-
-	// Batchers
-	addSessionsBatchers    map[string]*batching.Batcher
-	removeSessionsBatchers map[string]*batching.Batcher
 }
 
 func (p *Plugin) createCallStartedPost(state *callState, userID, channelID, title, threadID string, channelType model.ChannelType) (string, string, error) {
@@ -377,21 +371,11 @@ func (p *Plugin) UserHasLeftChannel(_ *plugin.Context, cm *model.ChannelMember, 
 
 			// Evicting the participant is what actually ends their call: their
 			// client sees RoomEvent.Disconnected and tears down, and the resulting
-			// participant_left webhook deletes the session row. This is the only
-			// path for a client with no Calls WebSocket, where the p.sessions
-			// lookup below finds nothing.
+			// participant_left webhook deletes the session row.
 			if err := p.livekitRemoveParticipant(cm.ChannelId, composeLivekitIdentity(session.UserID, connID)); err != nil &&
 				!errors.Is(err, errLiveKitNotConfigured) {
 				p.LogError("UserHasLeftChannel: failed to remove LiveKit participant", "err", err.Error(),
 					"userID", session.UserID, "channelID", cm.ChannelId, "connID", connID)
-			}
-
-			us := p.getSessionByOriginalID(connID)
-			if us != nil {
-				if err := p.removeSession(us); err != nil {
-					p.LogError("UserHasLeftChannel: failed to remove session", "err", err.Error(),
-						"userID", session.UserID, "channelID", cm.ChannelId, "connID", connID)
-				}
 			}
 
 			// Sending user_left event to the user since they won't receive the channel

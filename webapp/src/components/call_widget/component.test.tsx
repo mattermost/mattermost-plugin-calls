@@ -2,6 +2,8 @@
 // See LICENSE.txt for license information.
 
 import type {UserSessionState} from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
+import HandRightOutlineIcon from '@mattermost/compass-icons/components/hand-right-outline';
 import type {Channel} from '@mattermost/types/channels';
 import type {Team} from '@mattermost/types/teams';
 import type {UserProfile} from '@mattermost/types/users';
@@ -152,6 +154,7 @@ const props: Props = {
     isCameraOn: false,
     isOtherCameraOn: false,
     currentSessionID: '',
+    ownConnectionState: 'good',
 };
 
 describe('CallWidget', () => {
@@ -297,6 +300,76 @@ describe('remote audio playback blocked banner', () => {
         await user.click(screen.getByRole('button', {name: /enable audio/i}));
 
         expect(client.startAudio).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('own connection banner', () => {
+    let originalCallsClient: typeof window.callsClient;
+    let client: FakeCallClient;
+
+    const widget = (overrides: Partial<Props>) => (
+        <Provider store={mockStore(stubState(stubChannel))}>
+            <RawIntlProvider value={intl}>
+                <CallWidget
+                    {...props}
+                    {...overrides}
+                />
+            </RawIntlProvider>
+        </Provider>
+    );
+
+    const banner = () => screen.queryByTestId('calls-widget-banner-connection');
+
+    beforeEach(() => {
+        originalCallsClient = window.callsClient;
+        client = installFakeCallClient();
+    });
+
+    afterEach(() => {
+        window.callsClient = originalCallsClient;
+    });
+
+    test.each([
+        ['good', undefined],
+        ['poor', 'Call quality may be degraded due to unstable network conditions.'],
+        ['reconnecting', 'Reconnecting to the call…'],
+    ] as const)('follows your own connection while it is %s', (ownConnectionState, message) => {
+        render(widget({ownConnectionState}));
+
+        expect(banner()?.textContent).toBe(message);
+    });
+
+    test('sits after microphone alerts and before other alerts', () => {
+        render(widget({ownConnectionState: 'poor'}));
+
+        act(() => client.emit(CALL_EVENT.ERROR, AudioInputPermissionsErr));
+        act(() => client.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audioinput', label: 'Headset'}));
+
+        const banners = screen.getAllByTestId(/^calls-widget-banner-(alert|connection)$/).map((element) => element.textContent);
+        expect(banners).toEqual([
+            expect.stringContaining('Allow microphone access to Mattermost.'),
+            expect.stringContaining('Call quality may be degraded due to unstable network conditions.'),
+            expect.stringContaining('The audio input device has changed to Headset.'),
+        ]);
+    });
+
+    test('keeps the fallback alerts when the device list arrives in the same update', () => {
+        render(widget({}));
+
+        act(() => {
+            client.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audioinput', label: 'Laptop mic'});
+            client.emit(CALL_EVENT.DEVICE_FALLBACK, {kind: 'audiooutput', label: 'Laptop speakers'});
+            client.setAudioDevices({
+                inputs: [{deviceId: 'mic', kind: 'audioinput', label: 'Laptop mic'} as MediaDeviceInfo],
+                outputs: [{deviceId: 'speakers', kind: 'audiooutput', label: 'Laptop speakers'} as MediaDeviceInfo],
+            });
+        });
+
+        const banners = screen.getAllByTestId('calls-widget-banner-alert').map((element) => element.textContent);
+        expect(banners).toEqual([
+            expect.stringContaining('The audio input device has changed to Laptop mic.'),
+            expect.stringContaining('The audio output device has changed to Laptop speakers.'),
+        ]);
     });
 });
 
@@ -1137,6 +1210,21 @@ describe('camera video and device controls', () => {
         expect(client.unraiseHand).toHaveBeenCalledTimes(1);
     });
 
+    test.each([
+        [0, 'Raise hand', HandRightOutlineIcon],
+        [1, 'Lower hand', HandRightIcon],
+    ] as const)('with raised_hand %s, the %s menu item uses the matching grey compass hand', async (raisedHand, label, Icon) => {
+        const user = userEvent.setup();
+        renderWidget({channel: stubChannel, otherSessions: [], currentSession: {...selfSession, raised_hand: raisedHand}});
+
+        await user.click(screen.getByRole('button', {name: 'More options'}));
+        const icon = within(screen.getByTestId('calls-widget-menu')).getByRole('button', {name: label}).querySelector('svg');
+        const expected = render(<Icon/>).container.querySelector('path');
+
+        expect(icon?.querySelector('path')?.getAttribute('d')).toBe(expected?.getAttribute('d'));
+        expect(icon?.getAttribute('fill')).toBe('rgba(var(--center-channel-color-rgb), 0.64)');
+    });
+
     test('More options has no raise hand in a DM call and ignores its shortcut', async () => {
         const user = userEvent.setup();
         renderWidget();
@@ -1195,6 +1283,26 @@ describe('camera video and device controls', () => {
 
         await waitFor(() => expect(screen.queryByText('Screen sharing access is not currently allowed or was canceled.')).not.toBeInTheDocument());
         expect(await shareItemBadge()).toBeNull();
+    });
+
+    test.each([
+        ['already-sharing', 'Someone else is already sharing their screen.'],
+        ['capture-error', 'Unable to start screen sharing.'],
+    ] as const)('a share that fails with %s shows its warning until the next share', async (err, warning) => {
+        const user = userEvent.setup();
+        renderWidget({channel: stubChannel, otherSessions: []});
+        client.shareScreen.mockResolvedValueOnce([null, err]);
+        const startPresenting = async () => {
+            await user.click(screen.getByRole('button', {name: 'More options'}));
+            await user.click(document.getElementById('calls-widget-menu-screenshare')!);
+        };
+
+        await startPresenting();
+        expect(await screen.findByText(warning)).toBeInTheDocument();
+
+        await startPresenting();
+        await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
+        expect(client.shareScreen).toHaveBeenCalledTimes(2);
     });
 
     test('More options offers the host to record the call, between presenting and chat', async () => {
@@ -1314,6 +1422,8 @@ describe('camera video and device controls', () => {
         [CameraError.NotFound, 'No camera found. Try plugging in a camera.'],
         [CameraError.DeviceInUse, 'Your camera is being used by another app.'],
         [CameraError.Disconnected, 'Your camera was disconnected.'],
+        [CameraError.SwitchedBySystem, 'Your camera was turned off to protect your privacy because your computer switched to a different camera.'],
+        [CameraError.SavedCameraNotConnected, "Your previously selected camera isn't connected. Choose a camera to turn on video."],
         [CameraError.Other, 'Unable to turn on your camera.'],
     ])('a %s camera error shows a banner', (err, text) => {
         renderWidget();
@@ -1451,6 +1561,16 @@ describe('camera video and device controls', () => {
             expect(screen.getByText(banner)).toBeInTheDocument();
         });
 
+        test('the denied microphone banner clears once audio starts', () => {
+            renderWidget();
+            fire(CALL_EVENT.ERROR, AudioInputPermissionsErr);
+            expect(screen.getByText('Allow microphone access to Mattermost.')).toBeInTheDocument();
+
+            fire(CALL_EVENT.INIT_AUDIO);
+
+            expect(screen.queryByText('Allow microphone access to Mattermost.')).not.toBeInTheDocument();
+        });
+
         test('the camera is starting from the click until it turns on, and ignores clicks meanwhile', async () => {
             const user = userEvent.setup();
             const resolvers = deferredEnableCamera();
@@ -1488,6 +1608,8 @@ describe('camera video and device controls', () => {
             [CameraError.NotFound, 'missing', true],
             [CameraError.DeviceInUse, 'ready', false],
             [CameraError.Disconnected, 'ready', false],
+            [CameraError.SwitchedBySystem, 'ready', false],
+            [CameraError.SavedCameraNotConnected, 'ready', false],
             [CameraError.Other, 'ready', false],
         ])('a %s error while starting ends it as %s', async (err, status, badge) => {
             const user = userEvent.setup();

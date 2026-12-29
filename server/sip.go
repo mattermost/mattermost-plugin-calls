@@ -119,7 +119,7 @@ func (p *Plugin) dialSIPParticipant(cfg *configuration, trunkID, phoneNumber, ro
 		ParticipantIdentity: "sip:" + phoneNumber,
 		ParticipantName:     displayName,
 		// The browser plays its own ringback until sip.callStatus reaches active.
-		PlayDialtone:   false,
+		Dialtone:       livekit.SIPDialtone_SIP_DIALTONE_DISABLED,
 		RingingTimeout: durationpb.New(sipOutboundRingingTimeout),
 	})
 	if err != nil {

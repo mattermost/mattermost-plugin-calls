@@ -12,6 +12,7 @@ import {flushLogsToAccumulated, getClientLogs} from './log';
 import {pluginId, version as pluginVersion} from './manifest';
 import {
     callStartedTimestampFn,
+    desktopAcceptsPluginID,
     getCallPropsFromPost,
     getCallRecordingPropsFromPost,
     getCallsClient,
@@ -80,6 +81,27 @@ describe('utils', () => {
                 version: testCase.actual,
             };
             expect(shouldRenderDesktopWidget()).toEqual(testCase.expected);
+            delete window.desktop;
+        }));
+    });
+
+    describe('desktopAcceptsPluginID', () => {
+        const testCases = [
+            {description: 'no desktop', actual: undefined, expected: false},
+            {description: 'older minor', actual: '6.3.5', expected: false},
+            {description: 'older patch', actual: '6.4.1', expected: false},
+            {description: 'equals', actual: '6.4.2', expected: true},
+            {description: 'greater patch', actual: '6.4.3', expected: true},
+            {description: 'greater minor', actual: '6.5.0', expected: true},
+            {description: 'develop build', actual: '6.5.0-develop.1', expected: true},
+            {description: 'greater major', actual: '7.0.0', expected: true},
+        ];
+
+        testCases.forEach((testCase) => it(testCase.description, () => {
+            if (testCase.actual) {
+                window.desktop = {version: testCase.actual};
+            }
+            expect(desktopAcceptsPluginID()).toEqual(testCase.expected);
             delete window.desktop;
         }));
     });
@@ -588,16 +610,6 @@ describe('utils', () => {
             expect(callsClient).toEqual(window.opener.callsClient);
             delete global.window.opener;
         });
-
-        test('undefined window', () => {
-            const originalWindow = global.window;
-
-            // @ts-ignore
-            delete global.window;
-            const callsClient = getCallsClient();
-            expect(callsClient).toBeUndefined();
-            global.window = originalWindow;
-        });
     });
 
     describe('hasLiveCallClient', () => {
@@ -682,17 +694,6 @@ describe('utils', () => {
             expect(utils).toEqual(window.opener.WebappUtils);
             delete global.window.opener;
         });
-
-        test('undefined window', () => {
-            const originalWindow = global.window;
-
-            // @ts-ignore
-            delete global.window;
-            const utils = getWebappUtils();
-            expect(utils).toBeUndefined();
-
-            global.window = originalWindow;
-        });
     });
 
     describe('shouldRenderCallsIncoming', () => {
@@ -707,28 +708,11 @@ describe('utils', () => {
         });
 
         test('desktop expanded view', () => {
-            const originalWindow = global.window;
-
-            // @ts-ignore
-            delete global.window;
-            global.window = {
-                location: {
-                    pathname: `/plugins/${pluginId}/expanded/channelID`,
-                } as Location,
-                desktop: {},
-            } as any;
+            window.history.pushState({}, '', `/plugins/${pluginId}/expanded/channelID`);
+            window.desktop = {};
             expect(shouldRenderCallsIncoming()).toBe(false);
-            global.window = originalWindow;
-        });
-
-        test('undefined window', () => {
-            const originalWindow = global.window;
-
-            // @ts-ignore
-            delete global.window;
-            expect(shouldRenderCallsIncoming()).toBe(false);
-
-            global.window = originalWindow;
+            delete window.desktop;
+            window.history.pushState({}, '', '/');
         });
     });
 

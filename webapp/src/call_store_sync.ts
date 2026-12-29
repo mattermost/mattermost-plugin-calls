@@ -89,16 +89,26 @@ export function syncCallClientToStore(client: CallClient, store: Pick<Store, 'di
         });
 
         const localSessionID = () => getClient()?.getSessionID() ?? '';
+        let reconnecting = false;
         listen(CALL_EVENT.QUALITY_CHANGED, (quality: CONNECTION_QUALITY) => {
-            store.dispatch(sessionConnectionQualityChanged(channelID(), localSessionID(), quality));
+            // LiveKit can report quality while resuming, before RECONNECTED; our session stays reconnecting until then.
+            if (reconnecting) {
+                return;
+            }
+
+            // Only RECONNECTING means our own session is reconnecting; Lost quality on a live room is just a poor connection.
+            const localQuality = quality === CONNECTION_QUALITY.Lost ? CONNECTION_QUALITY.Poor : quality;
+            store.dispatch(sessionConnectionQualityChanged(channelID(), localSessionID(), localQuality));
         });
         listen(CALL_EVENT.REMOTE_QUALITY_CHANGED, (session: string, _userID: string, quality: CONNECTION_QUALITY) => {
             store.dispatch(sessionConnectionQualityChanged(channelID(), session, quality));
         });
         listen(CALL_EVENT.RECONNECTING, () => {
+            reconnecting = true;
             store.dispatch(localSessionReconnecting(channelID(), localSessionID()));
         });
         listen(CALL_EVENT.RECONNECTED, () => {
+            reconnecting = false;
             store.dispatch(localSessionReconnected(channelID(), localSessionID()));
         });
     }

@@ -94,7 +94,7 @@ describe('ViewMenu', () => {
         const button = screen.getByRole('button', {name: 'View, change call layout'});
         await userEvent.click(button);
 
-        await userEvent.keyboard('{Tab}');
+        fireEvent.keyDown(document.activeElement as Element, {key: 'Tab'});
 
         expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
         expect(button).not.toHaveFocus();

@@ -31,6 +31,7 @@ import {
     hostIDForCallInChannel,
     idForCallInChannel,
     isCloudProfessionalOrEnterpriseorEnterpriseAdvanceOrTrial,
+    isParticipantLimitReached,
     maxParticipants,
 } from 'src/selectors';
 import {numUsersInCallInChannel, profilesInCallInChannel} from 'src/state/session/selectors';
@@ -115,6 +116,7 @@ const PostTypeChannelCall = ({post, isRHS}: Props) => {
     const isHost = useSelector((state: GlobalState) => hostIDForCallInChannel(state, post.channel_id)) === currentUserID;
     const isCloudPaid = useSelector(isCloudProfessionalOrEnterpriseorEnterpriseAdvanceOrTrial);
     const maxCallParticipants = useSelector(maxParticipants);
+    const limitReached = useSelector((state: GlobalState) => isParticipantLimitReached(state, post.channel_id));
     const militaryTime = useSelector((state: GlobalState) => getBool(state, Preferences.CATEGORY_DISPLAY_SETTINGS, Preferences.USE_MILITARY_TIME, false));
     const compactDisplay = useSelector((state: GlobalState) => get(state, Preferences.CATEGORY_DISPLAY_SETTINGS, MESSAGE_DISPLAY, MESSAGE_DISPLAY_DEFAULT)) === MESSAGE_DISPLAY_COMPACT;
 
@@ -255,7 +257,7 @@ const PostTypeChannelCall = ({post, isRHS}: Props) => {
     );
 
     // Note: don't use isLimitRestricted because that uses current channel, and this post could be in RHS
-    if (maxCallParticipants > 0 && profiles.length >= maxCallParticipants) {
+    if (limitReached) {
         joinButton = (
             <OverlayTrigger
                 placement='top'

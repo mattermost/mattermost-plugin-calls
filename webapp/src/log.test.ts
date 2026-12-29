@@ -346,6 +346,28 @@ describe('log', () => {
             // ...and Errors serialize to their stack (or name: message), uncapped.
             expect(accumulated).toContain(err.stack || 'Error: boom');
         });
+
+        test('should include name and message when stack omits them (Firefox)', () => {
+            const err = new Error('capture failed');
+            err.name = 'NotReadableError';
+            err.stack = 'createScreenTracks@http://x/main.js:1:2';
+            logErr('failed', err);
+            flushLogsToAccumulated();
+
+            const accumulated = getClientLogs();
+            expect(accumulated).toContain('NotReadableError: capture failed\ncreateScreenTracks@http://x/main.js:1:2');
+        });
+
+        test('should not duplicate name and message when stack already has them (Chrome)', () => {
+            const err = new Error('capture failed');
+            err.name = 'NotReadableError';
+            err.stack = 'NotReadableError: capture failed\n    at foo (main.js:1:2)';
+            logErr('failed', err);
+            flushLogsToAccumulated();
+
+            const accumulated = getClientLogs();
+            expect(accumulated.split('NotReadableError: capture failed').length - 1).toBe(1);
+        });
     });
 
     describe('getClientLogs', () => {

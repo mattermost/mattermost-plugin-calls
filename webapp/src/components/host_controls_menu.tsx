@@ -1,6 +1,7 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+import HandRightOutlineIcon from '@mattermost/compass-icons/components/hand-right-outline';
 import React from 'react';
 import {useIntl} from 'react-intl';
 import {hostLowerHand, hostMake, hostMute, hostScreenOff} from 'src/actions';
@@ -8,7 +9,6 @@ import {DropdownMenuItem, DropdownMenuSeparator} from 'src/components/dot_menu/d
 import MinusCircleOutlineIcon from 'src/components/icons/minus_circle_outline';
 import MonitorAccount from 'src/components/icons/monitor_account';
 import MutedIcon from 'src/components/icons/muted_icon';
-import UnraisedHandIcon from 'src/components/icons/unraised_hand';
 import UnshareScreenIcon from 'src/components/icons/unshare_screen';
 import {logDebug} from 'src/log';
 import styled from 'styled-components';
@@ -82,9 +82,9 @@ export const HostControlsMenu = ({
                         hostLowerHand(callID, sessionID);
                     }}
                 >
-                    <UnraisedHandIcon
-                        fill='var(--center-channel-color-56)'
-                        style={{width: '16px', height: '16px'}}
+                    <HandRightOutlineIcon
+                        size={16}
+                        color='var(--center-channel-color-56)'
                     />
                     {formatMessage({defaultMessage: 'Lower hand'})}
                 </DropdownMenuItem>

@@ -54,7 +54,7 @@
             "key": "EnableDMVideo",
             "display_name": "Enable video calls in direct messages",
             "type": "bool",
-            "default": false,
+            "default": true,
             "help_text": "When set to true, participants in direct messages can turn on their camera during a call."
           },
           {
@@ -440,7 +440,7 @@
   },
   "props": {
     "min_offloader_version": "v0.9.0",
-    "calls_recorder_version": "v0.8.13",
-    "calls_transcriber_version": "v1.0.1"
+    "calls_recorder_version": "v0.9.2",
+    "calls_transcriber_version": "v1.1.0"
   }
 }

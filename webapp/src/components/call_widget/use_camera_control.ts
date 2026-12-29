@@ -28,6 +28,8 @@ const STATUS_FOR_ERROR: Record<CameraError, (input: CameraStatusInput) => Device
     [CameraError.NotFound]: ({deviceCount}) => (deviceCount > 0 ? 'ready' : 'missing'),
     [CameraError.DeviceInUse]: readyUnlessDenied,
     [CameraError.Disconnected]: readyUnlessDenied,
+    [CameraError.SwitchedBySystem]: readyUnlessDenied,
+    [CameraError.SavedCameraNotConnected]: readyUnlessDenied,
     [CameraError.Other]: readyUnlessDenied,
 };
 

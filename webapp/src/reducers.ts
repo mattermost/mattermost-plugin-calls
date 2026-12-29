@@ -732,6 +732,24 @@ const clientConnecting = (state = false, action: { type: string, data: boolean }
     }
 };
 
+// connectingChannelID is the channel of the call this client is connecting to, '' when it isn't or the channel isn't
+// known yet. On Desktop the call runs in the widget window, so it is the only place core's Start call menu can learn
+// the channel before the call connects. It keeps the channel until connecting ends, so a phone call keeps the channel
+// it picks up once placed.
+const connectingChannelID = (state = '', action: { type: string, data: boolean, channelID?: string }) => {
+    switch (action.type) {
+    case UN_INITIALIZED:
+        return '';
+    case CLIENT_CONNECTING:
+        if (!action.data) {
+            return '';
+        }
+        return action.channelID || state;
+    default:
+        return state;
+    }
+};
+
 type hostControlNoticeAction = {
     type: string;
     data: HostControlNotice;
@@ -840,7 +858,11 @@ const rootReducer = combineReducers({
     didNotifyForCalls,
     dismissedCalls,
     liveCaptions,
+
+    // Core's Start call menu reads these keys: whether this client is starting or joining a call, and in which channel.
+    // Keep their names.
     clientConnecting,
+    connectingChannelID,
     hostControlNotices,
 });
 

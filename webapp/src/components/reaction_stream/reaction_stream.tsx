@@ -4,13 +4,13 @@
 import {
     UserSessionState,
 } from '@mattermost/calls-common/lib/types';
+import HandRightIcon from '@mattermost/compass-icons/components/hand-right';
 import {getCurrentUserId} from 'mattermost-redux/selectors/entities/users';
 import React from 'react';
 import {useIntl} from 'react-intl';
 import {useSelector} from 'react-redux';
 import {Emoji} from 'src/components/emoji/emoji';
 import {HostNotices} from 'src/components/host_notices';
-import HandEmoji from 'src/components/icons/hand';
 import {
     hostControlNoticesForCurrentCall,
     reactionsInCurrentCall,
@@ -72,12 +72,9 @@ export const ReactionStream = () => {
                 $highlight={true}
                 data-testid='raised-hand-chip'
             >
-                <HandEmoji
-                    style={{
-                        fill: 'var(--away-indicator)',
-                        width: '18px',
-                        height: '18px',
-                    }}
+                <HandRightIcon
+                    size={18}
+                    color='var(--away-indicator)'
                 />
                 <span>
                     {formatMessage({defaultMessage: '{users} raised a hand'}, {

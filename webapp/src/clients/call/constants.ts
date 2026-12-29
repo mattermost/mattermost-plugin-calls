@@ -72,6 +72,10 @@ export const CALL_EVENT = {
     // or is lost mid-call.
     CAMERA_ERROR: 'cameraError',
 
+    // CAMERA_DEVICE_CHANGED fires when the camera LiveKit captures from changes,
+    // read with getActiveVideoInputDeviceId(). It carries nothing.
+    CAMERA_DEVICE_CHANGED: 'cameraDeviceChanged',
+
     // Phone legs bridged in over SIP are not call participants (no USER_JOINED/
     // USER_LEFT). Their progress is reported through these two events instead,
     // carrying the SIP_CALL_STATUS attribute value.

@@ -3,6 +3,7 @@
 
 import {expect, test} from '@playwright/test';
 
+import {channelHeaderCallButton} from '../constants';
 import PlaywrightDevPage from '../page';
 import {getUserIdxForTest, getUserStoragesForTest} from '../utils';
 
@@ -21,7 +22,7 @@ test.describe('switch call', {tag: '@livekit'}, () => {
 
         await page.locator(`#sidebarItem_calls${userIdx + 1}`).click();
 
-        const startCallButton = page.locator('[aria-label="channel header region"] button:has-text("Start call")');
+        const startCallButton = page.locator(channelHeaderCallButton);
         await expect(startCallButton).toBeVisible();
         await startCallButton.click();
         await expect(page.locator('#calls-switch-call-modal')).toBeVisible();
@@ -38,7 +39,7 @@ test.describe('switch call', {tag: '@livekit'}, () => {
 
         await page.locator(`#sidebarItem_calls${userIdx + 1}`).click();
 
-        const startCallButton = page.locator('[aria-label="channel header region"] button:has-text("Start call")');
+        const startCallButton = page.locator(channelHeaderCallButton);
         await expect(startCallButton).toBeVisible();
         await startCallButton.click();
         await expect(page.locator('#calls-switch-call-modal')).toBeVisible();
@@ -55,7 +56,7 @@ test.describe('switch call', {tag: '@livekit'}, () => {
 
         await page.locator(`#sidebarItem_calls${userIdx + 1}`).click();
 
-        const startCallButton = page.locator('[aria-label="channel header region"] button:has-text("Start call")');
+        const startCallButton = page.locator(channelHeaderCallButton);
         await expect(startCallButton).toBeVisible();
         await startCallButton.click();
         await expect(page.locator('#calls-switch-call-modal')).toBeVisible();
@@ -72,7 +73,7 @@ test.describe('switch call', {tag: '@livekit'}, () => {
 
         await page.locator(`#sidebarItem_calls${userIdx + 1}`).click();
 
-        const startCallButton = page.locator('[aria-label="channel header region"] button:has-text("Start call")');
+        const startCallButton = page.locator(channelHeaderCallButton);
         await expect(startCallButton).toBeVisible();
         await startCallButton.click();
         await expect(page.locator('#calls-switch-call-modal')).toBeVisible();
@@ -94,7 +95,7 @@ test.describe('switch call', {tag: '@livekit'}, () => {
 
         await page.locator(`#sidebarItem_calls${userIdx + 1}`).click();
 
-        const startCallButton = page.locator('[aria-label="channel header region"] button:has-text("Start call")');
+        const startCallButton = page.locator(channelHeaderCallButton);
         await expect(startCallButton).toBeVisible();
         await startCallButton.click();
         await expect(page.locator('#calls-switch-call-modal')).toBeVisible();

@@ -15,6 +15,7 @@ import {getCurrentUserLocale} from 'mattermost-redux/selectors/entities/i18n';
 import {getTheme} from 'mattermost-redux/selectors/entities/preferences';
 import {getCurrentTeam, getCurrentTeamId} from 'mattermost-redux/selectors/entities/teams';
 import {getCurrentUserId, isCurrentUserSystemAdmin} from 'mattermost-redux/selectors/entities/users';
+import {isMinimumServerVersion} from 'mattermost-redux/utils/helpers';
 import React, {useEffect} from 'react';
 import {createRoot, Root} from 'react-dom/client';
 import {defineMessage, FormattedMessage, injectIntl, IntlProvider} from 'react-intl';
@@ -24,6 +25,7 @@ import {
     displayCallsTestModeUser,
     displayFreeTrial,
     displayGenericErrorModal,
+    displayParticipantLimitReachedModal,
     fetchCallState,
     followThread,
     getCallsConfig,
@@ -106,11 +108,11 @@ import AudioDevicesSettingsSection from 'src/components/user_settings/audio_devi
 import RaiseHandSettingsSection from 'src/components/user_settings/raise_hand_settings_section';
 import ScreenSharingSettingsSection from 'src/components/user_settings/screen_sharing_settings_section';
 import VideoDevicesSettingsSection from 'src/components/user_settings/video_devices_settings_section';
-import {CALL_EVENT_POST_TYPE, CALL_RECORDING_POST_TYPE, CALL_TRANSCRIPTION_POST_TYPE, DisabledCallsErr} from 'src/constants';
+import {CALL_EVENT_POST_TYPE, CALL_RECORDING_POST_TYPE, CALL_TRANSCRIPTION_POST_TYPE, DisabledCallsErr, LEGACY_DESKTOP_JOIN_TIMEOUT_MS} from 'src/constants';
 import {desktopNotificationHandler} from 'src/desktop_notifications';
 import {
     dialPhoneNumber,
-    endPhoneCallAfterDesktopError,
+    endPhoneCallAfterFailedJoin,
     PhoneCallResponse,
     PhoneCallTarget,
     phoneDialingSupported,
@@ -122,6 +124,7 @@ import slashCommandsHandler from 'src/slash_commands';
 import {localSessionClose, unInitialized} from 'src/state/session/actions';
 import {sessionsInCurrentCall} from 'src/state/session/selectors';
 import {CurrentCallDataDefault} from 'src/types/types';
+import {getCallLink} from 'src/utils/call_link';
 import {modals} from 'src/webapp_globals';
 
 import {
@@ -143,7 +146,7 @@ import {
     handleDesktopJoinedCall,
 } from './desktop';
 import {makeJoinCallFromLink} from './join_call_from_link';
-import {flushLogsToAccumulated, logDebug, logErr, logInfo} from './log';
+import {flushLogsToAccumulated, logDebug, logErr, logInfo, logWarn} from './log';
 import {pluginId} from './manifest';
 import reducer from './reducers';
 import {
@@ -159,12 +162,14 @@ import {
     hasPermissionsToEnableCalls,
     hostIDForCallInChannel,
     isCloudStarter,
-    isLimitRestricted,
+    isInCall,
+    isParticipantLimitReached,
 } from './selectors';
 import {JOIN_CALL, keyToAction} from './shortcuts';
 import {convertStatsToPanels} from './stats';
 import {PhoneCallRequest, PluginRegistry, Store} from './types/mattermost-webapp';
 import {
+    desktopAcceptsPluginID,
     getCallsClient,
     getChannelURL,
     getPluginPath,
@@ -392,7 +397,7 @@ export default class Plugin {
 
             if (!effectiveCurrentChannel) {
                 // Not in any call - join the new one
-                store.dispatch(setClientConnecting(true));
+                store.dispatch(setClientConnecting(true, channelId));
                 connectCall(channelId, title, rootId);
 
                 // following the thread only on join. On call start
@@ -423,13 +428,20 @@ export default class Plugin {
 
             // Note: not super happy with using explicitlyDisabled both here and below, but wanted to keep the "able to start" logic confined to one place.
             if (channelHasCall(store.getState(), channelId) || explicitlyEnabled || (!explicitlyDisabled && defaultEnabled(store.getState()))) {
-                if (isLimitRestricted(store.getState())) {
+                // Our own session counts towards the limit, so a full call would refuse us. While connecting,
+                // connectToCall drops the join anyway.
+                if (clientConnecting(store.getState()) || isInCall(store.getState(), channelId)) {
+                    return;
+                }
+
+                // Check the call being joined: the profile popover starts calls without opening the channel.
+                if (isParticipantLimitReached(store.getState(), channelId)) {
                     if (isCloudStarter(store.getState())) {
                         store.dispatch(displayFreeTrial());
                         return;
                     }
 
-                    // Don't allow a join if over limits (UI will have shown this info).
+                    store.dispatch(displayParticipantLimitReachedModal());
                     return;
                 }
 
@@ -492,7 +504,6 @@ export default class Plugin {
         );
         const ChannelHeaderDropdownText = () => (<FormattedMessage defaultMessage='Start call'/>);
 
-        // Older core builds ignore the extra argument, so the button behaves as before there.
         const phoneAction = phoneDialingSupported() ? ({number, userId, label}: PhoneCallRequest) => {
             dialNumber(number, {targetUserID: userId, label});
         } : undefined;
@@ -502,15 +513,28 @@ export default class Plugin {
                 return;
             }
 
+            // Positional on purpose: see registerCallButtonAction's type.
             channelHeaderMenuButtonID = registry.registerCallButtonAction(
                 ChannelHeaderButton,
                 ChannelHeaderDropdownButton,
                 async (channel) => {
+                    // Before 12.4 this is the plugin's header button, whose tooltip already explains a full call in the
+                    // open channel. On Cloud Starter that tooltip offers the free trial, which the click opens.
+                    const state = store.getState();
+                    const fullCallExplainedByTooltip = !isMinimumServerVersion(getServerVersion(state), 12, 4) &&
+                        channel.id === getCurrentChannelId(state) &&
+                        isParticipantLimitReached(state, channel.id) &&
+                        !isCloudStarter(state);
+                    if (fullCallExplainedByTooltip) {
+                        return;
+                    }
                     joinCall(channel.id, channel.team_id);
                 },
                 ChannelHeaderIcon,
                 ChannelHeaderDropdownText,
                 phoneAction,
+                (channel) => getCallLink(store.getState(), channel),
+                () => store.dispatch(openCallsUserSettings()),
             );
         };
 
@@ -609,12 +633,14 @@ export default class Plugin {
 
         if (window.desktopAPI?.onCallsError) {
             logDebug('registering desktopAPI.onCallsError');
-            this.unsubscribers.push(window.desktopAPI.onCallsError((err: string, callID?: string, errMsg?: string) => {
+
+            // Desktop names the second argument callID, but the widget sends the call's channel ID.
+            this.unsubscribers.push(window.desktopAPI.onCallsError((err: string, channelID?: string, errMsg?: string) => {
                 logDebug('desktopAPI.onCallsError');
                 store.dispatch(setClientConnecting(false));
                 if (err === 'client-error') {
-                    store.dispatch(displayCallErrorModal(new Error(errMsg), callID));
-                    endPhoneCallAfterDesktopError(callID);
+                    store.dispatch(displayCallErrorModal(new Error(errMsg), channelID));
+                    endPhoneCallAfterFailedJoin(channelID);
                 }
             }));
         }
@@ -649,44 +675,126 @@ export default class Plugin {
             }));
         }
 
-        const connectCall = async (channelID: string, title?: string, rootId?: string, phoneSession?: PhoneCallResponse) => {
-            const channel = getChannel(store.getState(), channelID);
+        // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
+        let legacyDesktopJoin: {channelID: string; timeout: ReturnType<typeof setTimeout>} | undefined;
+        const clearLegacyDesktopJoin = () => {
+            clearTimeout(legacyDesktopJoin?.timeout);
+            legacyDesktopJoin = undefined;
+        };
+        this.unsubscribers.push(clearLegacyDesktopJoin);
 
-            // Flush any pending logs from previous call
-            flushLogsToAccumulated();
-
-            // Log separator for new call
-            const isStarting = !channelHasCall(store.getState(), channelID);
-            logInfo(`=== ${isStarting ? 'starting' : 'joining'} call at ${new Date().toISOString()}`);
-            await logClientEnvironment();
-
-            // Flush separator immediately (ensures desktop clients capture it)
-            flushLogsToAccumulated();
-
-            // Desktop handler
-            const payload = {
-                callID: channelID,
-                title: title || '',
-                channelURL: getChannelURL(store.getState(), channel, getCurrentTeamId(store.getState())),
-                rootID: rootId || '',
-                startingCall: !channelHasCall(store.getState(), channelID),
-            };
-            if (window.desktopAPI?.joinCall) {
-                logDebug('desktopAPI.joinCall');
-                store.dispatch(setClientConnecting(true));
-                handleDesktopJoinedCall(store, await window.desktopAPI.joinCall(payload));
-                store.dispatch(setClientConnecting(false));
-                return;
-            } else if (shouldRenderDesktopWidget()) {
-                logDebug('sending join call message to desktop app');
-
-                // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
-                store.dispatch(setClientConnecting(true));
-                sendDesktopEvent('calls-join-call', payload);
+        // A reply can arrive after its join timed out and another join began, so only a reply for the pending join's
+        // channel ends it.
+        const settleLegacyDesktopJoin = (channelID: string) => {
+            if (legacyDesktopJoin?.channelID !== channelID) {
                 return;
             }
+            clearLegacyDesktopJoin();
+            store.dispatch(setClientConnecting(false));
+        };
+
+        const connectCall = async (channelID: string, title?: string, rootId?: string, phoneSession?: PhoneCallResponse) => {
+            let callWidgetRoot: Root | null = null;
+            const unmountCallWidget = () => {
+                if (callWidgetRoot) {
+                    callWidgetRoot.unmount();
+                    callWidgetRoot = null;
+                }
+            };
+
+            // DEPRECATED
+            let rootComponentID = '';
+            const unregisterExpandedView = () => {
+                if (rootComponentID) {
+                    registry.unregisterComponent(rootComponentID);
+                    rootComponentID = '';
+                }
+            };
+
+            // The client this join created. A failed join removes only this one, so a previous call's client stays
+            // in place when leaving that call fails.
+            let joinClient: CallClient | undefined;
+
+            // Once connecting has started, watchPhoneCall ends the phone call.
+            let phoneCallWatched = false;
+
+            // Undoes what this join set up and tells the user it failed.
+            const handleFailedJoin = (err: Error) => {
+                logErr(err);
+                store.dispatch(setClientConnecting(false));
+                unmountCallWidget();
+                unregisterExpandedView();
+                if (joinClient && window.callsClient === joinClient) {
+                    delete window.callsClient;
+                    delete window.currentCallData;
+                }
+                if (phoneSession && !phoneCallWatched) {
+                    endPhoneCallAfterFailedJoin(channelID);
+                }
+                store.dispatch(displayCallErrorModal(err, channelID));
+            };
 
             try {
+                const channel = getChannel(store.getState(), channelID);
+
+                // Flush any pending logs from previous call
+                flushLogsToAccumulated();
+
+                // Log separator for new call
+                const isStarting = !channelHasCall(store.getState(), channelID);
+                logInfo(`=== ${isStarting ? 'starting' : 'joining'} call at ${new Date().toISOString()}`);
+                await logClientEnvironment();
+
+                // Flush separator immediately (ensures desktop clients capture it)
+                flushLogsToAccumulated();
+
+                // Desktop handler
+                const payload = {
+                    callID: channelID,
+                    title: title || '',
+                    channelURL: getChannelURL(store.getState(), channel, getCurrentTeamId(store.getState())),
+                    rootID: rootId || '',
+                    startingCall: !channelHasCall(store.getState(), channelID),
+                    ...(desktopAcceptsPluginID() && {pluginID: pluginId}),
+                };
+                if (window.desktopAPI?.joinCall) {
+                    logDebug('desktopAPI.joinCall');
+                    store.dispatch(setClientConnecting(true, channelID));
+
+                    // Desktop resolves without a join when it declines one, despite its typings. It reports a call
+                    // already running on another server itself, and an attempt to join the call it already has
+                    // isn't a failure, so neither shows an error here.
+                    const joined: {callID: string; sessionID: string} | undefined = await window.desktopAPI.joinCall(payload);
+                    if (!joined) {
+                        logWarn('desktop app declined to join the call');
+                        store.dispatch(setClientConnecting(false));
+                        if (phoneSession) {
+                            endPhoneCallAfterFailedJoin(channelID);
+                        }
+                        return;
+                    }
+                    handleDesktopJoinedCall(store, joined);
+                    store.dispatch(setClientConnecting(false));
+                    return;
+                } else if (shouldRenderDesktopWidget()) {
+                    logDebug('sending join call message to desktop app');
+
+                    // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
+                    store.dispatch(setClientConnecting(true, channelID));
+                    sendDesktopEvent('calls-join-call', payload);
+
+                    // Without an answer, this client would stay connecting and refuse every later join.
+                    clearLegacyDesktopJoin();
+                    legacyDesktopJoin = {
+                        channelID,
+                        timeout: setTimeout(() => {
+                            legacyDesktopJoin = undefined;
+                            handleFailedJoin(new Error('desktop app did not answer calls-join-call'));
+                        }, LEGACY_DESKTOP_JOIN_TIMEOUT_MS),
+                    };
+                    return;
+                }
+
                 if (window.callsClient) {
                     // A previous call is still active (e.g. Switch Call). disconnect() resolves
                     // once teardown completes — by then the DISCONNECTED handler below has deleted
@@ -696,12 +804,12 @@ export default class Plugin {
 
                 const state = store.getState();
 
-                window.callsClient = new CallClient();
+                joinClient = new CallClient();
+                window.callsClient = joinClient;
                 window.currentCallData = {...CurrentCallDataDefault};
 
                 const locale = getCurrentUserLocale(state) || 'en';
 
-                let callWidgetRoot: Root | null = null;
                 const callsRootEl = document.getElementById('calls');
                 if (callsRootEl) {
                     callWidgetRoot = createRoot(callsRootEl);
@@ -718,15 +826,6 @@ export default class Plugin {
                         </Provider>,
                     );
                 }
-                const unmountCallWidget = () => {
-                    if (callWidgetRoot) {
-                        callWidgetRoot.unmount();
-                        callWidgetRoot = null;
-                    }
-                };
-
-                // DEPRECATED
-                let rootComponentID: string;
 
                 // This is only needed to support desktop versions < 5.3 that
                 // didn't implement the global widget and mounted the expanded view
@@ -741,9 +840,7 @@ export default class Plugin {
                     store.dispatch(setClientConnecting(false));
 
                     unmountCallWidget();
-                    if (window.desktop) {
-                        registry.unregisterComponent(rootComponentID);
-                    }
+                    unregisterExpandedView();
 
                     if (window.callsClient) {
                         channelID = window.callsClient?.channelID ?? '';
@@ -779,12 +876,13 @@ export default class Plugin {
 
                 syncCallClientToStore(window.callsClient, store, {getClient: () => window.callsClient});
 
-                store.dispatch(setClientConnecting(true));
+                store.dispatch(setClientConnecting(true, channelID));
 
                 const connectingClient = window.callsClient;
                 const connecting = connectingClient.connect({channelID, title, threadID: rootId, session: phoneSession});
                 if (phoneSession) {
                     watchPhoneCall(connectingClient, channelID, phoneSession.call_id, connecting);
+                    phoneCallWatched = true;
                 }
                 connecting.catch((err: Error) => {
                     // If a concurrent DISCONNECTED teardown already cleaned up (it deletes
@@ -794,16 +892,10 @@ export default class Plugin {
                         return;
                     }
 
-                    store.dispatch(setClientConnecting(false));
-
-                    logErr(err);
-                    unmountCallWidget();
-                    store.dispatch(displayCallErrorModal(err, channelID));
-                    delete window.callsClient;
+                    handleFailedJoin(err);
                 });
             } catch (err) {
-                delete window.callsClient;
-                logErr(err);
+                handleFailedJoin(err as Error);
             }
         };
         const windowEventHandler = (ev: MessageEvent) => {
@@ -818,7 +910,7 @@ export default class Plugin {
                 store.dispatch(showScreenSourceModal());
             } else if (ev.data?.type === 'calls-joined-call' && !window.desktopAPI?.joinCall) {
                 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
-                store.dispatch(setClientConnecting(false));
+                settleLegacyDesktopJoin(ev.data.message.callID);
                 handleDesktopJoinedCall(store, ev.data.message);
             } else if (ev.data?.type === 'calls-join-request' && !window.desktopAPI?.onJoinCallRequest) {
                 // we can assume that we are already in a call, since the global widget sent this.
@@ -826,9 +918,9 @@ export default class Plugin {
                 store.dispatch(showSwitchCallModal(ev.data.message.callID));
             } else if (ev.data?.type === 'calls-error' && ev.data.message.err === 'client-error' && !window.desktopAPI?.onCallsError) {
                 // DEPRECATED: legacy Desktop API logic (<= 5.6.0)
-                store.dispatch(setClientConnecting(false));
+                settleLegacyDesktopJoin(ev.data.message.callID);
                 store.dispatch(displayCallErrorModal(new Error(ev.data.message.errMsg), ev.data.message.callID));
-                endPhoneCallAfterDesktopError(ev.data.message.callID);
+                endPhoneCallAfterFailedJoin(ev.data.message.callID);
             } else if (ev.data?.type === 'calls-run-slash-command') {
                 slashCommandsHandler(store, joinCall, dialNumber, ev.data.message, ev.data.args);
             } else if (ev.data?.type === 'calls-link-click' && !window.desktopAPI?.openLinkFromCalls) {
@@ -845,14 +937,17 @@ export default class Plugin {
             ChannelHeaderMenuButton,
             async () => {
                 try {
-                    const data = await RestClient.fetch<{ enabled: boolean }>(`${getPluginPath()}/${currChannelId}`, {
+                    const requested = callsExplicitlyDisabled(store.getState(), currChannelId);
+                    const data = await RestClient.fetch<{ enabled?: unknown }>(`${getPluginPath()}/${currChannelId}`, {
                         method: 'post',
-                        body: JSON.stringify({enabled: callsExplicitlyDisabled(store.getState(), currChannelId)}),
+                        body: JSON.stringify({enabled: requested}),
                     });
 
+                    // An untyped response comes back as a string; the server stored what was requested.
+                    const enabled = typeof data?.enabled === 'boolean' ? data.enabled : requested;
                     store.dispatch({
                         type: RECEIVED_CHANNEL_STATE,
-                        data: {id: currChannelId, enabled: data.enabled},
+                        data: {id: currChannelId, enabled},
                     });
                 } catch (err) {
                     logErr(err);
@@ -1015,8 +1110,10 @@ export default class Plugin {
 
                     // On Desktop, callsClient lives in the widget renderer so getCallsClient()
                     // is always falsy in the main-window renderer. Guard on channelIDForCurrentCall
-                    // too so we don't wipe clientStateReducer while a call is active.
-                    if (!getCallsClient() && !channelIDForCurrentCall(store.getState())) {
+                    // too so we don't wipe clientStateReducer while a call is active, and on
+                    // clientConnecting so a join still in flight (Desktop's joinCall, a phone call
+                    // being placed) keeps its connecting state and its guard against a second join.
+                    if (!getCallsClient() && !channelIDForCurrentCall(store.getState()) && !clientConnecting(store.getState())) {
                         logDebug('resetting state');
                         store.dispatch(unInitialized());
                     }

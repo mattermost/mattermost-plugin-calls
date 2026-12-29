@@ -173,7 +173,7 @@ func (c *configuration) SetDefaults() {
 		c.AllowScreenSharing = model.NewPointer(true)
 	}
 	if c.EnableDMVideo == nil {
-		c.EnableDMVideo = model.NewPointer(false)
+		c.EnableDMVideo = model.NewPointer(true)
 	}
 	if c.EnableRecordings == nil {
 		c.EnableRecordings = model.NewPointer(false)
