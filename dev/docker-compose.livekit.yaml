@@ -3,7 +3,7 @@
 name: mattermost-calls-livekit-dev
 services:
   livekit-dev:
-    image: livekit/livekit-server:v1.14.0
+    image: livekit/livekit-server:v1.14.1
     restart: unless-stopped
     ports:
       - "7880:7880"       # Signaling (HTTP/WebSocket)
@@ -62,7 +62,7 @@ services:
   # runtime via the LiveKit API (outbound trunk + dispatch rule) — either the
   # bundled Asterisk sink (`sink` profile) or an external provider.
   livekit-sip:
-    image: livekit/sip:v1.20.0
+    image: livekit/sip:v1.30.0
     profiles: ["sip"]
     restart: unless-stopped
     volumes:

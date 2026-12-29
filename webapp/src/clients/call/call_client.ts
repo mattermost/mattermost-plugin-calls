@@ -161,6 +161,7 @@ export default class CallClient extends EventEmitter {
     private roomConnected = false;
     private disconnecting = false;
     private disconnected = false;
+    private disconnectReason?: DisconnectReason;
     private connectPayload: ConnectPayload | null = null;
 
     // Lowers the local raised hand after staying unmuted (user setting). Only
@@ -436,6 +437,14 @@ export default class CallClient extends EventEmitter {
             // A cancel during room.connect() makes LiveKit reject with a Cancelled error.
             if (this.disconnecting) {
                 logDebug('CallClient: connect aborted by concurrent disconnect (during room.connect)');
+                return;
+            }
+
+            // The server deleted the room mid-connect because the call ended, and the DISCONNECTED handlers
+            // have already cleaned up. That isn't a failed join. LiveKit also disconnects the room when the
+            // connection itself fails, and that is one.
+            if (this.disconnected && this.disconnectReason === DisconnectReason.ROOM_DELETED) {
+                logDebug('CallClient: connect aborted by room disconnect (during room.connect)');
                 return;
             }
 
@@ -1690,6 +1699,7 @@ export default class CallClient extends EventEmitter {
         }
 
         this.disconnected = true;
+        this.disconnectReason = reason;
         this.roomConnected = false;
         this.connectPayload = null;
 
