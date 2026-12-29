@@ -39,6 +39,7 @@ async function openModal() {
         </IntlProvider>,
     );
     await screen.findByText('Entire screen');
+    return hideScreenSourceModal;
 }
 
 describe('DesktopScreenSourceModal', () => {
@@ -119,6 +120,19 @@ describe('DesktopScreenSourceModal', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Share'}));
 
         expect(shareScreen).toHaveBeenCalledWith('screen:1:0', false);
+    });
+
+    test('the fallback share path closes the modal even without a call client', async () => {
+        setPlatform('Win32');
+        window.desktop = {version: '5.0.0'};
+        window.desktopAPI = {
+            getDesktopSources: jest.fn().mockResolvedValue(sources),
+        } as unknown as typeof window.desktopAPI;
+
+        const hideScreenSourceModal = await openModal();
+        await userEvent.click(screen.getByRole('button', {name: 'Share'}));
+
+        expect(hideScreenSourceModal).toHaveBeenCalled();
     });
 
     test('the fallback share path follows the share audio choice too', async () => {

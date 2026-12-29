@@ -984,6 +984,13 @@ describe('camera video and device controls', () => {
         ]);
     });
 
+    test('the share button offers to stop while you are sharing', () => {
+        renderWidget({screenSharingSession: selfSession});
+
+        expect(screen.getByRole('button', {name: 'Stop screen share'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Share screen'})).not.toBeInTheDocument();
+    });
+
     test.each([
         ['DM video is turned off', {dmVideoEnabled: false}, true],
         ['the call is not in a DM', {channel: stubChannel}, true],
