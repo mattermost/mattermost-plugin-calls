@@ -258,6 +258,15 @@ describe('syncCallClientToStore', () => {
             expect(speaking()).toEqual({});
         });
 
+        test('marks a session speaking once it unmutes, when LiveKit heard it before the store knew', () => {
+            sync();
+            hear(sharer.session_id);
+
+            client.emit(CALL_EVENT.UNMUTE, sharer.session_id, sharer.user_id);
+
+            expect(speaking()).toEqual({[sharer.session_id]: true});
+        });
+
         test('stops a session speaking at once when it mutes, though LiveKit still hears it for a moment', () => {
             sync();
             hear(talker.session_id);
@@ -296,6 +305,17 @@ describe('syncCallClientToStore', () => {
             hear();
 
             unsubscribe();
+            jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS);
+
+            expect(store.types()).not.toContain(SESSION_STOPPED_SPEAKING);
+        });
+
+        test('stops the hold once the call disconnects', () => {
+            sync();
+            hear(talker.session_id);
+            hear();
+
+            client.emit(CALL_EVENT.DISCONNECTED);
             jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS);
 
             expect(store.types()).not.toContain(SESSION_STOPPED_SPEAKING);
@@ -373,6 +393,15 @@ describe('syncCallClientToStore', () => {
             expect(featured()).toBeNull();
         });
 
+        test('features a session once it unmutes, when LiveKit heard it before the store knew', () => {
+            sync();
+            hear(sharer.session_id);
+
+            client.emit(CALL_EVENT.UNMUTE, sharer.session_id, sharer.user_id);
+
+            expect(featured()).toBe(sharer.session_id);
+        });
+
         test('leaves the featured speaker to the window that syncs the room state', () => {
             sync({roomState: false});
 
@@ -387,6 +416,17 @@ describe('syncCallClientToStore', () => {
             hear(other.session_id, talker.session_id);
 
             unsubscribe();
+            jest.advanceTimersByTime(FEATURED_SPEAKER_SWITCH_DELAY_MS);
+
+            expect(featured()).toBe(talker.session_id);
+        });
+
+        test('drops a pending handover once the call disconnects', () => {
+            sync();
+            hear(talker.session_id);
+            hear(other.session_id, talker.session_id);
+
+            client.emit(CALL_EVENT.DISCONNECTED);
             jest.advanceTimersByTime(FEATURED_SPEAKER_SWITCH_DELAY_MS);
 
             expect(featured()).toBe(talker.session_id);

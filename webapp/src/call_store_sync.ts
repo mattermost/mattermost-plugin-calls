@@ -65,6 +65,8 @@ export function syncCallClientToStore(client: CallClient, store: Pick<Store, 'di
     });
 
     if (roomState) {
+        // Each window runs its own trackers on its own store, so a newly opened popout starts with nobody
+        // speaking and can briefly disagree with the main window until LiveKit's lists line them up.
         const isUnmuted = (session: string) => Boolean(sessionsInCalls(store.getState())[channelID()]?.[session]?.unmuted);
         const featured = trackFeaturedSpeaker({
             canFeature: isUnmuted,
@@ -84,11 +86,22 @@ export function syncCallClientToStore(client: CallClient, store: Pick<Store, 'di
         });
         unsubscribers.push(speaking.stop, featured.stop);
 
+        // A timer left running would fire into the next call, since channelID() follows the client that replaces this one.
+        listen(CALL_EVENT.DISCONNECTED, () => {
+            speaking.stop();
+            featured.stop();
+        });
+
         // The featured speaker sees the new order before anyone in it starts speaking, so it picks from it.
+        let lastHeard: string[] = [];
         listen(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, (sessionIDs: string[]) => {
+            lastHeard = sessionIDs;
             featured.heard(sessionIDs);
             speaking.heard(sessionIDs);
         });
+
+        // LiveKit can hear someone before this store knows they unmuted, as in a popout that is still loading the call.
+        listen(CALL_EVENT.UNMUTE, () => speaking.heard(lastHeard));
 
         // The store ends speaking on mute and leave itself; the trackers only have to catch up.
         listen(CALL_EVENT.MUTE, (session: string) => {
