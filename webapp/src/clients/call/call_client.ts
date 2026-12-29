@@ -1017,8 +1017,10 @@ export default class CallClient extends EventEmitter {
                 } else if (deviceId) {
                     await this.firefoxOnlyPublishCameraTrack(room, {exact: deviceId});
                 } else {
-                    await this.firefoxOnlyPublishCameraTrack(room, CallClient.storedCameraPreference());
-                    this.chosenCameraDeviceId = CallClient.openedCameraDeviceId(room);
+                    this.chosenCameraDeviceId = await this.firefoxOnlyPublishCameraTrack(room, CallClient.storedCameraPreference());
+                    if (!this.chosenCameraDeviceId) {
+                        return;
+                    }
 
                     // Not awaited: Firefox holds enumerateDevices until the window has focus, and
                     // turning the camera off waits for the turn-on to finish.
@@ -1050,15 +1052,20 @@ export default class CallClient extends EventEmitter {
     // Our own track is disabled when muted, avoiding recapture while Firefox powers it off.
     // Other browsers keep the camera active when disabled, so they use LiveKit's tracks instead.
     // Removed when calls run in one window: MM-72928.
-    private async firefoxOnlyPublishCameraTrack(room: LiveKitRoom, deviceId?: ConstrainDOMString) {
+    // Returns the camera it sent, or undefined when it sent none.
+    private async firefoxOnlyPublishCameraTrack(room: LiveKitRoom, deviceId?: ConstrainDOMString): Promise<string | undefined> {
         const [captured] = await room.localParticipant.createTracks({
             video: deviceId ? {deviceId} : true,
         });
+        if (this.stopCameraIfLeft(room, captured)) {
+            return undefined;
+        }
         const cameraTrack = new LocalVideoTrack(captured.mediaStreamTrack, captured.constraints, true);
         cameraTrack.source = Track.Source.Camera;
         try {
             await room.localParticipant.publishTrack(cameraTrack, {...CAMERA_PUBLISH_OPTIONS, source: Track.Source.Camera});
             logDebug('CallClient: published the camera track');
+            return cameraTrack.mediaStreamTrack.getSettings().deviceId;
         } catch (err) {
             cameraTrack.stop();
             throw err;
@@ -1174,6 +1181,9 @@ export default class CallClient extends EventEmitter {
                 }
             }
 
+            if (this.stopCameraIfLeft(room, track)) {
+                return undefined;
+            }
             track.source = Track.Source.Camera;
             await room.localParticipant.publishTrack(track, {...CAMERA_PUBLISH_OPTIONS, source: Track.Source.Camera});
             this.logCameraState('enableCamera', {switched, inventory});
@@ -1182,6 +1192,17 @@ export default class CallClient extends EventEmitter {
             track.stop();
             throw err;
         }
+    }
+
+    // A camera can finish opening after the user has left the call. It's stopped there and never
+    // sent, even when LiveKit failed to disconnect and the old room could still take it.
+    private stopCameraIfLeft(room: LiveKitRoom, track: LocalTrack): boolean {
+        if (this.room === room && !this.disconnecting) {
+            return false;
+        }
+        logDebug('CallClient: camera opened after leaving the call, stopping it');
+        track.stop();
+        return true;
     }
 
     private dropUnconfirmedCamera(track: LocalVideoTrack, cameraError: CameraError): undefined {
@@ -2877,10 +2898,6 @@ export default class CallClient extends EventEmitter {
 
     private static storeVideoInputDevice({deviceId, label}: {deviceId: string; label: string}) {
         window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId, label}));
-    }
-
-    private static openedCameraDeviceId(room: LiveKitRoom): string | undefined {
-        return room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack?.getSettings?.().deviceId;
     }
 
     // Kept apart from the audio helpers: the camera has no legacy raw-string format.

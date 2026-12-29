@@ -4114,11 +4114,42 @@ describe('CallClient', () => {
         let cameraError: jest.Mock;
 
         // The camera as createTracks captures it; the mic capture at join gets nothing.
-        const capturedCamera = {mediaStreamTrack: {id: 'camera-mst', stop: jest.fn()}, constraints: {deviceId: {exact: 'cam-1'}}};
+        const capturedCamera = {mediaStreamTrack: {id: 'camera-mst', stop: jest.fn(), getSettings: () => ({deviceId: 'cam-1'})}, constraints: {deviceId: {exact: 'cam-1'}}};
         const captureCamera = (capture: () => Promise<unknown[]>) => {
             mockRoom.localParticipant.createTracks.mockImplementation(async (options?: {video?: unknown}) => (options?.video ? capture() : []));
         };
         const failCameraCapture = (err: unknown) => captureCamera(() => Promise.reject(err));
+
+        // The camera opens only when the test calls open(); `started` resolves once the capture is under way.
+        const holdCameraCapture = (track: unknown) => {
+            let open = () => {};
+            const started = new Promise<void>((captureStarted) => {
+                captureCamera(() => new Promise((resolve) => {
+                    open = () => resolve([track]);
+                    captureStarted();
+                }));
+            });
+            return {started, open: () => open()};
+        };
+
+        // Each way the call can end while the camera is still opening.
+        const callEndings: Array<[string, () => Promise<void> | void]> = [
+            ['the user left', async () => {
+                const left = client.disconnect();
+                mockRoom.fire(RoomEvent.Disconnected);
+                await left;
+            }],
+            ['the user is still leaving', () => {
+                client.disconnect();
+            }],
+            ['LiveKit failed to disconnect', async () => {
+                mockRoom.disconnect.mockRejectedValueOnce(new Error('could not close the connection'));
+                await client.disconnect();
+            }],
+            ['the call ended', () => {
+                mockRoom.fire(RoomEvent.Disconnected, DisconnectReason.ROOM_DELETED);
+            }],
+        ];
 
         // Our own camera track, published and turned off.
         const makeOwnCameraTrack = ({deviceId = 'cam-1', readyState = 'live'} = {}) => ({
@@ -4288,6 +4319,23 @@ describe('CallClient', () => {
 
                     expect(mockRoom.localParticipant.createTracks).toHaveBeenCalledWith({video: true});
                     expect(mockRoom.localParticipant.publishTrack).toHaveBeenCalledWith(track, expect.anything());
+                });
+
+                test.each(callEndings)('stops a camera that opens after %s, and sends nothing', async (_, endCall) => {
+                    const track = {mediaStreamTrack: {readyState: 'live', getSettings: () => ({deviceId: 'cam-1'})}, stop: jest.fn()};
+                    const capture = holdCameraCapture(track);
+                    await client.connect({channelID: 'test-channel'});
+                    mockRoom.state = ConnectionState.Connected;
+
+                    const turningOn = client.enableCamera();
+                    await capture.started;
+                    await endCall();
+                    capture.open();
+                    await turningOn;
+
+                    expect(track.stop).toHaveBeenCalled();
+                    expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
+                    expect(cameraError).not.toHaveBeenCalled();
                 });
 
                 test('sends nothing and explains why when the previously selected camera is not connected', async () => {
@@ -4775,6 +4823,24 @@ describe('CallClient', () => {
                 await client.enableCamera();
 
                 expect(mockRoom.localParticipant.createTracks).toHaveBeenCalledWith({video: true});
+            });
+
+            test.each(callEndings)('stops a camera that opens after %s, and sends nothing', async (_, endCall) => {
+                mockCameras([builtIn, usb]);
+                const captured = {...capturedCamera, stop: jest.fn()};
+                const capture = holdCameraCapture(captured);
+                await client.connect({channelID: 'test-channel'});
+                mockRoom.state = ConnectionState.Connected;
+
+                const turningOn = client.enableCamera();
+                await capture.started;
+                await endCall();
+                capture.open();
+                await turningOn;
+
+                expect(captured.stop).toHaveBeenCalled();
+                expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
+                expect(cameraError).not.toHaveBeenCalled();
             });
 
             describe('when the browser hides device IDs and a camera is saved', () => {
