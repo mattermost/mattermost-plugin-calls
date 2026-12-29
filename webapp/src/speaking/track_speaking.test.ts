@@ -159,6 +159,7 @@ describe('trackSpeaking', () => {
         tracker.heard(['b']);
 
         tracker.stop();
+        tracker.heard(['c']);
         jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS);
 
         expect(onStart.mock.calls).toEqual([['a']]);

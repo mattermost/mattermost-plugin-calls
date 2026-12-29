@@ -58,12 +58,10 @@ export function trackFeaturedSpeaker({
         pending = null;
     };
 
-    const feature = (sessionID: string | null) => {
+    const feature = (sessionID: string) => {
         cancelPending();
-        if (sessionID !== current) {
-            current = sessionID;
-            onChange(sessionID);
-        }
+        current = sessionID;
+        onChange(sessionID);
     };
 
     const waitToFeature = (loudest: string | null) => {

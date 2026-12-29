@@ -170,6 +170,19 @@ describe('trackFeaturedSpeaker', () => {
         expect(featured()).toBe('b');
     });
 
+    test('drops a pending takeover by someone who leaves', () => {
+        const tracker = featureA();
+        hear(tracker, 'b', 'a');
+        jest.advanceTimersByTime(FEATURED_SPEAKER_SWITCH_DELAY_MS / 2);
+
+        inCall.delete('b');
+        speaking.delete('b');
+        tracker.left('b');
+        jest.advanceTimersByTime(FEATURED_SPEAKER_SWITCH_DELAY_MS);
+
+        expect(onChange.mock.calls).toEqual([['a']]);
+    });
+
     test('features nobody when the featured speaker leaves and nobody else is speaking', () => {
         const tracker = featureA();
 
@@ -290,6 +303,8 @@ describe('trackFeaturedSpeaker', () => {
         tracker.stop();
         jest.advanceTimersByTime(FEATURED_SPEAKER_SWITCH_DELAY_MS);
         stopSpeaking(tracker, 'a');
+        inCall.delete('a');
+        tracker.left('a');
 
         expect(onChange.mock.calls).toEqual([['a']]);
     });
