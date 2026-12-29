@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -131,6 +132,18 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 		return nil, http.StatusInternalServerError, fmt.Errorf("failed to lock call: %w", err)
 	}
 
+	// The recording may have been stopped (and a new one started) while the lock
+	// was released, in which case the job we just got must not be attached to it.
+	if state == nil || state.Recording == nil || state.Recording.ID != recState.ID || state.Recording.EndAt != 0 {
+		if jobErr == nil {
+			if err := p.getJobService().StopJob(callID, recState.ID, p.getBotID(), ""); err != nil {
+				p.LogError("failed to stop recording job", "err", err.Error(), "jobID", recJobID, "callID", callID)
+			}
+		}
+		recState = nil
+		return nil, http.StatusForbidden, fmt.Errorf("recording was stopped before job could start")
+	}
+
 	recState, err = state.getRecording()
 	if err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("failed to get recording state: %w", err)
@@ -159,15 +172,41 @@ func (p *Plugin) startRecordingJob(state *callState, callID, userID string) (rst
 	var trID string
 	if cfg := p.getConfiguration(); cfg.transcriptionsEnabled() {
 		trID = model.NewId()
+	}
+
+	// Starting the transcription releases the lock, so we save the metadata first in case
+	// the recording is stopped and its file posted in the meantime.
+	if err := p.saveRecordingMetadata(state.Call.PostID, recState.ID, trID); err != nil {
+		p.LogError("failed to save recording metadata", "err", err.Error())
+	}
+
+	if trID != "" {
 		p.LogDebug("transcriptions enabled, starting job", "callID", callID)
 		if err := p.startTranscribingJob(state, callID, userID, trID); err != nil {
 			p.LogError("failed to start transcribing job", "callID", callID, "err", err.Error())
+			if errors.Is(err, errTranscriptionSuperseded) {
+				// The lock was released in the meantime so we need the latest state. Jobs are
+				// coupled so if our recording is still active we stop it as well.
+				recID := recState.ID
+				recState = nil
+				// Stopping it can fail so we still need to check that the bot joins.
+				go p.recJobTimeoutChecker(callID, recJobID)
+				state, stateErr := p.getCallState(callID, true)
+				if stateErr != nil {
+					p.LogError("failed to get call state", "callID", callID, "err", stateErr.Error())
+					// The recording is marked as ended when the bot leaves the call.
+					if err := p.getJobService().StopJob(callID, recID, p.getBotID(), ""); err != nil {
+						p.LogError("failed to stop recording job", "callID", callID, "err", err.Error())
+					}
+				} else if state != nil && state.Recording != nil && state.Recording.ID == recID {
+					if _, _, err := p.stopRecordingJob(state, callID); err != nil {
+						p.LogError("failed to stop recording job", "callID", callID, "err", err.Error())
+					}
+				}
+				return nil, http.StatusForbidden, fmt.Errorf("failed to start transcribing job: %w", err)
+			}
 			return nil, http.StatusInternalServerError, fmt.Errorf("failed to start transcribing job: %w", err)
 		}
-	}
-
-	if err := p.saveRecordingMetadata(state.Call.PostID, recState.ID, trID); err != nil {
-		p.LogError("failed to save recording metadata", "err", err.Error())
 	}
 
 	p.publishWebSocketEvent(wsEventCallJobState, map[string]interface{}{

@@ -220,6 +220,18 @@ func (p *Plugin) handleBotPostRecordings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// The bot may retry this callback. If a post was already created for this job
+	// we return early to avoid posting the recording twice.
+	if recordings, ok := post.GetProp("recordings").(map[string]any); ok {
+		var rm jobMetadata
+		rm.fromMap(recordings[info.JobID])
+		if rm.PostID != "" {
+			res.Code = http.StatusOK
+			res.Msg = "success"
+			return
+		}
+	}
+
 	threadID := post.Id
 
 	// Post in thread
@@ -227,33 +239,53 @@ func (p *Plugin) handleBotPostRecordings(w http.ResponseWriter, r *http.Request)
 		threadID = post.RootId
 	}
 
-	T := p.getTranslationFunc("")
-
-	startAt, _ := post.GetProp("start_at").(int64)
-	postMsg := T("app.call.new_recording_message")
-	if cfg := p.getConfiguration(); cfg.transcriptionsEnabled() {
-		postMsg = T("app.call.new_recording_and_transcription_message")
-	}
-
-	if title, _ := post.GetProp("title").(string); title != "" {
-		postMsg = fmt.Sprintf("%s of %s at %s UTC", postMsg, title, time.UnixMilli(startAt).Format("3:04PM"))
-	}
-	recPost := &model.Post{
-		UserId:    p.getBotID(),
-		ChannelId: callID,
-		Message:   postMsg,
-		Type:      callRecordingPostType,
-		RootId:    threadID,
-		FileIds:   []string{info.FileIDs[0]},
-	}
-	recPost.AddProp("recording_id", info.JobID)
-	recPost.AddProp("call_post_id", info.PostID)
-
-	recPost, appErr := p.API.CreatePost(recPost)
+	// A previous attempt may have created the recording post and then failed
+	// to save its ID in the call post, so we reuse it if found in the thread.
+	thread, appErr := p.API.GetPostThread(threadID)
 	if appErr != nil {
-		res.Err = "failed to create post: " + appErr.Error()
+		res.Err = "failed to get call thread: " + appErr.Error()
 		res.Code = http.StatusInternalServerError
 		return
+	}
+
+	var recPost *model.Post
+	for _, tp := range thread.Posts {
+		if recID, _ := tp.GetProp("recording_id").(string); recID == info.JobID &&
+			tp.Type == callRecordingPostType && tp.UserId == p.getBotID() && tp.DeleteAt == 0 {
+			recPost = tp
+			break
+		}
+	}
+
+	if recPost == nil {
+		T := p.getTranslationFunc("")
+
+		startAt, _ := post.GetProp("start_at").(int64)
+		postMsg := T("app.call.new_recording_message")
+		if cfg := p.getConfiguration(); cfg.transcriptionsEnabled() {
+			postMsg = T("app.call.new_recording_and_transcription_message")
+		}
+
+		if title, _ := post.GetProp("title").(string); title != "" {
+			postMsg = fmt.Sprintf("%s of %s at %s UTC", postMsg, title, time.UnixMilli(startAt).Format("3:04PM"))
+		}
+		recPost = &model.Post{
+			UserId:    p.getBotID(),
+			ChannelId: callID,
+			Message:   postMsg,
+			Type:      callRecordingPostType,
+			RootId:    threadID,
+			FileIds:   []string{info.FileIDs[0]},
+		}
+		recPost.AddProp("recording_id", info.JobID)
+		recPost.AddProp("call_post_id", info.PostID)
+
+		recPost, appErr = p.API.CreatePost(recPost)
+		if appErr != nil {
+			res.Err = "failed to create post: " + appErr.Error()
+			res.Code = http.StatusInternalServerError
+			return
+		}
 	}
 
 	// We update the metadata with the file and post IDs for the recording.
@@ -262,6 +294,10 @@ func (p *Plugin) handleBotPostRecordings(w http.ResponseWriter, r *http.Request)
 		var rm jobMetadata
 		rm.fromMap(recordings[info.JobID])
 		rm.FileID = info.FileIDs[0]
+		// A retry may come with a new upload, so we keep the file attached to the post.
+		if len(recPost.FileIds) > 0 {
+			rm.FileID = recPost.FileIds[0]
+		}
 		rm.PostID = recPost.Id
 		recordings[info.JobID] = rm.toMap()
 		post.AddProp("recordings", recordings)
