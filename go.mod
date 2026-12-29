@@ -21,7 +21,7 @@ require (
 	github.com/mattermost/mattermost-plugin-calls/server/public v0.0.3
 	github.com/mattermost/mattermost/server/public v0.6.1
 	github.com/mattermost/morph v1.1.0
-	github.com/mattermost/rtcd v1.2.6
+	github.com/mattermost/rtcd v1.2.7
 	github.com/mattermost/squirrel v0.5.0
 	github.com/pkg/errors v0.9.1
 	github.com/testcontainers/testcontainers-go v0.45.0

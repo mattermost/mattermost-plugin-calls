@@ -824,8 +824,8 @@ github.com/mattermost/mattermost/server/public v0.6.1 h1:xRF1GyWtzdHtd3pkCzu6+eB
 github.com/mattermost/mattermost/server/public v0.6.1/go.mod h1:I3Dlp7Tr80eImqMDvAmVSI4yH0iW/rlw6XRIsJSp+A4=
 github.com/mattermost/morph v1.1.0 h1:Q9vrJbeM3s2jfweGheq12EFIzdNp9a/6IovcbvOQ6Cw=
 github.com/mattermost/morph v1.1.0/go.mod h1:gD+EaqX2UMyyuzmF4PFh4r33XneQ8Nzi+0E8nXjMa3A=
-github.com/mattermost/rtcd v1.2.6 h1:BQvZ1aBNID21JnZTpPgESG67S8XUjnuoA05orgOGcq0=
-github.com/mattermost/rtcd v1.2.6/go.mod h1:u58OGqE0LFI8eUB3q8eFXO1hKvQwV8LsdxhUyjpe0ZU=
+github.com/mattermost/rtcd v1.2.7 h1:hRgKL2yuLFEBiGzH0yEgRHIK7R0atg6b8ehx8mKnaFM=
+github.com/mattermost/rtcd v1.2.7/go.mod h1:+G2JSqjrzaqSi7kh/AMhTx4Kt1Afi7QOMBmORHp5koA=
 github.com/mattermost/squirrel v0.5.0 h1:81QPS0aA+inQbpA7Pzmv6O9sWwB6VaBh/VYw3oJf8ZY=
 github.com/mattermost/squirrel v0.5.0/go.mod h1:NPPtk+CdpWre4GxMGoOpzEVFVc0ZoEFyJBZGCtn9nSU=
 github.com/mattermost/xml-roundtrip-validator v0.1.0 h1:RXbVD2UAl7A7nOTR4u7E3ILa4IbtvKBHw64LDsmu9hU=
