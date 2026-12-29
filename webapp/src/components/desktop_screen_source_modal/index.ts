@@ -7,7 +7,7 @@ import {bindActionCreators, Dispatch} from 'redux';
 
 import {hideScreenSourceModal} from '../../actions';
 import {screenSourceModal} from '../../selectors';
-import ScreenSourceModal from './component';
+import DesktopScreenSourceModal from './desktop_screen_source_modal';
 
 const mapStateToProps = (state: GlobalState) => {
     return {
@@ -19,4 +19,4 @@ const mapDispatchToProps = (dispatch: Dispatch) => bindActionCreators({
     hideScreenSourceModal,
 }, dispatch);
 
-export default connect(mapStateToProps, mapDispatchToProps)(ScreenSourceModal);
+export default connect(mapStateToProps, mapDispatchToProps)(DesktopScreenSourceModal);

@@ -7,9 +7,9 @@ import React from 'react';
 import {injectIntl, IntlProvider} from 'react-intl';
 import {STORAGE_CALLS_SHARE_AUDIO_WITH_SCREEN} from 'src/constants';
 
-import ScreenSourceModal from './component';
+import DesktopScreenSourceModal from './desktop_screen_source_modal';
 
-const Modal = injectIntl(ScreenSourceModal);
+const Modal = injectIntl(DesktopScreenSourceModal);
 
 const sources = [{id: 'screen:1:0', name: 'Entire screen', thumbnailURL: 'data:,'}];
 
@@ -41,7 +41,7 @@ async function openModal() {
     await screen.findByText('Entire screen');
 }
 
-describe('ScreenSourceModal', () => {
+describe('DesktopScreenSourceModal', () => {
     const originalPlatform = window.navigator.platform;
     let shareScreen: jest.Mock;
 
@@ -73,6 +73,14 @@ describe('ScreenSourceModal', () => {
 
         expect(screen.getByRole('checkbox', {name: AUDIO_LABEL})).not.toBeChecked();
         expect(screen.getByText(HINT)).toBeInTheDocument();
+    });
+
+    test('the checkbox is described by the privacy and echo hint', async () => {
+        setPlatform('MacIntel');
+
+        await openModal();
+
+        expect(screen.getByRole('checkbox', {name: AUDIO_LABEL})).toHaveAccessibleDescription(HINT);
     });
 
     test('does not offer screen share audio on macOS before Desktop 6.1.0', async () => {

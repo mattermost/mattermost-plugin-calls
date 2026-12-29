@@ -1,14 +1,13 @@
 // Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import './component.scss';
+import './desktop_screen_source_modal.scss';
 
 import {type DesktopCaptureSource} from '@mattermost/desktop-api';
 import React, {CSSProperties} from 'react';
 import {OverlayTrigger, Tooltip} from 'react-bootstrap';
 import {IntlShape} from 'react-intl';
 import CompassIcon from 'src/components/icons/compassIcon';
-import SpeakerIcon from 'src/components/icons/speaker_icon';
 import {logDebug, logErr} from 'src/log';
 import {desktopGTE, getPlatformInfo, sendDesktopEvent, shareAudioWithScreen, shouldRenderDesktopWidget} from 'src/utils';
 
@@ -30,7 +29,7 @@ interface State {
     shareSystemAudio: boolean,
 }
 
-export default class ScreenSourceModal extends React.PureComponent<Props, State> {
+export default class DesktopScreenSourceModal extends React.PureComponent<Props, State> {
     private node: React.RefObject<HTMLDivElement>;
     private style = {
         main: {
@@ -103,13 +102,6 @@ export default class ScreenSourceModal extends React.PureComponent<Props, State>
             width: '100%',
             margin: 0,
         },
-        audioToggleContainer: {
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            margin: 0,
-            fontWeight: 400,
-        },
     };
 
     constructor(props: Props) {
@@ -181,7 +173,7 @@ export default class ScreenSourceModal extends React.PureComponent<Props, State>
     };
 
     private shareScreen = async () => {
-        logDebug('ScreenSourceModal.shareScreen', this.state.selected, shareAudioWithScreen(), this.state.shareSystemAudio);
+        logDebug('DesktopScreenSourceModal.shareScreen', this.state.selected, shareAudioWithScreen(), this.state.shareSystemAudio);
 
         if (window.desktopAPI?.shareScreen) {
             logDebug('desktopAPI.shareScreen');
@@ -195,7 +187,7 @@ export default class ScreenSourceModal extends React.PureComponent<Props, State>
         } else {
             const [, err] = await window.callsClient?.shareScreen(this.state.selected, shareAudioWithScreen() && this.state.shareSystemAudio) ?? [null, null];
             if (err) {
-                logDebug('ScreenSourceModal.shareScreen: share failed', err);
+                logDebug('DesktopScreenSourceModal.shareScreen: share failed', err);
             }
         }
         this.hide();
@@ -204,23 +196,24 @@ export default class ScreenSourceModal extends React.PureComponent<Props, State>
     private renderAudioToggle = () => {
         const {formatMessage} = this.props.intl;
         return (
-            <>
-                <SpeakerIcon
-                    style={{
-                        width: '16px',
-                        height: '16px',
-                        fill: 'rgba(var(--center-channel-color-rgb), 0.56)',
-                    }}
-                />
-                {formatMessage({defaultMessage: 'Include screen share audio'})}
-                <input
-                    type='checkbox'
-                    name='shareSystemAudio'
-                    checked={this.state.shareSystemAudio}
-                    onChange={() => this.setState((prevState) => ({shareSystemAudio: !prevState.shareSystemAudio}))}
-                    style={{zoom: '1.4'}}
-                />
-            </>
+            <div className='screen-source-modal-audio'>
+                <label className='screen-source-modal-audio-toggle'>
+                    <input
+                        type='checkbox'
+                        name='shareSystemAudio'
+                        checked={this.state.shareSystemAudio}
+                        onChange={() => this.setState((prevState) => ({shareSystemAudio: !prevState.shareSystemAudio}))}
+                        aria-describedby='screen-source-modal-audio-hint'
+                    />
+                    {formatMessage({defaultMessage: 'Include screen share audio'})}
+                </label>
+                <p
+                    id='screen-source-modal-audio-hint'
+                    className='screen-source-modal-audio-hint'
+                >
+                    {formatMessage({defaultMessage: 'Everyone in the call will hear all sound from your computer, including notifications. Others will hear themselves echoed if they speak, so ask them to stay muted while you share audio.'})}
+                </p>
+            </div>
         );
     };
 
@@ -332,16 +325,7 @@ export default class ScreenSourceModal extends React.PureComponent<Props, State>
 
                     </div>
 
-                    { shouldRenderAudioToggle &&
-                        <div className='screen-source-modal-audio'>
-                            <label style={this.style.audioToggleContainer}>
-                                {this.renderAudioToggle()}
-                            </label>
-                            <p className='screen-source-modal-audio-hint'>
-                                {formatMessage({defaultMessage: 'Everyone in the call will hear all sound from your computer, including notifications. Others will hear themselves echoed if they speak, so ask them to stay muted while you share audio.'})}
-                            </p>
-                        </div>
-                    }
+                    {shouldRenderAudioToggle && this.renderAudioToggle()}
 
                     <hr style={this.style.divider}/>
 
