@@ -182,6 +182,23 @@ describe('ExpandedView call client events', () => {
         view.componentWillUnmount();
     });
 
+    test('keeps the no-audio notice while you share and drops it when your share ends', () => {
+        const {view, callsClient} = mountView();
+        const flush = batchStateUpdates(view);
+        const ownShare = {sessionID: 'session-id', userID: 'user-id', isLocal: true, track: null};
+
+        callsClient.setScreenShare(ownShare);
+        callsClient.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING);
+        callsClient.setScreenShare(ownShare);
+        flush();
+        expect(shownAlerts(view)).toEqual(['screenShareAudioMissing']);
+
+        callsClient.setScreenShare(null);
+        flush();
+        expect(shownAlerts(view)).toEqual([]);
+        view.componentWillUnmount();
+    });
+
     test('a denied microphone shows its alert until audio starts', () => {
         const {view, callsClient} = mountView();
         const flush = batchStateUpdates(view);

@@ -380,6 +380,19 @@ describe('own connection banner', () => {
         expect(screen.getByTestId('calls-widget-banner-alert').textContent).toContain('Your screen is being shared without audio.');
     });
 
+    test('keeps the no-audio notice while you share and drops it when your share ends', () => {
+        const ownShare: ScreenSharingSession = {sessionID: 'session-id', userID: 'user-id', isLocal: true, track: null};
+        render(widget({}));
+
+        act(() => client.setScreenShare(ownShare));
+        act(() => client.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING));
+        act(() => client.setScreenShare(ownShare));
+        expect(screen.getByTestId('calls-widget-banner-alert').textContent).toContain('Your screen is being shared without audio.');
+
+        act(() => client.setScreenShare(null));
+        expect(screen.queryByTestId('calls-widget-banner-alert')).not.toBeInTheDocument();
+    });
+
     test('in the desktop app on macOS, the no-audio notice points to System Audio Recording', () => {
         const originalPlatform = window.navigator.platform;
         Object.defineProperty(window.navigator, 'platform', {value: 'MacIntel', configurable: true});

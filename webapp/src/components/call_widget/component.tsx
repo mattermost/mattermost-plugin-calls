@@ -19,6 +19,7 @@ import {compareSemVer} from 'semver-parser';
 import {hostRemove} from 'src/actions';
 import {navigateToURL} from 'src/browser_routing';
 import {CALL_EVENT, CameraError, type DeviceStatus} from 'src/clients/call';
+import type {ScreenSharingSession} from 'src/clients/call/types';
 import Avatar from 'src/components/avatar/avatar';
 import {Badge} from 'src/components/badge';
 import {CallStatusTimer} from 'src/components/call_status_timer';
@@ -491,6 +492,16 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             this.setAlerts({[screenShareAudioMissingAlertID()]: {active: true, show: true}});
         });
 
+        // The no-audio notice describes your own share, so it goes when that share ends.
+        window.callsClient.on(CALL_EVENT.SCREEN_SHARING_CHANGED, (session: ScreenSharingSession | null) => {
+            if (!session?.isLocal) {
+                this.setAlerts({
+                    screenShareAudioMissing: {active: false, show: false},
+                    screenShareAudioMissingMacOS: {active: false, show: false},
+                });
+            }
+        });
+
         window.callsClient.on(CALL_EVENT.DEVICE_CHANGE, (devices: MediaDevices) => {
             const client = window.callsClient;
             this.setState({
@@ -666,8 +677,6 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             missingScreenPermissions: {active: false, show: false},
             screenShareBlockedByRemote: {active: false, show: false},
             screenShareCaptureError: {active: false, show: false},
-            screenShareAudioMissing: {active: false, show: false},
-            screenShareAudioMissingMacOS: {active: false, show: false},
         });
         if (this.expandedViewWindowRef.current) {
             this.expandedViewWindowRef.current.callActions?.setMissingScreenPermissions(false);
