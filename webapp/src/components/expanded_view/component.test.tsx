@@ -171,6 +171,17 @@ describe('ExpandedView call client events', () => {
         view.componentWillUnmount();
     });
 
+    test('shows the no-audio notice when the screen is shared without audio', () => {
+        const {view, callsClient} = mountView();
+        const flush = batchStateUpdates(view);
+
+        callsClient.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING);
+        flush();
+
+        expect(shownAlerts(view)).toEqual(['screenShareAudioMissing']);
+        view.componentWillUnmount();
+    });
+
     test('a denied microphone shows its alert until audio starts', () => {
         const {view, callsClient} = mountView();
         const flush = batchStateUpdates(view);

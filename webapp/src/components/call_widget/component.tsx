@@ -85,6 +85,7 @@ import {
     isGMChannel,
     isPrivateChannel,
     isPublicChannel,
+    screenShareAudioMissingAlertID,
     sendDesktopEvent,
     shareAudioWithScreen,
     untranslatable,
@@ -486,6 +487,10 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             this.setRemoteAudioPlaybackBlocked(false);
         });
 
+        window.callsClient.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, () => {
+            this.setAlerts({[screenShareAudioMissingAlertID()]: {active: true, show: true}});
+        });
+
         window.callsClient.on(CALL_EVENT.DEVICE_CHANGE, (devices: MediaDevices) => {
             const client = window.callsClient;
             this.setState({
@@ -661,6 +666,8 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             missingScreenPermissions: {active: false, show: false},
             screenShareBlockedByRemote: {active: false, show: false},
             screenShareCaptureError: {active: false, show: false},
+            screenShareAudioMissing: {active: false, show: false},
+            screenShareAudioMissingMacOS: {active: false, show: false},
         });
         if (this.expandedViewWindowRef.current) {
             this.expandedViewWindowRef.current.callActions?.setMissingScreenPermissions(false);
@@ -962,7 +969,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         }
 
         const noScreenPermissions = this.state.alerts.missingScreenPermissions.active;
-        let shareScreenTooltipText = isSharing ? formatMessage({defaultMessage: 'Stop presenting'}) : formatMessage({defaultMessage: 'Start presenting'});
+        let shareScreenTooltipText = isSharing ? formatMessage({defaultMessage: 'Stop screen share'}) : formatMessage({defaultMessage: 'Share screen'});
         if (noScreenPermissions) {
             shareScreenTooltipText = formatMessage(CallAlertConfigs.missingScreenPermissions.tooltipText!);
         }
@@ -1162,7 +1169,7 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         const noPermissions = this.state.alerts.missingScreenPermissions.active;
 
         const ShareIcon = isSharing ? UnshareScreenIcon : ShareScreenIcon;
-        const screenSharingActionLabel = isSharing ? formatMessage({defaultMessage: 'Stop presenting'}) : formatMessage({defaultMessage: 'Start presenting'});
+        const screenSharingActionLabel = isSharing ? formatMessage({defaultMessage: 'Stop screen share'}) : formatMessage({defaultMessage: 'Share screen'});
 
         return (
             <React.Fragment>

@@ -33,3 +33,25 @@ _Avoid_: Call button dropdown, header button
 **Call link**:
 A URL that opens a channel and joins the call in it. It names the channel, never the other user. A DM or GM link goes through the team the copier is viewing, as `/call link` does, so it works for anyone who is a member of that team.
 _Avoid_: Join link, invite link
+
+## Screen sharing
+
+**Screen share**:
+A participant's screen, window or tab sent to the call. A call has at most one live screen share at a time.
+_Avoid_: Presentation, presenting
+
+**Presenter**:
+The participant whose screen share is live.
+_Avoid_: Screen sharer, sharer
+
+**Screen share audio**:
+Sound from the presenter's computer, or from the shared tab, sent to the call alongside a screen share. It is separate from the presenter's microphone.
+_Avoid_: System audio, tab audio, sound
+
+**Screen share audio preference**:
+The user's standing setting for whether screen share audio is offered at all. When it's off, no screen share carries audio.
+_Avoid_: Share sound setting
+
+**Share audio choice**:
+The presenter's decision, made while picking what to share, to include screen share audio with that one screen share. It is offered only when the screen share audio preference is on, and is never remembered between screen shares.
+_Avoid_: Audio toggle, system audio checkbox

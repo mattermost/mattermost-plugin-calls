@@ -239,8 +239,8 @@ test.describe('desktop', {tag: '@livekit'}, () => {
         await expect(page.locator('#calls-screen-source-modal')).toBeVisible();
         expect(await page.locator('#calls-screen-source-modal').screenshot()).toMatchSnapshot('calls-screen-source-modal-audio-toggle.png');
 
-        await expect(page.getByText('Also share system audio')).toBeVisible();
-        expect(page.getByLabel('Also share system audio')).not.toBeChecked();
+        await expect(page.getByText('Include screen share audio')).toBeVisible();
+        expect(page.getByLabel('Include screen share audio')).not.toBeChecked();
 
         await devPage.leaveCall();
     });

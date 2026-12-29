@@ -700,10 +700,13 @@ export default class CallClient extends EventEmitter {
             tracks.push(screenVideo);
         }
         const [audioTrack] = stream.getAudioTracks();
-        if (audioTrack) {
+        const audioEnded = audioTrack?.readyState === 'ended';
+        if (audioTrack && !audioEnded) {
             const screenAudio = new LocalAudioTrack(audioTrack, undefined, false);
             screenAudio.source = Track.Source.ScreenShareAudio;
             tracks.push(screenAudio);
+        } else if (audioEnded) {
+            audioTrack.stop();
         }
 
         try {
@@ -712,6 +715,10 @@ export default class CallClient extends EventEmitter {
             if (await this.publishScreenTracks(tracks)) {
                 stream.getTracks().forEach((t) => t.stop());
                 return false;
+            }
+
+            if (audioEnded) {
+                this.reportScreenShareAudioMissing();
             }
 
             logDebug('CallClient: shareScreenWithStream published', {streamID: stream.id});
@@ -750,7 +757,16 @@ export default class CallClient extends EventEmitter {
             return 'capture-error';
         }
 
-        return this.publishScreenTracks(tracks);
+        // No audio track means the user chose a surface without audio in the browser's picker,
+        // so only a track that arrives ended counts as missing.
+        const endedAudio = tracks.find((track) => track.source === Track.Source.ScreenShareAudio && track.mediaStreamTrack.readyState === 'ended');
+        endedAudio?.stop();
+
+        const err = await this.publishScreenTracks(tracks.filter((track) => track !== endedAudio));
+        if (!err && endedAudio) {
+            this.reportScreenShareAudioMissing();
+        }
+        return err;
     }
 
     // shareScreenInDesktop captures and publishes the source already chosen via
@@ -776,14 +792,29 @@ export default class CallClient extends EventEmitter {
             screenVideo.source = Track.Source.ScreenShare;
             tracks.push(screenVideo);
         }
+
+        // An audio track that arrives ended never carries sound, for example when an older
+        // Desktop on macOS can't capture system audio, so it is never published.
         const [audioTrack] = screenStream.getAudioTracks();
-        if (audioTrack) {
+        const audioUsable = audioTrack && audioTrack.readyState !== 'ended';
+        if (audioUsable) {
             const screenAudio = new LocalAudioTrack(audioTrack, undefined, false);
             screenAudio.source = Track.Source.ScreenShareAudio;
             tracks.push(screenAudio);
+        } else {
+            audioTrack?.stop();
         }
 
-        return this.publishScreenTracks(tracks);
+        const err = await this.publishScreenTracks(tracks);
+        if (!err && withAudio && !audioUsable) {
+            this.reportScreenShareAudioMissing();
+        }
+        return err;
+    }
+
+    private reportScreenShareAudioMissing() {
+        logWarn('CallClient: screen share audio was requested but none was captured, sharing without it');
+        this.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING);
     }
 
     // publishScreenTracks publishes already-captured screen tracks, bailing if

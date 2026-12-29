@@ -63,3 +63,21 @@ button.screen-source-modal-join {
 .screen-source-thumbnail.selected {
     border: 2px solid rgba(var(--button-bg-rgb), 0.90);
 }
+
+.screen-source-modal-audio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: stretch;
+  gap: 4px;
+  padding: 16px 32px;
+}
+
+.screen-source-modal-audio-hint {
+  margin: 0;
+  max-width: 480px;
+  text-align: right;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(var(--center-channel-color-rgb), 0.72);
+}

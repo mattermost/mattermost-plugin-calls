@@ -371,6 +371,27 @@ describe('own connection banner', () => {
             expect.stringContaining('The audio output device has changed to Laptop speakers.'),
         ]);
     });
+
+    test('tells you when your screen is being shared without audio', () => {
+        render(widget({}));
+
+        act(() => client.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING));
+
+        expect(screen.getByTestId('calls-widget-banner-alert').textContent).toContain('Your screen is being shared without audio.');
+    });
+
+    test('in the desktop app on macOS, the no-audio notice points to System Audio Recording', () => {
+        const originalPlatform = window.navigator.platform;
+        Object.defineProperty(window.navigator, 'platform', {value: 'MacIntel', configurable: true});
+        window.desktop = {version: '6.1.0'};
+        render(widget({}));
+
+        act(() => client.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING));
+
+        expect(screen.getByTestId('calls-widget-banner-alert').textContent).toContain('Your screen is being shared without audio. Check that Mattermost is allowed System Audio Recording in System Settings › Privacy & Security.');
+        delete window.desktop;
+        Object.defineProperty(window.navigator, 'platform', {value: originalPlatform, configurable: true});
+    });
 });
 
 describe('screen sharing in the media area', () => {
@@ -428,7 +449,7 @@ describe('screen sharing in the media area', () => {
         const player = mediaArea()?.querySelector('#screen-player');
         expect(player).toBeInstanceOf(HTMLVideoElement);
         expect(track.attach).toHaveBeenCalledWith(player);
-        expect(screen.getByText('sharer is presenting')).toBeInTheDocument();
+        expect(screen.getByText('sharer is sharing their screen')).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: /pop out/i})).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Stop'})).not.toBeInTheDocument();
     });
@@ -461,7 +482,7 @@ describe('screen sharing in the media area', () => {
         render(widget({screenSharingSession: currentUserSession}));
 
         expect(track.attach).toHaveBeenCalledWith(document.querySelector('#screen-player'));
-        expect(screen.getByText('You are presenting your entire screen')).toBeInTheDocument();
+        expect(screen.getByText('You are sharing your entire screen')).toBeInTheDocument();
         const stop = screen.getByTestId('calls-widget-stop-screenshare');
         expect(stop).toHaveAttribute('id', 'calls-widget-stop-screenshare');
 
@@ -752,11 +773,11 @@ describe('phone call', () => {
         renderWidget(phoneState({targetUserID: 'other-user'}, {status: 'ringing', answeredAt: 0}));
 
         expect(screen.queryByRole('button', {name: /open in new window/i})).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: /start presenting/i})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /share screen/i})).not.toBeInTheDocument();
 
         await user.click(screen.getByRole('button', {name: /more options/i}));
         expect(screen.getByTestId('calls-widget-menu')).toBeInTheDocument();
-        expect(screen.queryByText(/start presenting/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/share screen/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/show chat thread/i)).not.toBeInTheDocument();
     });
 
@@ -957,7 +978,7 @@ describe('camera video and device controls', () => {
             'Microphone options',
             'Camera',
             'Camera options',
-            'Start presenting',
+            'Share screen',
             'More options',
             'Leave call',
         ]);
@@ -1246,8 +1267,8 @@ describe('camera video and device controls', () => {
     });
 
     test.each([
-        ['Start presenting', undefined, 'shareScreen', ['', true]],
-        ['Stop presenting', selfSession, 'unshareScreen', []],
+        ['Share screen', undefined, 'shareScreen', ['', true]],
+        ['Stop screen share', selfSession, 'unshareScreen', []],
     ])('%s from More options calls the client and closes the menu', async (label, screenSharingSession, method, args) => {
         const user = userEvent.setup();
         renderWidget({channel: stubChannel, otherSessions: [], screenSharingSession});
@@ -1266,7 +1287,7 @@ describe('camera video and device controls', () => {
         client.shareScreen.mockResolvedValueOnce([null, 'permission-denied']);
         const shareItemBadge = async () => {
             await user.click(screen.getByRole('button', {name: 'More options'}));
-            const badge = within(screen.getByTestId('calls-widget-menu')).getByRole('menuitem', {name: 'Start presenting'}).querySelector('.icon-close-circle');
+            const badge = within(screen.getByTestId('calls-widget-menu')).getByRole('menuitem', {name: 'Share screen'}).querySelector('.icon-close-circle');
             await user.click(screen.getByRole('button', {name: 'More options'}));
             return badge;
         };
@@ -1312,7 +1333,7 @@ describe('camera video and device controls', () => {
 
         await user.click(screen.getByRole('button', {name: 'More options'}));
         const menu = screen.getByTestId('calls-widget-menu');
-        expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Raise hand', 'Start presenting', 'Start recording', 'Show chat thread']);
+        expect(within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Raise hand', 'Share screen', 'Start recording', 'Show chat thread']);
 
         await user.click(document.getElementById('calls-widget-menu-record-button')!);
 

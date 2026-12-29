@@ -23,16 +23,17 @@ describe('ScreenSharingSettingsSection', () => {
     test('renders collapsed with its title and description', () => {
         renderComponent();
 
-        expect(screen.getByRole('heading', {name: 'Screen sharing'})).toBeInTheDocument();
-        expect(screen.getByRole('button', {name: 'Screen sharing Edit'})).toBeInTheDocument();
-        expect(screen.getByText('Configure your screen sharing settings.')).toBeInTheDocument();
+        expect(screen.getByRole('heading', {name: 'Screen share audio'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Screen share audio Edit'})).toBeInTheDocument();
+        expect(screen.getByText('Configure whether your screen shares include audio.')).toBeInTheDocument();
     });
 
     test('defaults to on when nothing is stored', async () => {
         renderComponent();
         await userEvent.click(screen.getByText('Edit'));
 
-        expect(screen.getByText('Share sound with screen')).toBeInTheDocument();
+        expect(screen.getByRole('heading', {name: 'Screen share audio'})).toBeInTheDocument();
+        expect(screen.getByText('Includes sound from your computer, or only from the tab when you share a browser tab. In the desktop app, you can turn it off each time you share.')).toBeInTheDocument();
         expect(screen.getByLabelText('On')).toBeChecked();
     });
 

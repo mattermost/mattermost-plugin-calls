@@ -152,6 +152,14 @@ export const CallAlertStatesDefault = {
         active: false,
         show: false,
     },
+    screenShareAudioMissing: {
+        active: false,
+        show: false,
+    },
+    screenShareAudioMissingMacOS: {
+        active: false,
+        show: false,
+    },
     audioInputDeviceFallback: {
         active: false,
         show: false,

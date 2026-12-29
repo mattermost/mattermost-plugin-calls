@@ -9,7 +9,7 @@ import React, {useId} from 'react';
 import {useIntl} from 'react-intl';
 import type {ScreenSharingSession} from 'src/clients/call/types';
 import ScreenSharePlayer from 'src/components/screen_share_player';
-import {getOwnPresentingText} from 'src/components/share_surface_text';
+import {getOwnSharingText} from 'src/components/share_surface_text';
 import {useScreenShareTrack} from 'src/components/use_screen_share_track';
 import VideoTile from 'src/components/video_tile';
 
@@ -129,9 +129,9 @@ function ScreenShare({share, presenterName, onStopSharing}: ScreenShareProps) {
 
     let presentingText: string | undefined;
     if (share.isLocal) {
-        presentingText = getOwnPresentingText(share.track, formatMessage);
+        presentingText = getOwnSharingText(share.track, formatMessage);
     } else if (presenterName) {
-        presentingText = formatMessage({defaultMessage: '{name} is presenting'}, {name: presenterName});
+        presentingText = formatMessage({defaultMessage: '{name} is sharing their screen'}, {name: presenterName});
     }
 
     return (

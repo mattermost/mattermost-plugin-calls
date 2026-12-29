@@ -31,6 +31,7 @@ export const CALL_EVENT = {
     USERS_VOICE_ACTIVITY_CHANGED: 'usersVoiceActivityChanged',
     REMOTE_AUDIO_PLAYBACK_BLOCKED: 'remoteAudioPlaybackBlocked',
     REMOTE_AUDIO_PLAYBACK_UNBLOCKED: 'remoteAudioPlaybackUnblocked',
+    SCREEN_SHARE_AUDIO_MISSING: 'screenShareAudioMissing',
     USER_JOINED: 'userJoined',
     USER_LEFT: 'userLeft',
     DEVICE_CHANGE: 'devicechange',

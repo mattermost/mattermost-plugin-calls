@@ -124,6 +124,11 @@ export function isCallsPopOut(): boolean {
     return false;
 }
 
+// The macOS hint names Mattermost's own permission, so only the desktop app gets it.
+export function screenShareAudioMissingAlertID() {
+    return getCallsWindow().desktop && getPlatformInfo() === 'MacOS' ? 'screenShareAudioMissingMacOS' : 'screenShareAudioMissing';
+}
+
 export function getCallsWindow(): Window {
     try {
         if (window.opener && window.opener.callsClient) {
@@ -262,6 +267,7 @@ export async function getScreenStream(sourceID?: string, withAudio?: boolean): P
                 } as Record<string, unknown>,
                 audio: withAudio ? {mandatory: options} as Record<string, unknown> : false,
             });
+            logDebug(`getScreenStream: received stream with ${screenStream.getVideoTracks().length} video tracks and ${screenStream.getAudioTracks().length} audio tracks`);
         } catch (err) {
             logErr('getScreenStream error:', err);
             throw err;
