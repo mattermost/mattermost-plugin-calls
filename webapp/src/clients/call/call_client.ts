@@ -217,6 +217,8 @@ export default class CallClient extends EventEmitter {
 
     private micState: MicState = {blocked: false, missing: false, starting: true};
 
+    private screenShareAudioMissing = false;
+
     // Cached enumerated audio devices so we can call getAudioDevices() synchronously
     private audioDevices: MediaDevices = {inputs: [], outputs: []};
 
@@ -814,7 +816,19 @@ export default class CallClient extends EventEmitter {
 
     private reportScreenShareAudioMissing() {
         logWarn('CallClient: screen share audio was requested but none was captured, sharing without it');
-        this.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING);
+        this.setScreenShareAudioMissing(true);
+    }
+
+    public isScreenShareAudioMissing(): boolean {
+        return this.screenShareAudioMissing;
+    }
+
+    private setScreenShareAudioMissing(missing: boolean) {
+        if (missing === this.screenShareAudioMissing) {
+            return;
+        }
+        this.screenShareAudioMissing = missing;
+        this.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, missing);
     }
 
     // publishScreenTracks publishes already-captured screen tracks, bailing if
@@ -1822,10 +1836,13 @@ export default class CallClient extends EventEmitter {
             this.emitScreenSharingSession();
         }
 
-        // A browser may end only the screen video, which would leave its audio
-        // published with no share to belong to. Skipped while the video is still
+        // An ended video means the share is over. Skipped while the video is still
         // live (e.g. LiveKit's temporary unpublish on reconnect).
         if (localTrackPublication.source === Track.Source.ScreenShare && localTrackPublication.track?.mediaStreamTrack.readyState === 'ended') {
+            this.setScreenShareAudioMissing(false);
+
+            // A browser may end only the screen video, which would leave its audio
+            // published with no share to belong to.
             const screenAudio = localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
             if (screenAudio?.track) {
                 logDebug('CallClient: unpublishing screen share audio left behind by its video', this.trackPubSummary(screenAudio));

@@ -19,7 +19,6 @@ import {compareSemVer} from 'semver-parser';
 import {hostRemove} from 'src/actions';
 import {navigateToURL} from 'src/browser_routing';
 import {CALL_EVENT, CameraError, type DeviceStatus} from 'src/clients/call';
-import type {ScreenSharingSession} from 'src/clients/call/types';
 import Avatar from 'src/components/avatar/avatar';
 import {Badge} from 'src/components/badge';
 import {CallStatusTimer} from 'src/components/call_status_timer';
@@ -352,6 +351,10 @@ export default class CallWidget extends React.PureComponent<Props, State> {
         this.setState((prevState) => ({alerts: withAlerts(prevState.alerts, patches)}));
     };
 
+    private setScreenShareAudioMissing = (missing: boolean) => {
+        this.setAlerts({[screenShareAudioMissingAlertID()]: {active: missing, show: missing}});
+    };
+
     setMissingScreenPermissions = (missing: boolean, forward?: boolean) => {
         this.setAlerts({missingScreenPermissions: {active: missing, show: missing}});
 
@@ -488,19 +491,8 @@ export default class CallWidget extends React.PureComponent<Props, State> {
             this.setRemoteAudioPlaybackBlocked(false);
         });
 
-        window.callsClient.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, () => {
-            this.setAlerts({[screenShareAudioMissingAlertID()]: {active: true, show: true}});
-        });
-
-        // The no-audio notice describes your own share, so it goes when that share ends.
-        window.callsClient.on(CALL_EVENT.SCREEN_SHARING_CHANGED, (session: ScreenSharingSession | null) => {
-            if (!session?.isLocal) {
-                this.setAlerts({
-                    screenShareAudioMissing: {active: false, show: false},
-                    screenShareAudioMissingMacOS: {active: false, show: false},
-                });
-            }
-        });
+        this.setScreenShareAudioMissing(window.callsClient.isScreenShareAudioMissing());
+        window.callsClient.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, this.setScreenShareAudioMissing);
 
         window.callsClient.on(CALL_EVENT.DEVICE_CHANGE, (devices: MediaDevices) => {
             const client = window.callsClient;

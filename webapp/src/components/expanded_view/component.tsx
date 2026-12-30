@@ -417,6 +417,10 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         this.setState((prevState) => ({alerts: withAlerts(prevState.alerts, patches)}));
     };
 
+    setScreenShareAudioMissing = (missing: boolean) => {
+        this.setAlerts({[screenShareAudioMissingAlertID()]: {active: missing, show: missing}});
+    };
+
     setMissingScreenPermissions = (missing: boolean, forward?: boolean) => {
         this.setAlerts({missingScreenPermissions: {active: missing, show: missing}});
 
@@ -814,14 +818,6 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         // follow-up emission fills it in.
         onClient(CALL_EVENT.SCREEN_SHARING_CHANGED, (session: ScreenSharingSession | null) => {
             this.setState({screenTrack: session?.track ?? null});
-
-            // The no-audio notice describes your own share, so it goes when that share ends.
-            if (!session?.isLocal) {
-                this.setAlerts({
-                    screenShareAudioMissing: {active: false, show: false},
-                    screenShareAudioMissingMacOS: {active: false, show: false},
-                });
-            }
         });
 
         // The popout has its own Redux store. Inline, the main window already syncs the room into this store.
@@ -832,9 +828,8 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             callState: false,
         }));
 
-        onClient(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, () => {
-            this.setAlerts({[screenShareAudioMissingAlertID()]: {active: true, show: true}});
-        });
+        this.setScreenShareAudioMissing(callsClient.isScreenShareAudioMissing());
+        onClient(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, this.setScreenShareAudioMissing);
 
         onClient(CALL_EVENT.DEVICE_FALLBACK, (device: MediaDeviceInfo) => {
             const fallback = {

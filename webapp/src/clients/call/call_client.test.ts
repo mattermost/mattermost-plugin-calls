@@ -2865,14 +2865,15 @@ describe('CallClient', () => {
 
             const tracks = stubCapture({} as MediaStreamTrack, {readyState: 'ended'} as MediaStreamTrack);
             const audioMissing = jest.fn();
-            client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, audioMissing);
+            client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, audioMissing);
 
             await client.shareScreen('', true);
 
             const sources = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[0].source);
             expect(sources).toEqual([Track.Source.ScreenShare]);
             expect(tracks[1].stop).toHaveBeenCalled();
-            expect(audioMissing).toHaveBeenCalledTimes(1);
+            expect(audioMissing.mock.calls).toEqual([[true]]);
+            expect(client.isScreenShareAudioMissing()).toBe(true);
         });
 
         test('does not report missing audio in the browser when the picker hands back no audio track', async () => {
@@ -2880,7 +2881,7 @@ describe('CallClient', () => {
 
             stubCapture({} as MediaStreamTrack);
             const audioMissing = jest.fn();
-            client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, audioMissing);
+            client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, audioMissing);
 
             await client.shareScreen('', true);
 
@@ -2993,7 +2994,7 @@ describe('CallClient', () => {
                     getAudioTracks: () => [audioTrack],
                 });
                 const audioMissing = jest.fn();
-                client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, audioMissing);
+                client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, audioMissing);
 
                 await client.shareScreen('screen:1:0', true);
 
@@ -3001,7 +3002,8 @@ describe('CallClient', () => {
                 expect(sources).toEqual([Track.Source.ScreenShare]);
                 expect(LocalAudioTrack).not.toHaveBeenCalled();
                 expect(audioTrack.stop).toHaveBeenCalled();
-                expect(audioMissing).toHaveBeenCalledTimes(1);
+                expect(audioMissing.mock.calls).toEqual([[true]]);
+                expect(client.isScreenShareAudioMissing()).toBe(true);
             });
 
             test('reports missing audio when audio was asked for but none was captured', async () => {
@@ -3012,11 +3014,12 @@ describe('CallClient', () => {
                     getAudioTracks: () => [],
                 });
                 const audioMissing = jest.fn();
-                client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, audioMissing);
+                client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, audioMissing);
 
                 await client.shareScreen('screen:1:0', true);
 
-                expect(audioMissing).toHaveBeenCalledTimes(1);
+                expect(audioMissing.mock.calls).toEqual([[true]]);
+                expect(client.isScreenShareAudioMissing()).toBe(true);
             });
 
             test('does not report missing audio when audio was not asked for', async () => {
@@ -3027,7 +3030,7 @@ describe('CallClient', () => {
                     getAudioTracks: () => [],
                 });
                 const audioMissing = jest.fn();
-                client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, audioMissing);
+                client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, audioMissing);
 
                 await client.shareScreen('screen:1:0', false);
 
@@ -3130,6 +3133,43 @@ describe('CallClient', () => {
 
             expect(mockRoom.localParticipant.unpublishTrack).not.toHaveBeenCalled();
             expect(screenAudio.stop).not.toHaveBeenCalled();
+        });
+
+        test('stops reporting missing screen share audio once your share ends', async () => {
+            await client.connect({channelID: 'test-channel'});
+
+            stubCapture({} as MediaStreamTrack, {readyState: 'ended'} as MediaStreamTrack);
+            await client.shareScreen('', true);
+            const audioMissing = jest.fn();
+            client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, audioMissing);
+
+            setLocalScreenPublications();
+            mockRoom.fire(
+                RoomEvent.LocalTrackUnpublished,
+                {source: Track.Source.ScreenShare, track: {mediaStreamTrack: {readyState: 'ended'}}},
+                mockRoom.localParticipant,
+            );
+
+            expect(audioMissing.mock.calls).toEqual([[false]]);
+            expect(client.isScreenShareAudioMissing()).toBe(false);
+        });
+
+        test('keeps reporting missing screen share audio while LiveKit republishes the share on reconnect', async () => {
+            await client.connect({channelID: 'test-channel'});
+
+            stubCapture({} as MediaStreamTrack, {readyState: 'ended'} as MediaStreamTrack);
+            await client.shareScreen('', true);
+            const audioMissing = jest.fn();
+            client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, audioMissing);
+
+            mockRoom.fire(
+                RoomEvent.LocalTrackUnpublished,
+                {source: Track.Source.ScreenShare, track: {mediaStreamTrack: {readyState: 'live'}}},
+                mockRoom.localParticipant,
+            );
+
+            expect(audioMissing).not.toHaveBeenCalled();
+            expect(client.isScreenShareAudioMissing()).toBe(true);
         });
 
         it('recomputes the derived sharer when only the local ScreenShareAudio is unpublished', async () => {
@@ -3581,7 +3621,7 @@ describe('CallClient', () => {
                 id: 'stream-id',
             } as unknown as MediaStream;
             const audioMissing = jest.fn();
-            client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING, audioMissing);
+            client.on(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, audioMissing);
 
             const ok = await client.shareScreenWithStream(stream);
 
@@ -3589,7 +3629,8 @@ describe('CallClient', () => {
             const sources = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[0].source);
             expect(sources).toEqual([Track.Source.ScreenShare]);
             expect(audioTrack.stop).toHaveBeenCalled();
-            expect(audioMissing).toHaveBeenCalledTimes(1);
+            expect(audioMissing.mock.calls).toEqual([[true]]);
+            expect(client.isScreenShareAudioMissing()).toBe(true);
         });
 
         it('returns false and stops tracks when a remote participant is already sharing', async () => {

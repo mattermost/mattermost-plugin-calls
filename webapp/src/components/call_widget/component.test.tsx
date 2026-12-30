@@ -375,21 +375,27 @@ describe('own connection banner', () => {
     test('tells you when your screen is being shared without audio', () => {
         render(widget({}));
 
-        act(() => client.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING));
+        act(() => client.setScreenShareAudioMissing(true));
 
         expect(screen.getByTestId('calls-widget-banner-alert').textContent).toContain('Your screen is being shared without audio.');
     });
 
-    test('keeps the no-audio notice while you share and drops it when your share ends', () => {
-        const ownShare: ScreenSharingSession = {sessionID: 'session-id', userID: 'user-id', isLocal: true, track: null};
+    test('shows the no-audio notice on load when your share already lacks audio', () => {
+        client.screenShareAudioMissing = true;
         render(widget({}));
 
-        act(() => client.setScreenShare(ownShare));
-        act(() => client.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING));
-        act(() => client.setScreenShare(ownShare));
+        expect(screen.getByTestId('calls-widget-banner-alert').textContent).toContain('Your screen is being shared without audio.');
+    });
+
+    test('keeps the no-audio notice when another share is presented and drops it once your share ends', () => {
+        const remoteShare: ScreenSharingSession = {sessionID: 'other-session', userID: 'other-user', isLocal: false, track: null};
+        render(widget({}));
+
+        act(() => client.setScreenShareAudioMissing(true));
+        act(() => client.setScreenShare(remoteShare));
         expect(screen.getByTestId('calls-widget-banner-alert').textContent).toContain('Your screen is being shared without audio.');
 
-        act(() => client.setScreenShare(null));
+        act(() => client.setScreenShareAudioMissing(false));
         expect(screen.queryByTestId('calls-widget-banner-alert')).not.toBeInTheDocument();
     });
 
@@ -399,7 +405,7 @@ describe('own connection banner', () => {
         window.desktop = {version: '6.1.0'};
         render(widget({}));
 
-        act(() => client.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING));
+        act(() => client.setScreenShareAudioMissing(true));
 
         expect(screen.getByTestId('calls-widget-banner-alert').textContent).toContain('Your screen is being shared without audio. Check that Mattermost is allowed System Audio Recording in System Settings › Privacy & Security.');
         delete window.desktop;
