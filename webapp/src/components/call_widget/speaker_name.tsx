@@ -8,7 +8,7 @@ import React from 'react';
 import {useIntl} from 'react-intl';
 import {getUserDisplayName, untranslatable} from 'src/utils';
 
-import {getActiveSpeakerProfile} from './active_speaker';
+import {useSpeakerProfile} from './speaker_profile';
 
 interface ParticipantNameProps {
     profile?: UserProfile | null;
@@ -48,10 +48,10 @@ interface SpeakerNameProps {
 }
 
 export function SpeakerName(props: SpeakerNameProps) {
-    const activeSpeakerProfile = getActiveSpeakerProfile(props.sessions, props.profiles);
+    const speakerProfile = useSpeakerProfile(props.sessions, props.profiles);
     return (
         <ParticipantName
-            profile={activeSpeakerProfile}
+            profile={speakerProfile}
             shouldShowIsTalkingText={true}
         />
     );

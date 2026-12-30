@@ -104,11 +104,11 @@ const makeRegistry = () => new Proxy({} as FakeRegistry, {
 type Handler = (...args: unknown[]) => void;
 
 const makeCallClient = () => {
-    const handlers = new Map<string, Handler>();
+    const handlers = new Map<string, Handler[]>();
     const client = {
         channelID: '',
         on: jest.fn((event: string, handler: Handler) => {
-            handlers.set(event, handler);
+            handlers.set(event, [...(handlers.get(event) ?? []), handler]);
         }),
         connect: jest.fn(({channelID}: {channelID: string}) => {
             client.channelID = channelID;
@@ -116,7 +116,7 @@ const makeCallClient = () => {
         }),
         disconnect: jest.fn(),
         getSessionID: jest.fn(() => 'session-id'),
-        emit: (event: string, ...args: unknown[]) => handlers.get(event)?.(...args),
+        emit: (event: string, ...args: unknown[]) => handlers.get(event)?.forEach((handler) => handler(...args)),
     };
     return client;
 };

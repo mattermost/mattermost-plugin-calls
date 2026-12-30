@@ -24,8 +24,13 @@ jest.mock('src/components/dot_menu/dot_menu', () => ({
 const profile = {id: 'user-id', username: 'kathryn', first_name: 'Kathryn', last_name: 'Wheeler', last_picture_update: 0} as UserProfile;
 const session = {session_id: 'session-id', user_id: 'user-id', unmuted: true, raised_hand: 0} as UserSessionState;
 
-const renderTile = (props: Partial<React.ComponentProps<typeof ParticipantTile>> = {}) => render(
-    <Provider store={mockStore({'plugins-com.mattermost.calls': {callsConfig: {}}, entities: {users: {currentUserId: 'me', profiles: {}}}})}>
+const renderTile = (props: Partial<React.ComponentProps<typeof ParticipantTile>> = {}, speakingIDs: Record<string, true> = {}) => render(
+    <Provider
+        store={mockStore({
+            'plugins-com.mattermost.calls': {callsConfig: {}, clientStateReducer: {channelID: 'call-id'}, speakingIDs: {'call-id': speakingIDs}},
+            entities: {users: {currentUserId: 'me', profiles: {}}},
+        })}
+    >
         <IntlProvider locale='en'>
             <ul>
                 <ParticipantTile
@@ -46,6 +51,15 @@ describe('ParticipantTile', () => {
         renderTile({currentSessionID: 'session-id'});
 
         expect(screen.getByText('Kathryn Wheeler (you)')).toBeInTheDocument();
+    });
+
+    test.each([
+        ['speaking', {'session-id': true} as Record<string, true>, true],
+        ['not speaking', {'other-session': true} as Record<string, true>, false],
+    ])('shows the talking ring only while the session is %s', (_, speakingIDs, expected) => {
+        renderTile({}, speakingIDs);
+
+        expect(Boolean(screen.queryByTestId('talking-ring'))).toBe(expected);
     });
 
     test('shows nothing until the profile is known', () => {

@@ -1615,7 +1615,7 @@ export default class CallClient extends EventEmitter {
     /**
      * Re-emits the LiveKit-owned mute, raised-hand and camera state for every current
      * participant, without re-emitting USER_JOINED (so existing sessions keep their
-     * voice/reaction state). Used by the expanded-view popout to overlay accurate
+     * reaction state). Used by the expanded-view popout to overlay accurate
      * state on top of its WS call_state seed, which carries stale unmuted/raised_hand
      * because the server no longer tracks those fields after the LiveKit migration.
      */
@@ -2479,21 +2479,13 @@ export default class CallClient extends EventEmitter {
     }
 
     /**
-     * Fires whenever LiveKit recomputes who's currently speaking.
-     * e.g. N users speaking -> N participants array
+     * Fires whenever LiveKit recomputes who's currently speaking, with everyone it hears, loudest first.
+     * e.g. N users speaking -> N session IDs
      * conversely if no one is speaking -> empty array
      */
     private handleActiveSpeakersChanged(participants: Participant[]) {
-        const userIDs: string[] = [];
-        const sessionIDs: string[] = [];
-
-        for (const participant of participants) {
-            const {userID, sessionID} = this.parseUserIdAndSessionIdFromIdentity(participant);
-            sessionIDs.push(sessionID);
-            userIDs.push(userID);
-        }
-
-        this.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, sessionIDs, userIDs);
+        const sessionIDs = participants.map((participant) => this.parseUserIdAndSessionIdFromIdentity(participant).sessionID);
+        this.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, sessionIDs);
     }
 
     /**

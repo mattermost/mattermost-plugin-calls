@@ -8,6 +8,7 @@ import {combineReducers} from 'redux';
 import {MAX_NUM_REACTIONS_IN_REACTION_STREAM} from 'src/constants';
 import {reducer as cameraOnIDs} from 'src/state/camera_on_ids/reducer';
 import {reducer as connectionQuality} from 'src/state/connection_quality/reducer';
+import {reducer as featuredSpeaker} from 'src/state/featured_speaker/reducer';
 import {reducer as phoneLegs} from 'src/state/phone_legs/reducer';
 import {reducer as screenSharingIDs} from 'src/state/screen_sharing_ids/reducer';
 import {
@@ -21,6 +22,7 @@ import {
 } from 'src/state/session/action_types';
 import {ActionLocalSessionClose} from 'src/state/session/actions';
 import {reducer as sessions} from 'src/state/session/reducer';
+import {reducer as speakingIDs} from 'src/state/speaking_ids/reducer';
 import {
     CallsConfig,
     CallsConfigDefault,
@@ -841,6 +843,8 @@ const rootReducer = combineReducers({
     phoneLegs,
     screenSharingIDs,
     cameraOnIDs,
+    speakingIDs,
+    featuredSpeaker,
     connectionQuality,
     expandedView,
     switchCallModal,

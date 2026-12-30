@@ -50,10 +50,12 @@ type StateOptions = {
     cameraOn?: string[];
     sharing?: string;
     unmuted?: string[];
+    speaking?: string[];
+    featured?: string;
     profileImages?: Record<string, string>;
 };
 
-const buildState = ({cameraOn = [], sharing, unmuted = ['s1'], profileImages = {u1: 'blob:u1', u2: 'blob:u2'}}: StateOptions = {}) => ({
+const buildState = ({cameraOn = [], sharing, unmuted = ['s1'], speaking = [], featured, profileImages = {u1: 'blob:u1', u2: 'blob:u2'}}: StateOptions = {}) => ({
     [`plugins-${pluginId}`]: {
         ...initialRootState,
         sessions: {
@@ -64,6 +66,8 @@ const buildState = ({cameraOn = [], sharing, unmuted = ['s1'], profileImages = {
         },
         cameraOnIDs: {[CHANNEL_ID]: Object.fromEntries(cameraOn.map((id) => [id, true]))},
         screenSharingIDs: sharing ? {[CHANNEL_ID]: sharing} : {},
+        speakingIDs: {[CHANNEL_ID]: Object.fromEntries(speaking.map((id) => [id, true]))},
+        featuredSpeaker: featured ? {[CHANNEL_ID]: featured} : {},
     },
     [storeKey]: {
         callProfileImages: {
@@ -119,6 +123,32 @@ describe('RecordingView', () => {
 
     afterEach(() => {
         window.callsClient = originalCallsClient;
+    });
+
+    // The banner sits in the header, which only shows during a screen share.
+    // The banner sits in the header, which only shows during a screen share.
+    describe('the speaking banner', () => {
+        const banner = () => document.querySelector('.RecordingView__speaking');
+
+        test('names the featured speaker while they are speaking, even when someone who joined earlier speaks too', () => {
+            renderView({sharing: 's1', unmuted: ['s1', 's2'], speaking: ['s1', 's2'], featured: 's2'});
+
+            expect(banner()?.textContent).toBe('bob is talking…');
+        });
+
+        test('shows nothing while nobody is speaking', () => {
+            renderView({sharing: 's1', unmuted: ['s1', 's2'], featured: 's2'});
+
+            expect(banner()).toBeNull();
+        });
+
+        test('goes once the featured speaker stops speaking', () => {
+            const {replaceState} = renderView({sharing: 's1', unmuted: ['s1', 's2'], speaking: ['s2'], featured: 's2'});
+
+            replaceState({sharing: 's1', unmuted: ['s1', 's2'], featured: 's2'});
+
+            expect(banner()).toBeNull();
+        });
     });
 
     test('renders nothing without a call client', () => {

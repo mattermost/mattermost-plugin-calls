@@ -1969,7 +1969,7 @@ describe('CallClient', () => {
             expect(raiseListener).toHaveBeenCalledWith('r1-session', 'remote-1', 1700000000999);
             expect(lowerListener).toHaveBeenCalledWith('me-session', 'me-id');
 
-            // Must NOT re-create sessions — that would reset voice/reaction state.
+            // Must NOT re-create sessions — that would reset reaction state.
             expect(userJoinedListener).not.toHaveBeenCalled();
         });
     });
@@ -2049,7 +2049,7 @@ describe('CallClient', () => {
     });
 
     describe('ActiveSpeakersChanged', () => {
-        it('emits USERS_VOICE_ACTIVITY_CHANGED with parallel session_ids and user_ids arrays', async () => {
+        it('emits USERS_VOICE_ACTIVITY_CHANGED with the session IDs in LiveKit\'s loudest-first order', async () => {
             await client.connect({channelID: 'test-channel'});
             const listener = jest.fn();
             client.on(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, listener);
@@ -2059,17 +2059,17 @@ describe('CallClient', () => {
                 {sid: 'p2-sid', identity: 'u2___p2-session'},
             ]);
 
-            expect(listener).toHaveBeenCalledWith(['p1-session', 'p2-session'], ['u1', 'u2']);
+            expect(listener).toHaveBeenCalledWith(['p1-session', 'p2-session']);
         });
 
-        it('emits empty arrays when no one is speaking', async () => {
+        it('emits an empty list when no one is speaking', async () => {
             await client.connect({channelID: 'test-channel'});
             const listener = jest.fn();
             client.on(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, listener);
 
             mockRoom.fire(RoomEvent.ActiveSpeakersChanged, []);
 
-            expect(listener).toHaveBeenCalledWith([], []);
+            expect(listener).toHaveBeenCalledWith([]);
         });
     });
 
