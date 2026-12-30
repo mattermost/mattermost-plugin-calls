@@ -129,6 +129,19 @@ export {ConnectionQuality as CONNECTION_QUALITY};
 export const CALL_TOKEN_API_PATH = 'livekit-token';
 export const USER_ID_SESSION_ID_SEPARATOR = '___';
 
+// Defaults for every track in the room; *_PUBLISH_OPTIONS override them per
+// track. The audio fields end up as the mic's voice settings.
+//
+// On short upload bandwidth the browser favours higher-priority tracks, so the
+// screen share keeps sharp text while the camera gives way. Chrome reads a
+// simulcast track's priority from its lowest layer, derived from this encoding.
+export const ROOM_PUBLISH_DEFAULTS: TrackPublishDefaults = {
+    dtx: true,
+    red: true,
+    audioPreset: AudioPresets.speech,
+    screenShareEncoding: {...ScreenSharePresets.h1080fps15.encoding, priority: 'high'},
+};
+
 export const AUDIO_CAPTURE_DEFAULTS: AudioCaptureOptions = {
     autoGainControl: true,
     echoCancellation: true,
@@ -145,16 +158,17 @@ export const SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS: AudioCaptureOptions = {
     restrictOwnAudio: true,
 };
 
-// When upload bandwidth runs short, the browser splits it between the screen
-// share and the camera by priority. Text in a shared screen needs its full
-// resolution more than a face does, so the share gets bandwidth first and the
-// camera gives way. Chrome reads a simulcast track's priority from its lowest
-// layer, which LiveKit derives from this encoding.
-export const TRACK_PUBLISHING_DEFAULTS: TrackPublishDefaults = {
-    dtx: true,
-    red: true,
-    audioPreset: AudioPresets.speech,
-    screenShareEncoding: {...ScreenSharePresets.h1080fps15.encoding, priority: 'high'},
+// Stereo puts Chrome's Opus encoder in music mode. DTX would cut out quiet
+// passages; it's set explicitly because LiveKit only disables it for stereo
+// when unset. RED stays on from the defaults for loss protection.
+export const SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS: TrackPublishOptions = {
+    forceStereo: true,
+    audioPreset: AudioPresets.musicStereo,
+    dtx: false,
+};
+
+export const CAMERA_CAPTURE_DEFAULTS: VideoCaptureOptions = {
+    resolution: VideoPresets.h720.resolution,
 };
 
 // Passed to each camera publish rather than set in publishDefaults, which
@@ -162,8 +176,4 @@ export const TRACK_PUBLISHING_DEFAULTS: TrackPublishDefaults = {
 export const CAMERA_PUBLISH_OPTIONS: TrackPublishOptions = {
     simulcast: false,
     videoEncoding: {...VideoPresets.h720.encoding, priority: 'low'},
-};
-
-export const CAMERA_CAPTURE_DEFAULTS: VideoCaptureOptions = {
-    resolution: VideoPresets.h720.resolution,
 };
