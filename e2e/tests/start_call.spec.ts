@@ -92,7 +92,14 @@ test.describe('start new call', {tag: '@livekit'}, () => {
     test('channel header button', async ({page}) => {
         const devPage = new PlaywrightDevPage(page);
         await devPage.startCall();
-        expect(await page.locator('#calls-widget .calls-widget-bottom-bar').screenshot()).toMatchSnapshot('calls-widget-bottom-bar.png');
+
+        const bottomBar = page.locator('#calls-widget .calls-widget-bottom-bar');
+        await expect(bottomBar.getByRole('button', {name: 'Show participants'})).toHaveText('1');
+        await expect(bottomBar.getByRole('button', {name: 'Microphone', exact: true})).toHaveAttribute('aria-pressed', 'false');
+        await expect(bottomBar.getByRole('button', {name: /^Microphone (and speaker )?options$/})).toBeVisible();
+        await expect(bottomBar.getByRole('button', {name: 'More options'})).toBeVisible();
+        await expect(bottomBar.getByRole('button', {name: 'Leave call'})).toBeVisible();
+
         await devPage.leaveCall();
     });
 
@@ -370,16 +377,13 @@ test.describe('switching products', {tag: '@livekit'}, () => {
         const participantsList = devPage.page.locator('#calls-widget-participants-list');
         await expect(participantsList).toBeVisible();
 
-        // We update the text content to make the snapshot matching consistent since usernames will vary depending on test parallelism.
-        const textEl = participantsList.getByText(`${usernames[0]}`);
-        await expect(textEl).toBeVisible();
-        await textEl.evaluate((el, username) => {
-            if (el.textContent) {
-                el.textContent = el.textContent.replace(username, 'testuser');
-            }
-        }, usernames[0]);
-
-        expect(await participantsList.screenshot()).toMatchSnapshot('calls-widget-participants-list-playbooks.png');
+        await expect(participantsList.locator('.MenuHeader')).toContainText('Participants');
+        await expect(participantsList.getByRole('button', {name: 'Mute others'})).toHaveCount(0);
+        await expect(participantsList.locator('.MenuItem')).toHaveCount(1);
+        const ownEntry = participantsList.locator('.MenuItem', {hasText: usernames[0]});
+        await expect(ownEntry).toContainText('(you)');
+        await expect(ownEntry.getByTestId('participant-list-host-badge')).toBeVisible();
+        await expect(ownEntry.getByTestId('muted')).toBeVisible();
 
         await devPage.leaveCall();
     });
@@ -454,20 +458,11 @@ test.describe('ux', {tag: '@livekit'}, () => {
         // get call post card element
         const cardEl = page.locator('#rhsContainer').getByTestId('call-thread');
 
-        // We update the text content to make the snapshot matching consistent since usernames will vary depending on test parallelism.
-        const textEl = cardEl.getByText(`${usernames[0]}`);
-        await expect(textEl).toBeVisible();
-        await textEl.evaluate((el, username) => {
-            if (el.textContent) {
-                el.textContent = el.textContent.replace(username, 'testuser');
-            }
-        }, usernames[0]);
-
-        // Wait a second for the rendering to be stable.
-        await devPage.wait(1000);
-
-        // Verify the card looks as expected.
-        expect(await cardEl.screenshot()).toMatchSnapshot('calls-card-rhs.png');
+        await expect(cardEl).toContainText('Call started');
+        await expect(cardEl).toContainText(`by ${usernames[0]}`);
+        await expect(cardEl.getByAltText('profile image')).toHaveCount(1);
+        await expect(cardEl.getByRole('button', {name: 'Leave call'})).toBeVisible();
+        await expect(cardEl.getByRole('button', {name: 'Join call'})).toHaveCount(0);
 
         await devPage.leaveCall();
     });
