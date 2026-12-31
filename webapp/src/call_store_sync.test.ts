@@ -7,8 +7,11 @@ import {CALL_HOST, CALL_RECORDING_STATE, CALL_STATE, LIVE_CAPTION, USER_JOINED_T
 import {CALL_EVENT, CONNECTION_QUALITY} from 'src/clients/call/constants';
 import {CameraState} from 'src/clients/call/types';
 import reducer from 'src/reducers';
+import {FEATURED_SPEAKER_SWITCH_DELAY_MS} from 'src/speaking/track_featured_speaker';
+import {SPEAKING_STOP_HOLD_MS} from 'src/speaking/track_speaking';
 import {USER_CAMERA_OFF, USER_CAMERA_ON} from 'src/state/camera_on_ids/action_types';
 import {LOCAL_SESSION_RECONNECTED, LOCAL_SESSION_RECONNECTING, SESSION_CONNECTION_QUALITY_CHANGED} from 'src/state/connection_quality/action_types';
+import {FEATURED_SPEAKER_CHANGED} from 'src/state/featured_speaker/action_types';
 import {PHONE_LEG_STATUS_CHANGED} from 'src/state/phone_legs/action_types';
 import {SCREEN_SHARING_CLEARED, USER_SCREEN_ON} from 'src/state/screen_sharing_ids/action_types';
 import {
@@ -20,13 +23,15 @@ import {
     USER_REACTED,
     USER_REACTED_TIMEOUT,
     USER_UNMUTED,
-    USERS_VOICE_ACTIVITY_CHANGED,
 } from 'src/state/session/action_types';
+import {SESSION_STARTED_SPEAKING, SESSION_STOPPED_SPEAKING} from 'src/state/speaking_ids/action_types';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 
 import {CallStoreSyncOptions, syncCallClientToStore} from './call_store_sync';
 
 const sharer = {session_id: 'sharer-session', user_id: 'sharer', unmuted: false, raised_hand: 0};
+const talker = {session_id: 'talker-session', user_id: 'talker', unmuted: true, raised_hand: 0};
+const other = {session_id: 'other-session', user_id: 'other', unmuted: true, raised_hand: 0};
 
 const makeStore = ({withSharer = true} = {}) => {
     const actions: AnyAction[] = [];
@@ -41,7 +46,7 @@ const makeStore = ({withSharer = true} = {}) => {
         }),
         {
             'plugins-com.mattermost.calls': {
-                sessions: {'channel-id': {[sharer.session_id]: sharer}},
+                sessions: {'channel-id': {[sharer.session_id]: sharer, [talker.session_id]: talker, [other.session_id]: other}},
                 screenSharingIDs: withSharer ? {'channel-id': sharer.session_id} : {},
             },
         } as never,
@@ -158,7 +163,6 @@ describe('syncCallClientToStore', () => {
     });
 
     test.each([
-        ['voice activity', CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, [['session-1'], ['user-1']], {type: USERS_VOICE_ACTIVITY_CHANGED, data: {channelID: 'channel-id', session_ids: ['session-1'], userIDs: ['user-1']}}],
         ['a raised hand', CALL_EVENT.RAISE_HAND, ['session-1', 'user-1', 42], {type: USER_HAND_RAISED, data: {channelID: 'channel-id', session_id: 'session-1', userID: 'user-1', raised_hand: 42}}],
         ['a user leaving', CALL_EVENT.USER_LEFT, ['session-1', 'user-1'], {type: USER_LEFT, data: expect.objectContaining({channelID: 'channel-id', session_id: 'session-1', userID: 'user-1'})}],
         ['a host change', CALL_EVENT.HOST_CHANGED, ['user-1'], {type: CALL_HOST, data: expect.objectContaining({channelID: 'channel-id', hostID: 'user-1'})}],
@@ -209,6 +213,224 @@ describe('syncCallClientToStore', () => {
             type: USER_REACTED,
             data: expect.objectContaining({session_id: 'session-1', reaction: expect.objectContaining({timestamp: 7, emoji: {name: 'smile', unified: '1f604'}})}),
         }));
+    });
+
+    describe('speaking', () => {
+        const speaking = () => store.store.getState()['plugins-com.mattermost.calls'].speakingIDs['channel-id'] ?? {};
+        const hear = (...sessionIDs: string[]) => client.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, sessionIDs);
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        test('marks a session speaking as soon as LiveKit hears it', () => {
+            sync();
+
+            hear(talker.session_id);
+
+            expect(store.actions).toContainEqual({type: SESSION_STARTED_SPEAKING, data: {channelID: 'channel-id', session_id: talker.session_id}});
+            expect(speaking()).toEqual({[talker.session_id]: true});
+        });
+
+        test('keeps a session speaking through a pause, and stops it once quiet for the hold', () => {
+            sync();
+            hear(talker.session_id);
+
+            hear();
+            jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS - 1);
+            expect(speaking()).toEqual({[talker.session_id]: true});
+
+            jest.advanceTimersByTime(1);
+            expect(store.actions).toContainEqual({type: SESSION_STOPPED_SPEAKING, data: {channelID: 'channel-id', session_id: talker.session_id}});
+            expect(speaking()).toEqual({});
+        });
+
+        test('never marks a muted session speaking', () => {
+            sync();
+
+            hear(sharer.session_id);
+
+            expect(store.types()).not.toContain(SESSION_STARTED_SPEAKING);
+            expect(speaking()).toEqual({});
+        });
+
+        test('marks a session speaking once it unmutes, when LiveKit heard it before the store knew', () => {
+            sync();
+            hear(sharer.session_id);
+
+            client.emit(CALL_EVENT.UNMUTE, sharer.session_id, sharer.user_id);
+
+            expect(speaking()).toEqual({[sharer.session_id]: true});
+        });
+
+        test('stops a session speaking at once when it mutes, though LiveKit still hears it for a moment', () => {
+            sync();
+            hear(talker.session_id);
+
+            client.emit(CALL_EVENT.MUTE, talker.session_id, talker.user_id);
+            expect(speaking()).toEqual({});
+
+            hear(talker.session_id);
+            jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS);
+            expect(speaking()).toEqual({});
+            expect(store.types()).not.toContain(SESSION_STOPPED_SPEAKING);
+        });
+
+        test('stops a session speaking at once when it leaves, with nothing left to stop after the hold', () => {
+            sync();
+            hear(talker.session_id);
+
+            client.emit(CALL_EVENT.USER_LEFT, talker.session_id, talker.user_id);
+            jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS);
+
+            expect(speaking()).toEqual({});
+            expect(store.types()).not.toContain(SESSION_STOPPED_SPEAKING);
+        });
+
+        test('leaves speaking to the window that syncs the room state', () => {
+            sync({roomState: false});
+
+            hear(talker.session_id);
+
+            expect(speaking()).toEqual({});
+        });
+
+        test('stops the hold once unsubscribed', () => {
+            const unsubscribe = sync();
+            hear(talker.session_id);
+            hear();
+
+            unsubscribe();
+            jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS);
+
+            expect(store.types()).not.toContain(SESSION_STOPPED_SPEAKING);
+        });
+
+        test('stops the hold once the call disconnects', () => {
+            sync();
+            hear(talker.session_id);
+            hear();
+
+            client.emit(CALL_EVENT.DISCONNECTED);
+            jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS);
+
+            expect(store.types()).not.toContain(SESSION_STOPPED_SPEAKING);
+        });
+    });
+
+    describe('featured speaker', () => {
+        const featured = () => store.store.getState()['plugins-com.mattermost.calls'].featuredSpeaker['channel-id'] ?? null;
+        const hear = (...sessionIDs: string[]) => client.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, sessionIDs);
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        test('features the first person to speak at once', () => {
+            sync();
+
+            hear(talker.session_id);
+
+            expect(store.actions).toContainEqual({type: FEATURED_SPEAKER_CHANGED, data: {channelID: 'channel-id', session_id: talker.session_id}});
+            expect(featured()).toBe(talker.session_id);
+        });
+
+        test('hands over to someone still speaking the moment the featured speaker stops', () => {
+            sync();
+            hear(talker.session_id);
+            hear(other.session_id, talker.session_id);
+
+            hear(other.session_id);
+            jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS - 1);
+            expect(featured()).toBe(talker.session_id);
+
+            jest.advanceTimersByTime(1);
+            expect(featured()).toBe(other.session_id);
+        });
+
+        test('hands over at once when the featured speaker mutes', () => {
+            sync();
+            hear(talker.session_id);
+            hear(talker.session_id, other.session_id);
+
+            client.emit(CALL_EVENT.MUTE, talker.session_id, talker.user_id);
+
+            expect(featured()).toBe(other.session_id);
+        });
+
+        test('stays with the featured speaker through silence', () => {
+            sync();
+            hear(talker.session_id);
+
+            hear();
+            jest.advanceTimersByTime(SPEAKING_STOP_HOLD_MS * 5);
+
+            expect(featured()).toBe(talker.session_id);
+        });
+
+        test('features nobody once the featured speaker leaves and nobody else is speaking', () => {
+            sync();
+            hear(talker.session_id);
+
+            client.emit(CALL_EVENT.USER_LEFT, talker.session_id, talker.user_id);
+
+            expect(featured()).toBeNull();
+        });
+
+        test('never features a muted session', () => {
+            sync();
+
+            hear(sharer.session_id);
+
+            expect(featured()).toBeNull();
+        });
+
+        test('features a session once it unmutes, when LiveKit heard it before the store knew', () => {
+            sync();
+            hear(sharer.session_id);
+
+            client.emit(CALL_EVENT.UNMUTE, sharer.session_id, sharer.user_id);
+
+            expect(featured()).toBe(sharer.session_id);
+        });
+
+        test('leaves the featured speaker to the window that syncs the room state', () => {
+            sync({roomState: false});
+
+            hear(talker.session_id);
+
+            expect(featured()).toBeNull();
+        });
+
+        test('drops a pending handover once unsubscribed', () => {
+            const unsubscribe = sync();
+            hear(talker.session_id);
+            hear(other.session_id, talker.session_id);
+
+            unsubscribe();
+            jest.advanceTimersByTime(FEATURED_SPEAKER_SWITCH_DELAY_MS);
+
+            expect(featured()).toBe(talker.session_id);
+        });
+
+        test('drops a pending handover once the call disconnects', () => {
+            sync();
+            hear(talker.session_id);
+            hear(other.session_id, talker.session_id);
+
+            client.emit(CALL_EVENT.DISCONNECTED);
+            jest.advanceTimersByTime(FEATURED_SPEAKER_SWITCH_DELAY_MS);
+
+            expect(featured()).toBe(talker.session_id);
+        });
     });
 
     test('stops syncing every event once unsubscribed', () => {

@@ -49,9 +49,10 @@ const CHANNEL_ID = 'channel-id';
 type StateOptions = {
     cameraOn?: string[];
     extraSessions?: number;
-    voice?: string[];
     sharing?: string;
     unmuted?: string[];
+    speaking?: string[];
+    featured?: string;
     profileImages?: Record<string, string>;
     usernames?: Record<string, string>;
     raisedHand?: string[];
@@ -60,18 +61,20 @@ type StateOptions = {
 // Extra people are named so they sort after alice and bob: s3 is user03, s4 is user04, and so on.
 const extraIDs = (count: number) => Array.from({length: count}, (_, i) => i + 3);
 
-const buildState = ({cameraOn = [], extraSessions = 0, voice = [], sharing, unmuted = ['s1'], profileImages = {u1: 'blob:u1', u2: 'blob:u2'}, usernames = {u1: 'alice', u2: 'bob'}, raisedHand = []}: StateOptions = {}) => ({
+const buildState = ({cameraOn = [], extraSessions = 0, sharing, unmuted = ['s1'], speaking = [], featured, profileImages = {u1: 'blob:u1', u2: 'blob:u2'}, usernames = {u1: 'alice', u2: 'bob'}, raisedHand = []}: StateOptions = {}) => ({
     [`plugins-${pluginId}`]: {
         ...initialRootState,
         sessions: {
             [CHANNEL_ID]: {
-                s1: {session_id: 's1', user_id: 'u1', unmuted: unmuted.includes('s1'), raised_hand: raisedHand.includes('s1') ? 1 : 0, voice: voice.includes('s1')},
-                s2: {session_id: 's2', user_id: 'u2', unmuted: unmuted.includes('s2'), raised_hand: raisedHand.includes('s2') ? 1 : 0, voice: voice.includes('s2')},
-                ...Object.fromEntries(extraIDs(extraSessions).map((n) => [`s${n}`, {session_id: `s${n}`, user_id: `u${n}`, unmuted: false, raised_hand: 0, voice: voice.includes(`s${n}`)}])),
+                s1: {session_id: 's1', user_id: 'u1', unmuted: unmuted.includes('s1'), raised_hand: raisedHand.includes('s1') ? 1 : 0},
+                s2: {session_id: 's2', user_id: 'u2', unmuted: unmuted.includes('s2'), raised_hand: raisedHand.includes('s2') ? 1 : 0},
+                ...Object.fromEntries(extraIDs(extraSessions).map((n) => [`s${n}`, {session_id: `s${n}`, user_id: `u${n}`, unmuted: false, raised_hand: 0}])),
             },
         },
         cameraOnIDs: {[CHANNEL_ID]: Object.fromEntries(cameraOn.map((id) => [id, true]))},
         screenSharingIDs: sharing ? {[CHANNEL_ID]: sharing} : {},
+        speakingIDs: {[CHANNEL_ID]: Object.fromEntries(speaking.map((id) => [id, true]))},
+        featuredSpeaker: featured ? {[CHANNEL_ID]: featured} : {},
     },
     [storeKey]: {
         callProfileImages: {
@@ -137,6 +140,32 @@ describe('RecordingView', () => {
         window.callsClient = originalCallsClient;
     });
 
+    // The banner sits in the header, which only shows during a screen share.
+    // The banner sits in the header, which only shows during a screen share.
+    describe('the speaking banner', () => {
+        const banner = () => document.querySelector('.RecordingView__speaking');
+
+        test('names the featured speaker while they are speaking, even when someone who joined earlier speaks too', () => {
+            renderView({sharing: 's1', unmuted: ['s1', 's2'], speaking: ['s1', 's2'], featured: 's2'});
+
+            expect(banner()?.textContent).toBe('bob is talking…');
+        });
+
+        test('shows nothing while nobody is speaking', () => {
+            renderView({sharing: 's1', unmuted: ['s1', 's2'], featured: 's2'});
+
+            expect(banner()).toBeNull();
+        });
+
+        test('goes once the featured speaker stops speaking', () => {
+            const {replaceState} = renderView({sharing: 's1', unmuted: ['s1', 's2'], speaking: ['s2'], featured: 's2'});
+
+            replaceState({sharing: 's1', unmuted: ['s1', 's2'], featured: 's2'});
+
+            expect(banner()).toBeNull();
+        });
+    });
+
     test('renders nothing without a call client', () => {
         delete window.callsClient;
 
@@ -193,7 +222,7 @@ describe('RecordingView', () => {
     });
 
     test('puts the speaker on the stage and everyone else in the strip from 5 people', () => {
-        const {container} = renderView({extraSessions: 3, cameraOn: ['s1'], voice: ['s4']});
+        const {container} = renderView({extraSessions: 3, cameraOn: ['s1'], speaking: ['s4']});
 
         expect(layoutOf(container)).toBe('speaker');
         expect(container.querySelector('.RecordingView__cameraGrid')).toBeNull();
@@ -283,7 +312,7 @@ describe('RecordingView', () => {
     test('keeps the speaker in the strip beside the share', () => {
         client.setScreenShare({sessionID: 's2', userID: 'u2', isLocal: false, track: {} as ScreenShareTrack});
 
-        const {container} = renderView({extraSessions: 5, cameraOn: ['s1'], sharing: 's2', voice: ['s7']});
+        const {container} = renderView({extraSessions: 5, cameraOn: ['s1'], sharing: 's2', speaking: ['s7']});
 
         expect(tileProps().map((props) => props.sessionID)).toEqual(['s2', 's1', 's3', 's7']);
         expect(moreTile(container)?.textContent).toBe('+3');
@@ -332,7 +361,7 @@ describe('RecordingView', () => {
     });
 
     test('keeps the last speaker on the stage through pauses', () => {
-        const {replaceState} = renderView({extraSessions: 10, cameraOn: ['s1'], voice: ['s11']});
+        const {replaceState} = renderView({extraSessions: 10, cameraOn: ['s1'], speaking: ['s11']});
         const onStage = () => tileProps().filter((props) => props.size === 'stage').pop()?.sessionID;
         expect(onStage()).toBe('s11');
 

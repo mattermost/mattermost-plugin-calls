@@ -39,12 +39,12 @@ const storeWith = (ids: string[], speaking: string[] = []) => mockStore({
     entities: {users: {currentUserId: 'user-me', profiles: {}}},
     'plugins-com.mattermost.calls': {
         callsConfig: {HostControlsAllowed: true},
+        speakingIDs: {'channel-id': Object.fromEntries(speaking.map((id) => [id, true]))},
         sessions: {'channel-id': Object.fromEntries(ids.map((id) => [id, {
             session_id: id,
             user_id: `user-${id}`,
             unmuted: speaking.includes(id),
             raised_hand: 0,
-            voice: speaking.includes(id),
         }]))},
     },
 });

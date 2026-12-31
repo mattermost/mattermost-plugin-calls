@@ -64,7 +64,7 @@ describe('MediaArea', () => {
     let client: FakeCallClient;
 
     const area = (props: Partial<Props> = {}) => (
-        <Provider store={mockStore({'plugins-com.mattermost.calls': {sessions: {}}})}>
+        <Provider store={mockStore({'plugins-com.mattermost.calls': {sessions: {}, speakingIDs: {}}})}>
             <IntlProvider locale='en'>
                 <MediaArea
                     shareAllowed={true}
@@ -301,12 +301,11 @@ describe('MediaArea', () => {
 
         const groupArea = (sessionIDs: string[] = everyone, speaking: string[] = []) => (
             <Provider
-                store={mockStore({'plugins-com.mattermost.calls': {sessions: {'channel-id': Object.fromEntries(sessionIDs.map((id) => [id, {
+                store={mockStore({'plugins-com.mattermost.calls': {speakingIDs: {'channel-id': Object.fromEntries(speaking.map((id) => [id, true]))}, sessions: {'channel-id': Object.fromEntries(sessionIDs.map((id) => [id, {
                     session_id: id,
                     user_id: `user-${id}`,
                     unmuted: speaking.includes(id),
                     raised_hand: 0,
-                    voice: speaking.includes(id),
                 }]))}}})}
             >
                 <IntlProvider locale='en'>

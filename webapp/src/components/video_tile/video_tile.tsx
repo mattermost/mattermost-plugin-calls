@@ -35,6 +35,7 @@ export type Props = {
     track: VideoTrack | null;
     cameraState: CameraState;
     connectionState: ConnectionState;
+    isSpeaking?: boolean;
     size: VideoTileSize;
     isSelf?: boolean;
     isHost?: boolean;
@@ -159,6 +160,7 @@ export default function VideoTile({
     track,
     cameraState,
     connectionState,
+    isSpeaking = false,
     size,
     isSelf = false,
     isHost = false,
@@ -195,7 +197,6 @@ export default function VideoTile({
     const isFrozen = hasFrames && !isSelf && connectionState === 'reconnecting';
 
     const isMuted = !session.unmuted;
-    const isSpeaking = Boolean(session.voice);
     const isHandRaised = session.raised_hand > 0;
     const reaction = useTileReaction(session.reaction);
 

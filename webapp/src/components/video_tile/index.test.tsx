@@ -24,7 +24,7 @@ const CHANNEL_ID = 'channel-id';
 
 const makeTrack = () => ({}) as VideoTrack;
 
-const buildState = (connectionQuality: Record<string, string> = {}, screenSharingIDs: Record<string, string> = {}) => ({
+const buildState = (connectionQuality: Record<string, string> = {}, screenSharingIDs: Record<string, string> = {}, speakingIDs: Record<string, Record<string, true>> = {}) => ({
     'plugins-com.mattermost.calls': {
         sessions: {
             [CHANNEL_ID]: {
@@ -34,6 +34,7 @@ const buildState = (connectionQuality: Record<string, string> = {}, screenSharin
         },
         connectionQuality: {[CHANNEL_ID]: connectionQuality},
         screenSharingIDs,
+        speakingIDs,
     },
     entities: {
         users: {
@@ -88,7 +89,7 @@ describe('ConnectedVideoTile', () => {
         const track = makeTrack();
         client.cameras.set('s1', {state: CameraState.Ready, track});
 
-        renderTile({size: 'small', hideMuteState: true, hideName: true, hideOverlays: true, className: 'extra', avatarURL: 'blob:one'}, buildState({s1: 'poor'}, {[CHANNEL_ID]: 's1'}));
+        renderTile({size: 'small', hideMuteState: true, hideName: true, hideOverlays: true, className: 'extra', avatarURL: 'blob:one'}, buildState({s1: 'poor'}, {[CHANNEL_ID]: 's1'}, {[CHANNEL_ID]: {s1: true}}));
 
         expect(lastProps()).toEqual({
             session: {session_id: 's1', user_id: 'u1', unmuted: true, raised_hand: 0},
@@ -96,6 +97,7 @@ describe('ConnectedVideoTile', () => {
             track,
             cameraState: CameraState.Ready,
             connectionState: 'poor',
+            isSpeaking: true,
             size: 'small',
             isSelf: false,
             isHost: false,
@@ -158,6 +160,12 @@ describe('ConnectedVideoTile', () => {
         act(() => client.setCamera('s2', {state: CameraState.Ready, track: makeTrack()}));
 
         expect(mockedVideoTile.mock.calls.length).toBe(renders);
+    });
+
+    test('is not speaking unless the store says so', () => {
+        renderTile({}, buildState({}, {}, {[CHANNEL_ID]: {s2: true}}));
+
+        expect(lastProps().isSpeaking).toBe(false);
     });
 
     test('updates when its connection state changes', () => {

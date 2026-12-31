@@ -3,14 +3,17 @@
     "../webapp/.eslintrc.json"
   ],
   "plugins": [
-    "header"
+    "headers"
   ],
   "rules": {
-    "header/header": [
+    "headers/header-format": [
       2,
-      "line",
-      " Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.\n See LICENSE.txt for license information.",
-      2
+      {
+        "source": "string",
+        "style": "line",
+        "content": "Copyright (c) 2020-present Mattermost, Inc. All Rights Reserved.\nSee LICENSE.txt for license information.",
+        "trailingNewlines": 2
+      }
     ]
   }
 }

@@ -23,6 +23,7 @@ import {
     hostIDForCurrentCall,
 } from 'src/selectors';
 import {cameraOnIdsForCurrentCall} from 'src/state/camera_on_ids/selectors';
+import {speakingFeaturedSpeakerForCurrentCall} from 'src/state/featured_speaker/selectors';
 import {screenSharingSessionForCurrentCall} from 'src/state/screen_sharing_ids/selectors';
 import {profilesInCurrentCallMap, sessionsInCurrentCall} from 'src/state/session/selectors';
 
@@ -53,6 +54,7 @@ const RecordingView = () => {
     const speakerSessionID = useFeaturedSession(sessions.map((session) => session.session_id), '') ?? undefined;
 
     const hostID = useSelector((state: GlobalState) => hostIDForCurrentCall(state));
+    const speakingSessionID = useSelector(speakingFeaturedSpeakerForCurrentCall);
 
     if (!callsClient) {
         return null;
@@ -106,15 +108,8 @@ const RecordingView = () => {
     };
 
     const renderSpeaking = () => {
-        let speakingProfile;
-        for (let i = 0; i < sessions.length; i++) {
-            const session = sessions[i];
-            const profile = profiles[sessions[i].user_id];
-            if (session?.voice && profile) {
-                speakingProfile = profile;
-                break;
-            }
-        }
+        const speakerSession = sessions.find((session) => session.session_id === speakingSessionID);
+        const speakingProfile = speakerSession && profiles[speakerSession.user_id];
 
         if (!speakingProfile) {
             return null;

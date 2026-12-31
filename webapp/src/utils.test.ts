@@ -736,10 +736,10 @@ describe('utils', () => {
             expect(sessions.sort(selfFirstSortSessions(selfID)).map((s) => s.user_id)).toEqual([selfID, otherID]);
         });
 
-        test('should keep the current user first regardless of speaking state', () => {
+        test('should keep the current user first regardless of mute and raised hand', () => {
             const sessions = [
                 session(selfID),
-                session(otherID, {unmuted: true, voice: true, raised_hand: 1234}),
+                session(otherID, {unmuted: true, raised_hand: 1234}),
             ];
 
             expect(sessions.sort(selfFirstSortSessions(selfID)).map((s) => s.user_id)).toEqual([selfID, otherID]);

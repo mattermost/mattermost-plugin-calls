@@ -51,7 +51,7 @@ Run from the repo root:
 
 While editing, avoid running the full checks after every change. Run the narrow tests for the files you touched with `npm run test -- <path>` from inside `webapp/`, then `npm run lint` and `npm run check-types` once per batch of edits. Run `make check-style` and `make test` once before handing back or pushing. Leave the full CI run to the push.
 
-Go tests sit beside the code as `*_test.go`; Jest tests as `*.test.ts(x)`.
+Go tests sit beside the code as `*_test.go`; Jest tests as `*.test.ts(x)`, one per source file and named after it. A Redux slice in `webapp/src/state/<slice>/` therefore gets `reducer.test.ts`, `selectors.test.ts` and, where its actions hold logic, `actions.test.ts`, as in `state/connection_quality/`.
 
 In Jest tests, write `test(...)` and `test.each(...)`, not `it(...)`.
 

@@ -5,6 +5,7 @@ import {act, renderHook} from '@testing-library/react';
 import React from 'react';
 import {Provider} from 'react-redux';
 import {CALL_EVENT} from 'src/clients/call/constants';
+import {initialRootState} from 'src/reducers';
 import {FakeCallClient, installFakeCallClient} from 'src/test_utils/fake_call_client';
 import {mockStore} from 'src/testUtils';
 
@@ -71,7 +72,7 @@ describe('useFeaturedSession receiving cameras ahead of a switch', () => {
 
     const renderFeatured = (ids: string[] = order) => renderHook(({current}) => useFeaturedSession(current, 'me'), {
         initialProps: {current: ids},
-        wrapper: ({children}: {children: React.ReactNode}) => React.createElement(Provider, {store: mockStore({'plugins-com.mattermost.calls': {sessions: {}}})} as React.ComponentProps<typeof Provider>, children),
+        wrapper: ({children}: {children: React.ReactNode}) => React.createElement(Provider, {store: mockStore({'plugins-com.mattermost.calls': initialRootState})} as React.ComponentProps<typeof Provider>, children),
     });
     const speak = (...loudestFirst: string[]) => act(() => {
         client.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, loudestFirst, loudestFirst.map((id) => `user-${id}`));
@@ -109,6 +110,18 @@ describe('useFeaturedSession receiving cameras ahead of a switch', () => {
         renderFeatured();
 
         expect(receiving()).toEqual(['p1']);
+    });
+
+    test('starts with a participant already marked as speaking', () => {
+        client.channelID = 'channel';
+        const {result} = renderHook(() => useFeaturedSession(order, 'me'), {
+            wrapper: ({children}: {children: React.ReactNode}) => React.createElement(Provider, {
+                store: mockStore({'plugins-com.mattermost.calls': {...initialRootState, speakingIDs: {channel: {p3: true}}}}),
+            } as React.ComponentProps<typeof Provider>, children),
+        });
+
+        expect(result.current).toBe('p3');
+        expect(receiving()).toEqual(['p3']);
     });
 
     test('starts receiving the next speaker\'s camera while waiting to switch to them', () => {

@@ -4,7 +4,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useSelector} from 'react-redux';
 import {CALL_EVENT} from 'src/clients/call/constants';
-import {sessionsInCurrentCallMap} from 'src/state/session/selectors';
+import {speakingIdsForCurrentCall} from 'src/state/speaking_ids/selectors';
 import {getCallsClient, listenToCallClient} from 'src/utils';
 
 // Tiles never reshuffle: you come first, everyone else keeps the place they joined in.
@@ -47,10 +47,10 @@ export function useStableOrder(sessionIDs: string[], selfID: string): string[] {
 // Follows the loudest speaker from the call client, since the store only knows who is speaking, not who is loudest.
 // Several people often count as speaking at once: a noisy mic, or people sharing a room who all hear the same voice.
 export function useFeaturedSession(order: string[], selfID: string): string | null {
-    const sessions = useSelector(sessionsInCurrentCallMap);
+    const speaking = useSelector(speakingIdsForCurrentCall);
 
     // Until LiveKit reports a change, whoever the store already marks as speaking is a fair start.
-    const [speaker, setSpeaker] = useState<string | null>(() => order.find((id) => id !== selfID && sessions?.[id]?.voice) ?? null);
+    const [speaker, setSpeaker] = useState<string | null>(() => order.find((id) => id !== selfID && speaking[id]) ?? null);
 
     // Who the big tile is about to move to, once they have been loudest for long enough.
     const [upcoming, setUpcoming] = useState<string | null>(null);

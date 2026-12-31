@@ -7,7 +7,7 @@ fullnameOverride: livekit-server
 replicaCount: 2
 
 image:
-  tag: v1.14.0
+  tag: v1.14.1
 
 livekit:
   log_level: info
