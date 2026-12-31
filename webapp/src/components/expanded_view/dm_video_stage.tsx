@@ -6,26 +6,24 @@ import './dm_video_stage.scss';
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
 import {GlobalState} from '@mattermost/types/store';
 import classNames from 'classnames';
-import {getUser} from 'mattermost-redux/selectors/entities/users';
 import {domAnimation, LazyMotion, m, useMotionValue} from 'motion/react';
-import React, {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {useSelector} from 'react-redux';
 import {CameraState, type ScreenSharingSession} from 'src/clients/call/types';
-import ScreenSharePlayer from 'src/components/screen_share_player';
 import {useDMCallingState} from 'src/components/use_dm_calling_state';
 import {useScreenShareTrack} from 'src/components/use_screen_share_track';
 import VideoTile from 'src/components/video_tile';
 import VideoTileView, {AVATAR_SIZE_PX, type VideoTileSize} from 'src/components/video_tile/video_tile';
 import {sessionsInCurrentCallMap} from 'src/state/session/selectors';
-import {getUserDisplayName} from 'src/utils';
 
 import {AvatarMorphLayer, useMorphTile} from './avatar_morph';
 import FilmstripPagerButtons from './filmstrip_pager';
 import SelfView from './self_view/self_view';
-import type {Size} from './self_view/self_view_position';
+import SharePanel from './share_panel';
 import {CallView, getStageArrangement, StageArrangement} from './stage_layout';
-import {arrangementKey, moveRectValues, StageRect, stageRects} from './stage_motion';
+import {arrangementKey, moveRectValues, stageRects} from './stage_motion';
+import {useStageSize} from './use_stage_size';
 
 type Props = {
     selfSessionID: string;
@@ -112,75 +110,6 @@ function CalleeTile({size, className, tileClassName}: CalleeTileProps) {
     );
 }
 
-type SharePanelProps = {
-    share: ScreenSharingSession;
-    rect: StageRect | null;
-    layoutKey: string;
-};
-
-function SharePanel({share, rect, layoutKey}: SharePanelProps) {
-    const {formatMessage} = useIntl();
-    const labelID = useId();
-    const presenter = useSelector((state: GlobalState) => getUser(state, share.userID));
-
-    const x = useMotionValue(0);
-    const y = useMotionValue(0);
-    const width = useMotionValue(0);
-    const height = useMotionValue(0);
-    const positionedRef = useRef(false);
-    const prevKeyRef = useRef(layoutKey);
-
-    useLayoutEffect(() => {
-        if (!rect) {
-            prevKeyRef.current = layoutKey;
-            return;
-        }
-        const layoutChanged = positionedRef.current && prevKeyRef.current !== layoutKey;
-        prevKeyRef.current = layoutKey;
-
-        const animating = x.isAnimating() || y.isAnimating() || width.isAnimating() || height.isAnimating();
-        const shouldAnimate = layoutChanged || (positionedRef.current && animating);
-        moveRectValues({x, y, width, height}, rect, shouldAnimate);
-        positionedRef.current = true;
-    }, [rect?.x, rect?.y, rect?.width, rect?.height, layoutKey]);
-
-    useEffect(() => () => {
-        x.stop();
-        y.stop();
-        width.stop();
-        height.stop();
-    }, []);
-
-    let presentingText = formatMessage({defaultMessage: 'You are presenting'});
-    if (!share.isLocal) {
-        presentingText = formatMessage({defaultMessage: '{name} is presenting'}, {name: getUserDisplayName(presenter)});
-    }
-
-    return (
-        <m.div
-            className='DMVideoStage__share'
-            style={rect ? {x, y, width, height} : undefined}
-            role='region'
-            aria-labelledby={labelID}
-            data-testid='calls-dm-video-stage-share'
-        >
-            <ScreenSharePlayer
-                track={share.track}
-                className='DMVideoStage__screen'
-                autoPlay={true}
-                muted={true}
-            />
-            <span
-                id={labelID}
-                className='DMVideoStage__presenting'
-                data-testid='calls-dm-video-stage-presenting'
-            >
-                {presentingText}
-            </span>
-        </m.div>
-    );
-}
-
 type ArrangedStageProps = {
     arrangement: StageArrangement;
     share: ScreenSharingSession | null;
@@ -205,7 +134,7 @@ function ArrangedStage({arrangement, share, selfSessionID, otherSessionID}: Arra
     const {isDMCalling, dmCalleeID} = useDMCallingState();
     const sessions = useSelector(sessionsInCurrentCallMap);
     const stageRef = useRef<HTMLDivElement | null>(null);
-    const [stageSize, setStageSize] = useState<Size | null>(null);
+    const stageSize = useStageSize(stageRef);
 
     const otherX = useMotionValue(0);
     const otherY = useMotionValue(0);
@@ -213,28 +142,6 @@ function ArrangedStage({arrangement, share, selfSessionID, otherSessionID}: Arra
     const otherHeight = useMotionValue(0);
     const otherPositionedRef = useRef(false);
     const [page, setPage] = useState(0);
-
-    useLayoutEffect(() => {
-        const el = stageRef.current;
-        if (!el) {
-            return undefined;
-        }
-        const measure = () => {
-            const width = el.clientWidth;
-            const height = el.clientHeight;
-            if (width <= 0 || height <= 0) {
-                return;
-            }
-            setStageSize((prev) => (prev && prev.width === width && prev.height === height ? prev : {width, height}));
-        };
-        measure();
-        if (typeof ResizeObserver === 'undefined') {
-            return undefined;
-        }
-        const observer = new ResizeObserver(measure);
-        observer.observe(el);
-        return () => observer.disconnect();
-    }, []);
 
     const hasOther = Boolean(otherSessionID || (!share && isDMCalling));
     const rects = stageSize ? stageRects(stageSize, arrangement, hasOther, page) : null;

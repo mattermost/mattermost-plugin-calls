@@ -418,24 +418,32 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 		require.Empty(t, claims.Metadata)
 	})
 
-	t.Run("camera grant follows the DM video setting", func(t *testing.T) {
+	t.Run("camera grant follows the video settings", func(t *testing.T) {
 		tcs := []struct {
 			name        string
 			enabled     bool
+			multi       bool
 			channelType model.ChannelType
 			callType    string
 			unlicensed  bool
+			sku         string
 			expected    bool
 		}{
-			{"setting on, DM", true, model.ChannelTypeDirect, "", false, true},
-			{"setting on, DM phone call", true, model.ChannelTypeDirect, callTypePhone, false, false},
-			{"setting on, group message", true, model.ChannelTypeGroup, "", false, false},
-			{"setting on, channel", true, model.ChannelTypeOpen, "", false, false},
-			{"setting off, DM", false, model.ChannelTypeDirect, "", false, false},
-			// Video needs no licence.
-			{"setting on, DM, unlicensed", true, model.ChannelTypeDirect, "", true, true},
-			{"setting on, channel, unlicensed", true, model.ChannelTypeOpen, "", true, false},
-			{"setting off, DM, unlicensed", false, model.ChannelTypeDirect, "", true, false},
+			{"setting on, DM", true, false, model.ChannelTypeDirect, "", false, "", true},
+			{"setting on, DM phone call", true, false, model.ChannelTypeDirect, callTypePhone, false, "", false},
+			{"setting on, group message", true, false, model.ChannelTypeGroup, "", false, "", false},
+			{"setting on, channel", true, false, model.ChannelTypeOpen, "", false, "", false},
+			{"setting off, DM", false, false, model.ChannelTypeDirect, "", false, "", false},
+			// DM video needs no licence.
+			{"setting on, DM, unlicensed", true, false, model.ChannelTypeDirect, "", true, "", true},
+			{"setting on, channel, unlicensed", true, false, model.ChannelTypeOpen, "", true, "", false},
+			{"setting off, DM, unlicensed", false, false, model.ChannelTypeDirect, "", true, "", false},
+			// Multi-party video needs Enterprise Advanced.
+			{"multi-party on, group message, advanced", false, true, model.ChannelTypeGroup, "", false, "advanced", true},
+			{"multi-party on, channel, advanced", false, true, model.ChannelTypeOpen, "", false, "advanced", true},
+			{"multi-party on, channel, unlicensed", false, true, model.ChannelTypeOpen, "", true, "", false},
+			{"multi-party on, DM, DM video off", false, true, model.ChannelTypeDirect, "", false, "advanced", false},
+			{"multi-party on, channel, professional", false, true, model.ChannelTypeOpen, "", false, "professional", false},
 		}
 
 		for _, tc := range tcs {
@@ -452,9 +460,14 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 
 				setLiveKitConfig(p)
 				p.configuration.EnableDMVideo = model.NewPointer(tc.enabled)
+				p.configuration.EnableMultiPartyVideo = model.NewPointer(tc.multi)
 				if tc.unlicensed {
 					mockAPI.ExpectedCalls = filterCalls(mockAPI.ExpectedCalls, "GetLicense")
 					mockAPI.On("GetLicense").Return((*model.License)(nil))
+				}
+				if tc.sku != "" {
+					mockAPI.ExpectedCalls = filterCalls(mockAPI.ExpectedCalls, "GetLicense")
+					mockAPI.On("GetLicense").Return(&model.License{SkuShortName: tc.sku})
 				}
 
 				createPost(t, p.store, postID, userID, channelID)
@@ -472,7 +485,7 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 
 				mockAPI.On("HasPermissionToChannel", userID, channelID, model.PermissionReadChannel).Return(true).Once()
 				mockAPI.On("GetUser", userID).Return(&model.User{Id: userID}, nil).Once()
-				if tc.enabled {
+				if tc.enabled || tc.multi {
 					mockAPI.On("GetChannel", channelID).Return(&model.Channel{Id: channelID, Type: tc.channelType}, nil).Once()
 				}
 
@@ -494,7 +507,7 @@ func TestHandleGetLiveKitToken(t *testing.T) {
 				require.True(t, claims.Video.GetCanPublishSource(livekit.TrackSource_MICROPHONE))
 
 				expectedGetChannelCalls := 0
-				if tc.enabled {
+				if tc.enabled || tc.multi {
 					expectedGetChannelCalls = 1
 				}
 				mockAPI.AssertNumberOfCalls(t, "GetChannel", expectedGetChannelCalls)
@@ -674,36 +687,43 @@ func TestMintLiveKitTokenPublishSources(t *testing.T) {
 func TestConfigurationCameraAllowed(t *testing.T) {
 	tcs := []struct {
 		name        string
-		enabled     bool
+		dm          bool
+		multi       bool
+		licensed    bool
 		channelType model.ChannelType
 		callType    string
 		expected    bool
 	}{
-		{"setting on, DM", true, model.ChannelTypeDirect, "", true},
-		{"setting on, DM phone call", true, model.ChannelTypeDirect, callTypePhone, false},
-		{"setting on, group message", true, model.ChannelTypeGroup, "", false},
-		{"setting on, public channel", true, model.ChannelTypeOpen, "", false},
-		{"setting on, private channel", true, model.ChannelTypePrivate, "", false},
-		{"setting off, DM", false, model.ChannelTypeDirect, "", false},
-		{"setting off, group message", false, model.ChannelTypeGroup, "", false},
-		{"setting off, public channel", false, model.ChannelTypeOpen, "", false},
+		{"DM video on, DM", true, false, true, model.ChannelTypeDirect, "", true},
+		{"DM video on, DM phone call", true, false, true, model.ChannelTypeDirect, callTypePhone, false},
+		{"multi-party video on, DM", false, true, true, model.ChannelTypeDirect, "", false},
+		{"multi-party video on, group message", false, true, true, model.ChannelTypeGroup, "", true},
+		{"multi-party video on, public channel", false, true, true, model.ChannelTypeOpen, "", true},
+		{"multi-party video on, private channel", false, true, true, model.ChannelTypePrivate, "", true},
+		{"multi-party video on, group message phone call", false, true, true, model.ChannelTypeGroup, callTypePhone, false},
+		{"multi-party video on, public channel, unlicensed", false, true, false, model.ChannelTypeOpen, "", false},
+		{"DM video on, public channel", true, false, true, model.ChannelTypeOpen, "", false},
+		{"both off, group message", false, false, true, model.ChannelTypeGroup, "", false},
 	}
 
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &configuration{}
 			cfg.SetDefaults()
-			cfg.EnableDMVideo = model.NewPointer(tc.enabled)
-			require.Equal(t, tc.expected, cfg.cameraAllowed(tc.channelType, tc.callType))
+			cfg.EnableDMVideo = model.NewPointer(tc.dm)
+			cfg.EnableMultiPartyVideo = model.NewPointer(tc.multi)
+			require.Equal(t, tc.expected, cfg.cameraAllowed(tc.channelType, tc.callType, tc.licensed))
 		})
 	}
 
 	t.Run("unset defaults to on", func(t *testing.T) {
 		cfg := &configuration{}
 		// A nil value (defaults not applied) still fails closed.
-		require.False(t, cfg.cameraAllowed(model.ChannelTypeDirect, ""))
+		require.False(t, cfg.cameraAllowed(model.ChannelTypeDirect, "", true))
+		require.False(t, cfg.cameraAllowed(model.ChannelTypeOpen, "", true))
 		cfg.SetDefaults()
-		require.True(t, cfg.cameraAllowed(model.ChannelTypeDirect, ""))
+		require.True(t, cfg.cameraAllowed(model.ChannelTypeDirect, "", true))
+		require.False(t, cfg.cameraAllowed(model.ChannelTypeOpen, "", true))
 	})
 }
 

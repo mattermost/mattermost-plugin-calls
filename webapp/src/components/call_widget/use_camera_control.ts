@@ -5,7 +5,7 @@ import {useEffect, useRef, useState} from 'react';
 import {CALL_EVENT, CameraError, type DeviceStatus} from 'src/clients/call';
 import {usePermissionState} from 'src/components/use_permission_state';
 import {logDebug} from 'src/log';
-import {getCallsClient} from 'src/utils';
+import {getCallsClient, listenToCallClient} from 'src/utils';
 
 import {useVideoInputDevices} from './use_video_input_devices';
 
@@ -59,10 +59,7 @@ export function useCameraControl(cameraOn: boolean) {
             setError(err);
             setStarting(false);
         };
-        client.on(CALL_EVENT.CAMERA_ERROR, onCameraError);
-        return () => {
-            client.off(CALL_EVENT.CAMERA_ERROR, onCameraError);
-        };
+        return listenToCallClient(client, CALL_EVENT.CAMERA_ERROR, onCameraError);
     }, []);
 
     useEffect(() => {

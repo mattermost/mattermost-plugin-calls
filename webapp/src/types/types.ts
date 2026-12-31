@@ -45,6 +45,12 @@ export type CallsConfig = Omit<CommonCallsConfig, V1CallsConfigKeys> & {
     // Whether participants in DM calls may turn on their camera.
     EnableDMVideo: boolean;
 
+    // Whether participants in group message and channel calls may turn on their camera.
+    EnableMultiPartyVideo: boolean;
+
+    // Whether the server license permits multi-party video.
+    MultiPartyVideoAllowed: boolean;
+
     // Whether the server runs in FIPS mode, where recordings, transcriptions
     // and live captions are unavailable.
     FIPSEnabled: boolean;
@@ -57,6 +63,8 @@ export const CallsConfigDefault: CallsConfig = {
     MaxCallParticipants: 0,
     AllowScreenSharing: true,
     EnableDMVideo: false,
+    EnableMultiPartyVideo: false,
+    MultiPartyVideoAllowed: false,
     EnableRecordings: false,
     MaxRecordingDuration: 60,
     sku_short_name: '',

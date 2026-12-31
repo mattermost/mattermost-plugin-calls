@@ -40,15 +40,25 @@ function formatError(err: Error): string {
     return err.stack.startsWith(header) ? err.stack : `${header}\n${err.stack}`;
 }
 
+// An error thrown by code from the popped-out window fails `instanceof Error` in this one.
+function isError(value: unknown): value is Error {
+    return value instanceof Error || Object.prototype.toString.call(value) === '[object Error]';
+}
+
+// JSON.stringify writes an Error as {}, so an error inside an object keeps what identifies it.
+function errorReplacer(_key: string, value: unknown) {
+    return isError(value) ? {name: value.name, message: value.message, stack: value.stack} : value;
+}
+
 function stringifyLogArg(arg: unknown): string {
     if (typeof arg === 'string') {
         return arg;
     }
-    if (arg instanceof Error) {
+    if (isError(arg)) {
         return formatError(arg);
     }
     try {
-        const serialized = JSON.stringify(arg) ?? String(arg);
+        const serialized = JSON.stringify(arg, errorReplacer) ?? String(arg);
         return serialized.length > maxObjectLogLength ? serialized.slice(0, maxObjectLogLength - 3) + '...' : serialized;
     } catch {
         return String(arg);
@@ -102,16 +112,14 @@ if (typeof window !== 'undefined') {
     // console.error and never appear in /call logs uploads.
     window.addEventListener('error', (event: ErrorEvent) => {
         const {message, filename, lineno, colno, error} = event;
-        const errStr = error instanceof Error ?
+        const errStr = isError(error) ?
             formatError(error) :
             String(error || message);
         appendClientLog('error', `[uncaught] ${errStr} (${filename}:${lineno}:${colno})`);
     });
 
     window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-        const reason = event.reason instanceof Error ?
-            formatError(event.reason) :
-            stringifyLogArg(event.reason);
+        const reason = stringifyLogArg(event.reason);
         appendClientLog('error', `[unhandledrejection] ${reason}`);
     });
 }

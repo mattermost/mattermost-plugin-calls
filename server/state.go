@@ -4,8 +4,10 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/mattermost/mattermost-plugin-calls/server/db"
@@ -282,9 +284,18 @@ func (cs *callState) getClientState(botID, userID string) *CallStateClient {
 	}
 }
 
+// getStates lists the call's sessions in join order, which clients use to lay out participant tiles.
 func (cs *callState) getStates(botID string) []UserStateClient {
-	states := make([]UserStateClient, 0, len(cs.sessions))
+	sessions := make([]*public.CallSession, 0, len(cs.sessions))
 	for _, session := range cs.sessions {
+		sessions = append(sessions, session)
+	}
+	slices.SortFunc(sessions, func(a, b *public.CallSession) int {
+		return cmp.Or(cmp.Compare(a.JoinAt, b.JoinAt), cmp.Compare(a.ID, b.ID))
+	})
+
+	states := make([]UserStateClient, 0, len(sessions))
+	for _, session := range sessions {
 		// We don't want to expose to the client that the bot is in a call.
 		if session.UserID == botID {
 			continue

@@ -3,6 +3,7 @@
 
 import {MAX_ACCUMULATED_LOG_SIZE, STORAGE_CALLS_CLIENT_LOGS_KEY} from 'src/constants';
 import type {CallsClientStats} from 'src/types/types';
+import {runInNewContext} from 'vm';
 
 import {flushAndGetLogs, flushLogsToAccumulated, getClientLogs, logDebug, logErr, logInfo, logWarn} from './log';
 
@@ -347,6 +348,29 @@ describe('log', () => {
             expect(accumulated).toContain(err.stack || 'Error: boom');
         });
 
+        // CallClient logs {cameraError, err}, and JSON.stringify writes an Error as {}.
+        test('keeps the name and message of an error inside an object', () => {
+            logErr('enabling camera failed', {cameraError: 'Other', err: new TypeError("Cannot read properties of null (reading 'getItem')")});
+            flushLogsToAccumulated();
+
+            const accumulated = getClientLogs();
+            expect(accumulated).toContain('{"cameraError":"Other","err":{"name":"TypeError","message":"Cannot read properties of null (reading \'getItem\')","stack":');
+            expect(accumulated).not.toContain('"err":{}');
+        });
+
+        // An error thrown by popped-out window code fails `instanceof Error` here.
+        test('formats an error from another window like one from this window', () => {
+            const err = runInNewContext('new TypeError("from the popout")') as Error;
+            expect(err instanceof Error).toBe(false);
+
+            logErr('failed', err, {err});
+            flushLogsToAccumulated();
+
+            const accumulated = getClientLogs();
+            expect(accumulated).toContain('TypeError: from the popout');
+            expect(accumulated).toContain('{"err":{"name":"TypeError","message":"from the popout"');
+        });
+
         test('should include name and message when stack omits them (Firefox)', () => {
             const err = new Error('capture failed');
             err.name = 'NotReadableError';
@@ -440,6 +464,13 @@ describe('log', () => {
             const logs = flushAndGetLogs();
             expect(logs).toContain('[unhandledrejection]');
             expect(logs).toContain('rejected error');
+        });
+
+        test('captures rejections with an error from another window', () => {
+            dispatchRejection(runInNewContext('new TypeError("popout listener failed")'));
+
+            const logs = flushAndGetLogs();
+            expect(logs).toContain('[unhandledrejection] TypeError: popout listener failed');
         });
 
         test('serialises non-Error object rejections instead of [object Object]', () => {

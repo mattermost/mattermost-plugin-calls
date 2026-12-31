@@ -7,7 +7,7 @@ import {useStore} from 'react-redux';
 import CallClient, {CALL_EVENT} from 'src/clients/call';
 import type {ScreenSharingSession} from 'src/clients/call/types';
 import {sessionsInCurrentCallMap} from 'src/state/session/selectors';
-import {getCallsClient} from 'src/utils';
+import {getCallsClient, listenToCallClient} from 'src/utils';
 
 // SCREEN_SHARING_CHANGED only fires on change, so a component mounting mid-share has to read the
 // share already in progress, which may be our own.
@@ -54,10 +54,7 @@ export function useScreenShareTrack(): ScreenSharingSession | null {
         const onScreenSharingChanged = (next: ScreenSharingSession | null) => {
             setSession(keepIfSame(next));
         };
-        client.on(CALL_EVENT.SCREEN_SHARING_CHANGED, onScreenSharingChanged);
-        return () => {
-            client.off(CALL_EVENT.SCREEN_SHARING_CHANGED, onScreenSharingChanged);
-        };
+        return listenToCallClient(client, CALL_EVENT.SCREEN_SHARING_CHANGED, onScreenSharingChanged);
     }, [store]);
 
     return session;

@@ -14,6 +14,7 @@ import {Overlay, Tooltip} from 'react-bootstrap';
 import {defineMessage, MessageDescriptor, useIntl} from 'react-intl';
 import {CameraState} from 'src/clients/call/types';
 import Avatar from 'src/components/avatar/avatar';
+import {HostBadge} from 'src/components/badge';
 import MutedIcon from 'src/components/icons/muted_icon';
 import ScreenIcon from 'src/components/icons/screen_icon';
 import UnmutedIcon from 'src/components/icons/unmuted_icon';
@@ -37,6 +38,7 @@ export type Props = {
     isSpeaking?: boolean;
     size: VideoTileSize;
     isSelf?: boolean;
+    isHost?: boolean;
     isMirrored?: boolean;
     isSharingScreen?: boolean;
     hideMuteState?: boolean;
@@ -161,6 +163,7 @@ export default function VideoTile({
     isSpeaking = false,
     size,
     isSelf = false,
+    isHost = false,
     isMirrored = false,
     isSharingScreen = false,
     hideMuteState = false,
@@ -261,14 +264,13 @@ export default function VideoTile({
     const showMuteIcon = !hideOverlays && !hideMuteState;
     const showScreenIcon = !hideOverlays && isSharingScreen;
     const showName = !hideOverlays && !hideName;
-    const showSpeaking = !hideOverlays && isSpeaking;
 
     const showLabel = showMuteIcon || showScreenIcon || showName;
 
     return (
         <div
             className={classNames('VideoTile', `VideoTile--${size}`, `VideoTile--${tileState}`, {
-                'VideoTile--speaking': showSpeaking,
+                'VideoTile--speaking': isSpeaking,
                 'VideoTile--fitContain': fitContain,
             }, className)}
             ref={tileRef}
@@ -368,6 +370,7 @@ export default function VideoTile({
                         />
                     )}
                     {showName && <span className='VideoTile__name'>{name}</span>}
+                    {showName && isHost && <HostBadge data-testid='host-badge'/>}
                     {showScreenIcon && (
                         <ScreenIcon
                             className='VideoTile__screenIcon'

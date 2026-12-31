@@ -681,12 +681,12 @@ func (p *Plugin) handleGetLiveKitToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var allowCamera bool
-	if cfg := p.getConfiguration(); requestingUserID != p.getBotID() && cfg.dmVideoEnabled() {
+	if cfg := p.getConfiguration(); requestingUserID != p.getBotID() && (cfg.dmVideoEnabled() || cfg.multiPartyVideoEnabled()) {
 		// If the channel lookup fails we fallback to issuing the token without camera permissions instead of failing.
 		if channel, appErr := p.API.GetChannel(requestingChannelID); appErr != nil {
 			p.LogWarn("failed to get channel, issuing token without camera", "err", appErr.Error(), "channel_id", requestingChannelID)
 		} else {
-			allowCamera = cfg.cameraAllowed(channel.Type, activeCall.Props.Type)
+			allowCamera = cfg.cameraAllowed(channel.Type, activeCall.Props.Type, p.licenseChecker.MultiPartyVideoAllowed())
 		}
 	}
 
@@ -2048,7 +2048,7 @@ func (p *Plugin) handleCreateLiveKitSession(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	allowCamera := p.getConfiguration().cameraAllowed(channel.Type, state.Call.Props.Type)
+	allowCamera := p.getConfiguration().cameraAllowed(channel.Type, state.Call.Props.Type, p.licenseChecker.MultiPartyVideoAllowed())
 	token, lkURL, err := p.mintLiveKitToken(userID, req.ChannelID, sessionID, allowCamera)
 	if err != nil {
 		p.LogError("failed to mint LiveKit token", "err", err.Error(), "channelID", req.ChannelID)

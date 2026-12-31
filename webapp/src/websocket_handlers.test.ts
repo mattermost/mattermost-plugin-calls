@@ -418,5 +418,23 @@ describe('websocket_handlers', () => {
             expect(getCallsConfig).toHaveBeenCalledTimes(1);
             expect(store.dispatch).toHaveBeenCalledWith({type: 'mock/getCallsConfig'});
         });
+
+        test('runs the callback once the refetched config has loaded', async () => {
+            let finishFetch = () => {};
+            const store = makeStore();
+            store.dispatch.mockReturnValue(new Promise<void>((resolve) => {
+                finishFetch = resolve;
+            }));
+            const onConfigLoaded = jest.fn();
+
+            handleConfigChanged(store as never, onConfigLoaded);
+            handleConfigChanged(store as never, onConfigLoaded);
+            await jest.advanceTimersByTimeAsync(5000);
+            expect(onConfigLoaded).not.toHaveBeenCalled();
+
+            finishFetch();
+            await jest.advanceTimersByTimeAsync(0);
+            expect(onConfigLoaded).toHaveBeenCalledTimes(1);
+        });
     });
 });

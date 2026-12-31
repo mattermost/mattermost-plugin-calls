@@ -175,6 +175,13 @@ a.calls-channel-link {
     font-size: 11px;
   }
 
+  // The title bar sets the timer's size and colour, so it matches the title.
+  .calls-widget-title-bar .callStatusTimer {
+    color: inherit;
+    font-size: inherit;
+    letter-spacing: normal;
+  }
+
   .slideFadeInOutAnimation {
     animation: calls-slide-fade-in-out 4s ease-in-out 0.2s both;
   }

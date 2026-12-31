@@ -125,6 +125,12 @@ export type ConnectPayload = {
      * POST /phone-call does, so connect must not create a second one.
      */
     session?: LiveKitSessionResponse;
+
+    /**
+     * isNonDMChannel is set for group message and channel calls, where cameras
+     * are captured and sent at a lower resolution, and received only when shown.
+     */
+    isNonDMChannel?: boolean;
 }
 
 export type CaptionPayload = {

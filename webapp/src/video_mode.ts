@@ -4,19 +4,33 @@
 import {Channel} from '@mattermost/types/channels';
 import {CameraError} from 'src/clients/call/types';
 import {CallAlertStatesDefault} from 'src/types/types';
-import {isDMChannel} from 'src/utils';
+import {isDMChannel, isGMChannel, isPrivateChannel, isPublicChannel} from 'src/utils';
 
 type VideoModeInput = {
     dmVideoEnabled: boolean;
+    multiPartyVideoEnabled: boolean;
     channel?: Channel;
     isPhoneCall: boolean;
     clientConnecting: boolean;
     canPublishCamera: boolean;
 };
 
+function videoEnabledFor(channel: Channel | undefined, dmVideoEnabled: boolean, multiPartyVideoEnabled: boolean) {
+    if (!channel) {
+        return false;
+    }
+    if (isDMChannel(channel)) {
+        return dmVideoEnabled;
+    }
+    if (isGMChannel(channel) || isPublicChannel(channel) || isPrivateChannel(channel)) {
+        return multiPartyVideoEnabled;
+    }
+    return false;
+}
+
 // Before connecting, the client doesn't know its publish permissions yet, so only the settings decide.
-export function isVideoMode({dmVideoEnabled, channel, isPhoneCall, clientConnecting, canPublishCamera}: VideoModeInput) {
-    if (!dmVideoEnabled || !isDMChannel(channel) || isPhoneCall) {
+export function isVideoMode({dmVideoEnabled, multiPartyVideoEnabled, channel, isPhoneCall, clientConnecting, canPublishCamera}: VideoModeInput) {
+    if (isPhoneCall || !videoEnabledFor(channel, dmVideoEnabled, multiPartyVideoEnabled)) {
         return false;
     }
     return clientConnecting || canPublishCamera;

@@ -62,6 +62,12 @@ func (e *LicenseChecker) HostControlsAllowed() bool {
 	return e.isAtLeastProfessionalLicensed()
 }
 
+// MultiPartyVideoAllowed returns true if the license allows cameras in
+// group message and channel calls.
+func (e *LicenseChecker) MultiPartyVideoAllowed() bool {
+	return e.isAtLeastEnterpriseAdvancedLicensed()
+}
+
 func (e *LicenseChecker) GroupCallsAllowed() bool {
 	return e.isAtLeastProfessionalLicensed() || os.Getenv("MM_CALLS_GROUP_CALLS_ALLOWED") == "true"
 }
