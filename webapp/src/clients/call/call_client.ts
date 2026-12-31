@@ -51,8 +51,9 @@ import {
     CAMERA_CAPTURE_DEFAULTS,
     CAMERA_PUBLISH_OPTIONS,
     HOST_CONTROL_ACTIONS,
+    ROOM_PUBLISH_DEFAULTS,
     SCREEN_SHARE_AUDIO_CAPTURE_OPTIONS,
-    TRACK_PUBLISHING_DEFAULTS,
+    SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS,
     USER_ID_SESSION_ID_SEPARATOR,
 } from './constants';
 import {createLowerHandOnUnmute} from './lower_hand_on_unmute';
@@ -161,6 +162,8 @@ export default class CallClient extends EventEmitter {
     private roomConnected = false;
     private disconnecting = false;
     private disconnected = false;
+    private disconnectCompleted: Promise<void> | null = null;
+    private disconnectReason?: DisconnectReason;
     private connectPayload: ConnectPayload | null = null;
 
     // Lowers the local raised hand after staying unmuted (user setting). Only
@@ -243,7 +246,7 @@ export default class CallClient extends EventEmitter {
             dynacast: false,
             adaptiveStream: false,
             disconnectOnPageLeave: true,
-            publishDefaults: TRACK_PUBLISHING_DEFAULTS,
+            publishDefaults: ROOM_PUBLISH_DEFAULTS,
         });
         this.room = room;
         room.on(RoomEvent.Connected, this.handleConnected.bind(this));
@@ -383,6 +386,13 @@ export default class CallClient extends EventEmitter {
             // from the server rather than from a WebSocket connection, which is
             // what lets us join with no Calls WebSocket at all.
             const response = connectPayload.session ?? await this.createSession(connectPayload);
+
+            // The user left while the join request was in flight, and teardown has already run.
+            if (this.disconnecting) {
+                logDebug('CallClient: connect aborted by concurrent disconnect (after session create)');
+                return;
+            }
+
             token = response.token;
             url = response.url;
             this.sessionID = response.session_id;
@@ -404,7 +414,7 @@ export default class CallClient extends EventEmitter {
                 this.emit(CALL_EVENT.CALL_STATE, response.call_state);
             }
         } catch (err) {
-            // If the user cancelled the network request before it connected, we will have already teared down
+            // The user left while the join request was in flight, and teardown has already run.
             if (this.disconnecting) {
                 logDebug('CallClient: connect aborted by concurrent disconnect (during session create)');
                 return;
@@ -429,6 +439,12 @@ export default class CallClient extends EventEmitter {
             logWarn('CallClient: prepareConnection failed though it is non-fatal', prepareErr);
         }
 
+        // The user left while prepareConnection was in flight, and teardown has already run.
+        if (this.disconnecting) {
+            logDebug('CallClient: connect aborted by concurrent disconnect (during prepareConnection)');
+            return;
+        }
+
         try {
             await this.room.connect(url, token);
             this.roomConnected = true;
@@ -438,6 +454,14 @@ export default class CallClient extends EventEmitter {
             // A cancel during room.connect() makes LiveKit reject with a Cancelled error.
             if (this.disconnecting) {
                 logDebug('CallClient: connect aborted by concurrent disconnect (during room.connect)');
+                return;
+            }
+
+            // The server deleted the room mid-connect because the call ended, and the DISCONNECTED handlers
+            // have already cleaned up. That isn't a failed join. LiveKit also disconnects the room when the
+            // connection itself fails, and that is one.
+            if (this.disconnected && this.disconnectReason === DisconnectReason.ROOM_DELETED) {
+                logDebug('CallClient: connect aborted by room disconnect (during room.connect)');
                 return;
             }
 
@@ -463,20 +487,38 @@ export default class CallClient extends EventEmitter {
         if (this.disconnected) {
             return Promise.resolve();
         }
+
+        // A leave is already in progress, so wait for it rather than leaving again.
+        if (this.disconnectCompleted) {
+            return this.disconnectCompleted;
+        }
+
         this.disconnecting = true;
+        this.disconnectCompleted = new Promise<void>((resolve) => this.once(CALL_EVENT.DISCONNECTED, () => resolve()));
         this.emit(CALL_EVENT.DISCONNECTING);
 
-        const isDisconnectCompleted = new Promise<void>((resolve) => this.once(CALL_EVENT.DISCONNECTED, () => resolve()));
-
         if (this.room && this.room.state !== ConnectionState.Disconnected) {
-            this.room.disconnect();
+            const room = this.room;
+            room.disconnect().catch((err) => {
+                logErr('CallClient: room disconnect failed, tearing down directly', err);
+                if (this.disconnected) {
+                    return;
+                }
+
+                // DISCONNECTING has already ended any phone call, so finish leaving here. LiveKit stops
+                // our tracks only once it has disconnected, so stop them to release the mic, camera and screen.
+                for (const publication of room.localParticipant.trackPublications.values()) {
+                    publication.track?.stop();
+                }
+                this.handleDisconnected(DisconnectReason.CLIENT_INITIATED);
+            });
         } else {
             // room.disconnect() will not emit the event in this state, so run
             // handleDisconnected directly to ensure teardown still occurs.
             this.handleDisconnected(DisconnectReason.CLIENT_INITIATED);
         }
 
-        return isDisconnectCompleted;
+        return this.disconnectCompleted;
     }
 
     // startStatsPolling samples RTC stats on an interval while the call is live,
@@ -857,7 +899,9 @@ export default class CallClient extends EventEmitter {
             // key the share on the video track and treat audio as an addition to it.
             await tracks.reduce(
                 (chain, track) => chain.then(async () => {
-                    await this.room!.localParticipant.publishTrack(track);
+                    const isAudio = track.source === Track.Source.ScreenShareAudio;
+                    track.mediaStreamTrack.contentHint = isAudio ? 'music' : 'detail';
+                    await this.room!.localParticipant.publishTrack(track, isAudio ? SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS : undefined);
                     published.push(track);
                 }),
                 Promise.resolve(),
@@ -1021,8 +1065,10 @@ export default class CallClient extends EventEmitter {
                 } else if (deviceId) {
                     await this.firefoxOnlyPublishCameraTrack(room, {exact: deviceId});
                 } else {
-                    await this.firefoxOnlyPublishCameraTrack(room, CallClient.storedCameraPreference());
-                    this.chosenCameraDeviceId = CallClient.openedCameraDeviceId(room);
+                    this.chosenCameraDeviceId = await this.firefoxOnlyPublishCameraTrack(room, CallClient.storedCameraPreference());
+                    if (!this.chosenCameraDeviceId) {
+                        return;
+                    }
 
                     // Not awaited: Firefox holds enumerateDevices until the window has focus, and
                     // turning the camera off waits for the turn-on to finish.
@@ -1054,15 +1100,20 @@ export default class CallClient extends EventEmitter {
     // Our own track is disabled when muted, avoiding recapture while Firefox powers it off.
     // Other browsers keep the camera active when disabled, so they use LiveKit's tracks instead.
     // Removed when calls run in one window: MM-72928.
-    private async firefoxOnlyPublishCameraTrack(room: LiveKitRoom, deviceId?: ConstrainDOMString) {
+    // Returns the camera it sent, or undefined when it sent none.
+    private async firefoxOnlyPublishCameraTrack(room: LiveKitRoom, deviceId?: ConstrainDOMString): Promise<string | undefined> {
         const [captured] = await room.localParticipant.createTracks({
             video: deviceId ? {deviceId} : true,
         });
+        if (this.stopCameraIfLeft(room, captured)) {
+            return undefined;
+        }
         const cameraTrack = new LocalVideoTrack(captured.mediaStreamTrack, captured.constraints, true);
         cameraTrack.source = Track.Source.Camera;
         try {
             await room.localParticipant.publishTrack(cameraTrack, {...CAMERA_PUBLISH_OPTIONS, source: Track.Source.Camera});
             logDebug('CallClient: published the camera track');
+            return cameraTrack.mediaStreamTrack.getSettings().deviceId;
         } catch (err) {
             cameraTrack.stop();
             throw err;
@@ -1178,6 +1229,9 @@ export default class CallClient extends EventEmitter {
                 }
             }
 
+            if (this.stopCameraIfLeft(room, track)) {
+                return undefined;
+            }
             track.source = Track.Source.Camera;
             await room.localParticipant.publishTrack(track, {...CAMERA_PUBLISH_OPTIONS, source: Track.Source.Camera});
             this.logCameraState('enableCamera', {switched, inventory});
@@ -1186,6 +1240,17 @@ export default class CallClient extends EventEmitter {
             track.stop();
             throw err;
         }
+    }
+
+    // A camera can finish opening after the user has left the call. It's stopped there and never
+    // sent, even when LiveKit failed to disconnect and the old room could still take it.
+    private stopCameraIfLeft(room: LiveKitRoom, track: LocalTrack): boolean {
+        if (this.room === room && !this.disconnecting) {
+            return false;
+        }
+        logDebug('CallClient: camera opened after leaving the call, stopping it');
+        track.stop();
+        return true;
     }
 
     private dropUnconfirmedCamera(track: LocalVideoTrack, cameraError: CameraError): undefined {
@@ -1595,7 +1660,7 @@ export default class CallClient extends EventEmitter {
     /**
      * Re-emits the LiveKit-owned mute, raised-hand and camera state for every current
      * participant, without re-emitting USER_JOINED (so existing sessions keep their
-     * voice/reaction state). Used by the expanded-view popout to overlay accurate
+     * reaction state). Used by the expanded-view popout to overlay accurate
      * state on top of its WS call_state seed, which carries stale unmuted/raised_hand
      * because the server no longer tracks those fields after the LiveKit migration.
      */
@@ -1735,6 +1800,7 @@ export default class CallClient extends EventEmitter {
         }
 
         this.disconnected = true;
+        this.disconnectReason = reason;
         this.roomConnected = false;
         this.connectPayload = null;
 
@@ -2461,21 +2527,13 @@ export default class CallClient extends EventEmitter {
     }
 
     /**
-     * Fires whenever LiveKit recomputes who's currently speaking.
-     * e.g. N users speaking -> N participants array
+     * Fires whenever LiveKit recomputes who's currently speaking, with everyone it hears, loudest first.
+     * e.g. N users speaking -> N session IDs
      * conversely if no one is speaking -> empty array
      */
     private handleActiveSpeakersChanged(participants: Participant[]) {
-        const userIDs: string[] = [];
-        const sessionIDs: string[] = [];
-
-        for (const participant of participants) {
-            const {userID, sessionID} = this.parseUserIdAndSessionIdFromIdentity(participant);
-            sessionIDs.push(sessionID);
-            userIDs.push(userID);
-        }
-
-        this.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, sessionIDs, userIDs);
+        const sessionIDs = participants.map((participant) => this.parseUserIdAndSessionIdFromIdentity(participant).sessionID);
+        this.emit(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, sessionIDs);
     }
 
     /**
@@ -2883,10 +2941,6 @@ export default class CallClient extends EventEmitter {
 
     private static storeVideoInputDevice({deviceId, label}: {deviceId: string; label: string}) {
         window.localStorage.setItem(STORAGE_CALLS_DEFAULT_VIDEO_INPUT_KEY, JSON.stringify({deviceId, label}));
-    }
-
-    private static openedCameraDeviceId(room: LiveKitRoom): string | undefined {
-        return room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack?.getSettings?.().deviceId;
     }
 
     // Kept apart from the audio helpers: the camera has no legacy raw-string format.

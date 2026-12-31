@@ -3,6 +3,7 @@
 
 import type {EmojiData} from '@mattermost/calls-common/lib/types';
 import {
+    AudioPresets,
     ConnectionQuality,
     ConnectionState,
     DisconnectReason,
@@ -33,7 +34,14 @@ import {flushLogsToAccumulated} from 'src/log';
 import {getPersistentStorage, getScreenStream, isFirefox} from 'src/utils';
 
 import CallClient from './call_client';
-import {AUDIO_CAPTURE_DEFAULTS, CALL_EVENT, CALL_MESSAGE_TOPICS, CAMERA_CAPTURE_DEFAULTS, CAMERA_PUBLISH_OPTIONS} from './constants';
+import {
+    AUDIO_CAPTURE_DEFAULTS,
+    CALL_EVENT,
+    CALL_MESSAGE_TOPICS,
+    CAMERA_CAPTURE_DEFAULTS,
+    CAMERA_PUBLISH_OPTIONS,
+    SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS,
+} from './constants';
 import {CameraError, CameraState, type LiveKitSessionResponse} from './types';
 
 jest.mock('livekit-client', () => {
@@ -336,6 +344,36 @@ describe('CallClient', () => {
             expect(errorListener).toHaveBeenCalledWith(expect.any(Error));
             expect((client as unknown as {room: unknown}).room).toBeNull();
         });
+
+        // A phone call the other side refuses ends on the server while the caller is still connecting.
+        test('resolves without ERROR when the room is deleted while connecting', async () => {
+            mockRoom.connect.mockImplementationOnce(async () => {
+                mockRoom.fire(RoomEvent.Disconnected, DisconnectReason.ROOM_DELETED);
+                throw new Error('room connection has been cancelled');
+            });
+            const errorListener = jest.fn();
+            const disconnectedListener = jest.fn();
+            client.on(CALL_EVENT.ERROR, errorListener);
+            client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
+
+            await expect(client.connect({channelID: 'test-channel'})).resolves.toBeUndefined();
+            expect(disconnectedListener).toHaveBeenCalledWith(DisconnectReason.ROOM_DELETED);
+            expect(errorListener).not.toHaveBeenCalled();
+            expect(client.isConnected).toBe(false);
+        });
+
+        // LiveKit disconnects the room before rejecting when it can't reach the server.
+        test('emits ERROR when the connection fails and LiveKit disconnects the room', async () => {
+            mockRoom.connect.mockImplementationOnce(async () => {
+                mockRoom.fire(RoomEvent.Disconnected, DisconnectReason.UNKNOWN_REASON);
+                throw new Error('could not establish signal connection');
+            });
+            const errorListener = jest.fn();
+            client.on(CALL_EVENT.ERROR, errorListener);
+
+            await expect(client.connect({channelID: 'test-channel'})).rejects.toThrow('could not establish signal connection');
+            expect(errorListener).toHaveBeenCalledWith(expect.any(Error));
+        });
     });
 
     describe('isConnected / isDisconnected getters', () => {
@@ -597,30 +635,185 @@ describe('CallClient', () => {
             expect(disconnectedListener).toHaveBeenCalled();
         });
 
-        it('cancelling mid-connect bails quietly without emitting ERROR', async () => {
-            mockRoom.state = ConnectionState.Disconnected;
+        // A new call starts only once the previous one has torn down (Switch call).
+        test('resolves only after DISCONNECTED', async () => {
+            await client.connect({channelID: 'test-channel'});
+            mockRoom.state = ConnectionState.Connected;
 
-            // Hold the join request open so we can cancel while still "Connecting…".
-            let rejectSession: (e: Error) => void = () => {};
-            (RestClient.fetch as jest.Mock).mockImplementationOnce(
-                () => new Promise((_resolve, reject) => {
-                    rejectSession = reject;
-                }),
-            );
+            const order: string[] = [];
+            client.on(CALL_EVENT.DISCONNECTED, () => order.push('disconnected'));
+
+            const disconnected = client.disconnect().then(() => order.push('resolved'));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(order).toEqual([]);
+
+            mockRoom.fire(RoomEvent.Disconnected);
+            await disconnected;
+            expect(order).toEqual(['disconnected', 'resolved']);
+        });
+
+        test('a second disconnect during teardown waits for the first without leaving again', async () => {
+            await client.connect({channelID: 'test-channel'});
+            mockRoom.state = ConnectionState.Connected;
+
+            const disconnectingListener = jest.fn();
+            const disconnectedListener = jest.fn();
+            client.on(CALL_EVENT.DISCONNECTING, disconnectingListener);
+            client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
+
+            const first = client.disconnect();
+            const second = client.disconnect();
+
+            expect(second).toBe(first);
+            expect(disconnectingListener).toHaveBeenCalledTimes(1);
+            expect(mockRoom.disconnect).toHaveBeenCalledTimes(1);
+
+            mockRoom.fire(RoomEvent.Disconnected);
+            await expect(second).resolves.toBeUndefined();
+            expect(disconnectedListener).toHaveBeenCalledTimes(1);
+        });
+
+        test('finishes leaving and stops the local tracks when LiveKit fails to disconnect', async () => {
+            await client.connect({channelID: 'test-channel'});
+            mockRoom.state = ConnectionState.Connected;
+
+            const mic = {stop: jest.fn()};
+            const camera = {stop: jest.fn()};
+            mockRoom.localParticipant.trackPublications = new Map([
+                ['mic-sid', {track: mic}],
+                ['camera-sid', {track: camera}],
+                ['unpublished-sid', {track: undefined}],
+            ]);
+            mockRoom.disconnect.mockRejectedValueOnce(new Error('could not close the connection'));
 
             const errorListener = jest.fn();
+            const disconnectedListener = jest.fn();
             client.on(CALL_EVENT.ERROR, errorListener);
+            client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
 
-            const connectPromise = client.connect({channelID: 'test-channel'});
-
-            // User hangs up before the room connected → direct teardown.
-            client.disconnect();
-
-            rejectSession(new Error('request aborted'));
-
-            await expect(connectPromise).resolves.toBeUndefined();
-            expect(errorListener).not.toHaveBeenCalled();
+            await expect(client.disconnect()).resolves.toBeUndefined();
+            expect(mic.stop).toHaveBeenCalled();
+            expect(camera.stop).toHaveBeenCalled();
+            expect(disconnectedListener).toHaveBeenCalledWith(DisconnectReason.CLIENT_INITIATED);
             expect(client.isDisconnected).toBe(true);
+            expect(errorListener).not.toHaveBeenCalled();
+        });
+
+        test('does not tear down twice when LiveKit disconnects and then rejects', async () => {
+            await client.connect({channelID: 'test-channel'});
+            mockRoom.state = ConnectionState.Connected;
+
+            const mic = {stop: jest.fn()};
+            mockRoom.localParticipant.trackPublications = new Map([['mic-sid', {track: mic}]]);
+
+            let rejectDisconnect: (e: Error) => void = () => {};
+            mockRoom.disconnect.mockReturnValueOnce(new Promise((_, reject) => {
+                rejectDisconnect = reject;
+            }));
+
+            const disconnectedListener = jest.fn();
+            client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
+
+            const disconnected = client.disconnect();
+            mockRoom.fire(RoomEvent.Disconnected);
+            rejectDisconnect(new Error('could not close the connection'));
+            await disconnected;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(disconnectedListener).toHaveBeenCalledTimes(1);
+            expect(mic.stop).not.toHaveBeenCalled();
+        });
+
+        describe('leaving while Connecting', () => {
+            test('ends quietly when the join request fails after the Leave', async () => {
+                mockRoom.state = ConnectionState.Disconnected;
+
+                // Hold the join request open so the user can leave while still Connecting.
+                let rejectSession: (e: Error) => void = () => {};
+                (RestClient.fetch as jest.Mock).mockImplementationOnce(
+                    () => new Promise((_resolve, reject) => {
+                        rejectSession = reject;
+                    }),
+                );
+
+                const errorListener = jest.fn();
+                client.on(CALL_EVENT.ERROR, errorListener);
+
+                const connectPromise = client.connect({channelID: 'test-channel'});
+
+                // The user leaves before the room connected → direct teardown.
+                client.disconnect();
+
+                rejectSession(new Error('request aborted'));
+
+                await expect(connectPromise).resolves.toBeUndefined();
+                expect(errorListener).not.toHaveBeenCalled();
+                expect(client.isDisconnected).toBe(true);
+            });
+
+            test('ends quietly, without the call state, when the join request succeeds after the Leave', async () => {
+                mockRoom.state = ConnectionState.Disconnected;
+
+                let resolveSession: (response: unknown) => void = () => {};
+                (RestClient.fetch as jest.Mock).mockImplementationOnce(
+                    () => new Promise((resolve) => {
+                        resolveSession = resolve;
+                    }),
+                );
+
+                const callStateListener = jest.fn();
+                const errorListener = jest.fn();
+                client.on(CALL_EVENT.CALL_STATE, callStateListener);
+                client.on(CALL_EVENT.ERROR, errorListener);
+
+                const connectPromise = client.connect({channelID: 'test-channel'});
+                client.disconnect();
+                resolveSession({...sessionResponse});
+
+                await expect(connectPromise).resolves.toBeUndefined();
+                expect(callStateListener).not.toHaveBeenCalled();
+                expect(errorListener).not.toHaveBeenCalled();
+                expect(mockRoom.prepareConnection).not.toHaveBeenCalled();
+                expect(mockRoom.connect).not.toHaveBeenCalled();
+            });
+
+            test('stops before connecting the room when the Leave comes during prepareConnection', async () => {
+                mockRoom.state = ConnectionState.Disconnected;
+                mockRoom.prepareConnection.mockImplementationOnce(async () => {
+                    client.disconnect();
+                });
+
+                const errorListener = jest.fn();
+                client.on(CALL_EVENT.ERROR, errorListener);
+
+                await expect(client.connect({channelID: 'test-channel'})).resolves.toBeUndefined();
+                expect(mockRoom.connect).not.toHaveBeenCalled();
+                expect(errorListener).not.toHaveBeenCalled();
+                expect(client.isDisconnected).toBe(true);
+            });
+
+            test('ends quietly when the Leave cancels room.connect', async () => {
+                // LiveKit rejects the pending connect as cancelled and then reports the room disconnected.
+                mockRoom.connect.mockImplementationOnce(async () => {
+                    mockRoom.state = ConnectionState.Connecting;
+                    client.disconnect();
+                    throw new Error('Client initiated disconnect');
+                });
+                mockRoom.disconnect.mockImplementationOnce(async () => {
+                    mockRoom.fire(RoomEvent.Disconnected, DisconnectReason.CLIENT_INITIATED);
+                });
+
+                const errorListener = jest.fn();
+                const disconnectedListener = jest.fn();
+                client.on(CALL_EVENT.ERROR, errorListener);
+                client.on(CALL_EVENT.DISCONNECTED, disconnectedListener);
+
+                await expect(client.connect({channelID: 'test-channel'})).resolves.toBeUndefined();
+                expect(mockRoom.disconnect).toHaveBeenCalledTimes(1);
+                expect(disconnectedListener).toHaveBeenCalledTimes(1);
+                expect(disconnectedListener).toHaveBeenCalledWith(DisconnectReason.CLIENT_INITIATED);
+                expect(errorListener).not.toHaveBeenCalled();
+            });
         });
     });
 
@@ -1776,7 +1969,7 @@ describe('CallClient', () => {
             expect(raiseListener).toHaveBeenCalledWith('r1-session', 'remote-1', 1700000000999);
             expect(lowerListener).toHaveBeenCalledWith('me-session', 'me-id');
 
-            // Must NOT re-create sessions — that would reset voice/reaction state.
+            // Must NOT re-create sessions — that would reset reaction state.
             expect(userJoinedListener).not.toHaveBeenCalled();
         });
     });
@@ -1856,7 +2049,7 @@ describe('CallClient', () => {
     });
 
     describe('ActiveSpeakersChanged', () => {
-        it('emits USERS_VOICE_ACTIVITY_CHANGED with parallel session_ids and user_ids arrays', async () => {
+        it('emits USERS_VOICE_ACTIVITY_CHANGED with the session IDs in LiveKit\'s loudest-first order', async () => {
             await client.connect({channelID: 'test-channel'});
             const listener = jest.fn();
             client.on(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, listener);
@@ -1866,17 +2059,17 @@ describe('CallClient', () => {
                 {sid: 'p2-sid', identity: 'u2___p2-session'},
             ]);
 
-            expect(listener).toHaveBeenCalledWith(['p1-session', 'p2-session'], ['u1', 'u2']);
+            expect(listener).toHaveBeenCalledWith(['p1-session', 'p2-session']);
         });
 
-        it('emits empty arrays when no one is speaking', async () => {
+        it('emits an empty list when no one is speaking', async () => {
             await client.connect({channelID: 'test-channel'});
             const listener = jest.fn();
             client.on(CALL_EVENT.USERS_VOICE_ACTIVITY_CHANGED, listener);
 
             mockRoom.fire(RoomEvent.ActiveSpeakersChanged, []);
 
-            expect(listener).toHaveBeenCalledWith([], []);
+            expect(listener).toHaveBeenCalledWith([]);
         });
     });
 
@@ -2839,6 +3032,19 @@ describe('CallClient', () => {
             expect(track).toBe(capturedVideo);
         });
 
+        test('publishes the share audio with music options and a music hint, and the video with the defaults and a detail hint', async () => {
+            await client.connect({channelID: 'test-channel'});
+
+            const [capturedVideo, capturedAudio] = stubCapture({} as MediaStreamTrack, {} as MediaStreamTrack);
+
+            await client.shareScreen('', true);
+
+            expect(mockRoom.localParticipant.publishTrack).toHaveBeenNthCalledWith(1, capturedVideo, undefined);
+            expect(mockRoom.localParticipant.publishTrack).toHaveBeenNthCalledWith(2, capturedAudio, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS);
+            expect(capturedAudio.mediaStreamTrack.contentHint).toBe('music');
+            expect(capturedVideo.mediaStreamTrack.contentHint).toBe('detail');
+        });
+
         it('bails without publishing when someone else starts sharing while the picker is open', async () => {
             await client.connect({channelID: 'test-channel'});
 
@@ -2961,6 +3167,11 @@ describe('CallClient', () => {
 
                 const sources = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[0].source);
                 expect(sources).toEqual([Track.Source.ScreenShare, Track.Source.ScreenShareAudio]);
+
+                const options = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[1]);
+                expect(options).toEqual([undefined, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS]);
+                expect(audioTrack.contentHint).toBe('music');
+                expect(videoTrack.contentHint).toBe('detail');
             });
 
             it('returns capture-error without publishing when getScreenStream yields no stream', async () => {
@@ -3607,6 +3818,11 @@ describe('CallClient', () => {
             expect(ok).toBe(true);
             const sources = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[0].source);
             expect(sources).toEqual([Track.Source.ScreenShare, Track.Source.ScreenShareAudio]);
+
+            const options = mockRoom.localParticipant.publishTrack.mock.calls.map((c: any[]) => c[1]);
+            expect(options).toEqual([undefined, SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS]);
+            expect(audioTrack.contentHint).toBe('music');
+            expect(videoTrack.contentHint).toBe('detail');
         });
 
         test('drops an audio track that arrives ended and reports the screen share as without audio', async () => {
@@ -4070,11 +4286,42 @@ describe('CallClient', () => {
         let cameraError: jest.Mock;
 
         // The camera as createTracks captures it; the mic capture at join gets nothing.
-        const capturedCamera = {mediaStreamTrack: {id: 'camera-mst', stop: jest.fn()}, constraints: {deviceId: {exact: 'cam-1'}}};
+        const capturedCamera = {mediaStreamTrack: {id: 'camera-mst', stop: jest.fn(), getSettings: () => ({deviceId: 'cam-1'})}, constraints: {deviceId: {exact: 'cam-1'}}};
         const captureCamera = (capture: () => Promise<unknown[]>) => {
             mockRoom.localParticipant.createTracks.mockImplementation(async (options?: {video?: unknown}) => (options?.video ? capture() : []));
         };
         const failCameraCapture = (err: unknown) => captureCamera(() => Promise.reject(err));
+
+        // The camera opens only when the test calls open(); `started` resolves once the capture is under way.
+        const holdCameraCapture = (track: unknown) => {
+            let open = () => {};
+            const started = new Promise<void>((captureStarted) => {
+                captureCamera(() => new Promise((resolve) => {
+                    open = () => resolve([track]);
+                    captureStarted();
+                }));
+            });
+            return {started, open: () => open()};
+        };
+
+        // Each way the call can end while the camera is still opening.
+        const callEndings: Array<[string, () => Promise<void> | void]> = [
+            ['the user left', async () => {
+                const left = client.disconnect();
+                mockRoom.fire(RoomEvent.Disconnected);
+                await left;
+            }],
+            ['the user is still leaving', () => {
+                client.disconnect();
+            }],
+            ['LiveKit failed to disconnect', async () => {
+                mockRoom.disconnect.mockRejectedValueOnce(new Error('could not close the connection'));
+                await client.disconnect();
+            }],
+            ['the call ended', () => {
+                mockRoom.fire(RoomEvent.Disconnected, DisconnectReason.ROOM_DELETED);
+            }],
+        ];
 
         // Our own camera track, published and turned off.
         const makeOwnCameraTrack = ({deviceId = 'cam-1', readyState = 'live'} = {}) => ({
@@ -4102,6 +4349,24 @@ describe('CallClient', () => {
             expect(CAMERA_PUBLISH_OPTIONS).toEqual({
                 simulcast: false,
                 videoEncoding: {...VideoPresets.h720.encoding, priority: 'low'},
+            });
+        });
+
+        test('publishes the mic with the voice settings: DTX, RED and the speech preset', () => {
+            expect(Room).toHaveBeenCalledWith(expect.objectContaining({
+                publishDefaults: expect.objectContaining({
+                    dtx: true,
+                    red: true,
+                    audioPreset: AudioPresets.speech,
+                }),
+            }));
+        });
+
+        test('publishes screen share audio as stereo music without DTX, keeping RED from the defaults', () => {
+            expect(SCREEN_SHARE_AUDIO_PUBLISH_OPTIONS).toEqual({
+                forceStereo: true,
+                audioPreset: AudioPresets.musicStereo,
+                dtx: false,
             });
         });
 
@@ -4244,6 +4509,23 @@ describe('CallClient', () => {
 
                     expect(mockRoom.localParticipant.createTracks).toHaveBeenCalledWith({video: true});
                     expect(mockRoom.localParticipant.publishTrack).toHaveBeenCalledWith(track, expect.anything());
+                });
+
+                test.each(callEndings)('stops a camera that opens after %s, and sends nothing', async (_, endCall) => {
+                    const track = {mediaStreamTrack: {readyState: 'live', getSettings: () => ({deviceId: 'cam-1'})}, stop: jest.fn()};
+                    const capture = holdCameraCapture(track);
+                    await client.connect({channelID: 'test-channel'});
+                    mockRoom.state = ConnectionState.Connected;
+
+                    const turningOn = client.enableCamera();
+                    await capture.started;
+                    await endCall();
+                    capture.open();
+                    await turningOn;
+
+                    expect(track.stop).toHaveBeenCalled();
+                    expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
+                    expect(cameraError).not.toHaveBeenCalled();
                 });
 
                 test('sends nothing and explains why when the previously selected camera is not connected', async () => {
@@ -4731,6 +5013,24 @@ describe('CallClient', () => {
                 await client.enableCamera();
 
                 expect(mockRoom.localParticipant.createTracks).toHaveBeenCalledWith({video: true});
+            });
+
+            test.each(callEndings)('stops a camera that opens after %s, and sends nothing', async (_, endCall) => {
+                mockCameras([builtIn, usb]);
+                const captured = {...capturedCamera, stop: jest.fn()};
+                const capture = holdCameraCapture(captured);
+                await client.connect({channelID: 'test-channel'});
+                mockRoom.state = ConnectionState.Connected;
+
+                const turningOn = client.enableCamera();
+                await capture.started;
+                await endCall();
+                capture.open();
+                await turningOn;
+
+                expect(captured.stop).toHaveBeenCalled();
+                expect(mockRoom.localParticipant.publishTrack).not.toHaveBeenCalled();
+                expect(cameraError).not.toHaveBeenCalled();
             });
 
             describe('when the browser hides device IDs and a camera is saved', () => {

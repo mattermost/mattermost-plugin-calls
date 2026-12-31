@@ -38,7 +38,7 @@ jest.mock('./speaker_avatar', () => ({
     SpeakerAvatar: () => (
         <span
             data-testid='avatar'
-            data-shows='active speaker'
+            data-shows='featured speaker'
         />
     ),
 }));
@@ -54,19 +54,23 @@ const speakerSession = {
     session_id: 'speaker-session',
     user_id: speaker.id,
     unmuted: true,
-    voice: true,
     raised_hand: 0,
 } as UserSessionState;
 
 const dmChannel = {id: 'channel-id', name: 'user-id__other-user-id', type: 'D'} as Channel;
 const openChannel = {id: 'channel-id', name: 'town-square', type: 'O'} as Channel;
 
+const otherSpeaker = {id: 'other-speaker-id', username: 'other speaker'} as UserProfile;
+const otherSpeakerSession = {session_id: 'other-speaker-session', user_id: otherSpeaker.id, unmuted: true, raised_hand: 0} as UserSessionState;
+
 type Opts = {
     channel?: Channel;
     isDMCalling?: boolean;
+    speaking?: string[];
+    featured?: string;
 };
 
-const renderHeader = ({channel = dmChannel, isDMCalling = false}: Opts = {}) => {
+const renderHeader = ({channel = dmChannel, isDMCalling = false, speaking = [speakerSession.session_id], featured = speakerSession.session_id}: Opts = {}) => {
     mock(channelForCurrentCall).mockReturnValue(channel);
     mock(usePhoneCallInfo).mockReturnValue({isPhoneCall: false});
     mock(useDMCallingState).mockReturnValue({
@@ -76,12 +80,21 @@ const renderHeader = ({channel = dmChannel, isDMCalling = false}: Opts = {}) => 
     });
 
     const props = {
-        sessions: [speakerSession],
-        profiles: {[speaker.id]: speaker},
+        sessions: [otherSpeakerSession, speakerSession],
+        profiles: {[speaker.id]: speaker, [otherSpeaker.id]: otherSpeaker},
     };
 
     return render(
-        <Provider store={mockStore({})}>
+        <Provider
+            store={mockStore({
+                'plugins-com.mattermost.calls': {
+                    clientStateReducer: {channelID: 'channel-id'},
+                    sessions: {'channel-id': {[otherSpeakerSession.session_id]: otherSpeakerSession, [speakerSession.session_id]: speakerSession}},
+                    speakingIDs: {'channel-id': Object.fromEntries(speaking.map((id) => [id, true]))},
+                    featuredSpeaker: {'channel-id': featured},
+                },
+            })}
+        >
             <RawIntlProvider value={intl}>
                 <div data-testid='title'>
                     <CallStatusText {...props}/>
@@ -103,10 +116,16 @@ describe('call widget header', () => {
         expect(getByTestId('avatar')).toHaveAttribute('data-shows', 'other');
     });
 
-    test('other calls show the active speaker', () => {
-        const {getByTestId} = renderHeader({channel: openChannel});
+    test('other calls show the featured speaker while they are speaking, even when someone who joined earlier speaks too', () => {
+        const {getByTestId} = renderHeader({channel: openChannel, speaking: [otherSpeakerSession.session_id, speakerSession.session_id]});
 
-        expect(getByTestId('title')).toHaveTextContent('speaker is talking…');
-        expect(getByTestId('avatar')).toHaveAttribute('data-shows', 'active speaker');
+        expect(getByTestId('title')).toHaveTextContent(/^speaker is talking…$/);
+        expect(getByTestId('avatar')).toHaveAttribute('data-shows', 'featured speaker');
+    });
+
+    test('other calls say nobody is talking once the featured speaker stops speaking', () => {
+        const {getByTestId} = renderHeader({channel: openChannel, speaking: []});
+
+        expect(getByTestId('title')).toHaveTextContent('No one is talking…');
     });
 });

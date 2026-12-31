@@ -2,11 +2,14 @@
 // See LICENSE.txt for license information.
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
+import {GlobalState} from '@mattermost/types/store';
 import {UserProfile} from '@mattermost/types/users';
 import {IDMappedObjects} from '@mattermost/types/utilities';
 import {Client4} from 'mattermost-redux/client';
 import React from 'react';
 import {useIntl} from 'react-intl';
+import {useSelector} from 'react-redux';
+import {isSpeakingForSession} from 'src/state/speaking_ids/selectors';
 import {getUserDisplayName} from 'src/utils';
 
 import ParticipantCell, {TileSize} from './participant_cell';
@@ -27,13 +30,13 @@ interface Props {
 
 export function ParticipantTile(props: Props) {
     const {formatMessage} = useIntl();
+    const isSpeaking = useSelector((state: GlobalState) => isSpeakingForSession(state, props.session.session_id));
 
     if (!props.profiles) {
         return null;
     }
 
     const isMuted = !props.session.unmuted;
-    const isSpeaking = Boolean(props.session.voice);
     const isHandRaised = Boolean(props.session.raised_hand > 0);
     const reaction = props.session?.reaction;
     const profile = props.profiles[props.session.user_id];

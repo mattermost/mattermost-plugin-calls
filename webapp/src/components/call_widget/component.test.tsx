@@ -103,6 +103,8 @@ const stubState = (channel: Channel) => ({
         sessions: {},
         dmCalleeAnsweredAt: {},
         phoneLegs: {},
+        speakingIDs: {},
+        featuredSpeaker: {},
     },
     entities: {
         channels: {channels: {[channel.id]: channel}},

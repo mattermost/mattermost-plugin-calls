@@ -3,7 +3,7 @@
 
 import {UserSessionState} from '@mattermost/calls-common/lib/types';
 
-import {sessionsReceived} from './actions';
+import {sessionsReceived, userJoined} from './actions';
 import {reducer} from './reducer';
 
 const session = (overrides: Partial<UserSessionState>): UserSessionState => ({
@@ -11,11 +11,16 @@ const session = (overrides: Partial<UserSessionState>): UserSessionState => ({
     user_id: 'u1',
     unmuted: false,
     raised_hand: 0,
-    voice: false,
     ...overrides,
 });
 
 describe('session reducer', () => {
+    test('adds a joining session muted, with no hand raised and no speaking flag, since speaking lives in its own slice', () => {
+        const state = reducer({}, userJoined('channel', 's1', 'u1', 'me'));
+
+        expect(state.channel.s1).toStrictEqual({session_id: 's1', user_id: 'u1', unmuted: false, raised_hand: 0});
+    });
+
     test('stores received sessions when the channel has none yet', () => {
         const received = {s1: session({session_id: 's1', unmuted: true})};
 
@@ -25,8 +30,8 @@ describe('session reducer', () => {
     });
 
     test('keeps the live mute and raised hand when the server sends sessions again', () => {
-        const current = session({session_id: 's1', unmuted: true, raised_hand: 5, voice: true});
-        const received = session({session_id: 's1', unmuted: false, raised_hand: 0, voice: false});
+        const current = session({session_id: 's1', unmuted: true, raised_hand: 5});
+        const received = session({session_id: 's1', unmuted: false, raised_hand: 0});
 
         const state = reducer(
             {channel: {s1: current}},
