@@ -12,10 +12,10 @@ export default function ScreenSharingSettingsSection() {
 
     return (
         <OnOffSettingsSection
-            title={formatMessage({defaultMessage: 'Screen sharing'})}
-            description={formatMessage({defaultMessage: 'Configure your screen sharing settings.'})}
-            settingTitle={formatMessage({defaultMessage: 'Share sound with screen'})}
-            helpText={formatMessage({defaultMessage: 'When enabled, audio from your browser tab or system (depending on what\'s shared) will be included with the screen content.'})}
+            title={formatMessage({defaultMessage: 'Screen share audio'})}
+            description={formatMessage({defaultMessage: 'Configure whether your screen shares include audio.'})}
+            settingTitle={formatMessage({defaultMessage: 'Screen share audio'})}
+            helpText={formatMessage({defaultMessage: 'Includes sound from your computer, or only from the tab when you share a browser tab. In the desktop app, also select Include screen share audio each time you share.'})}
             storageKey={STORAGE_CALLS_SHARE_AUDIO_WITH_SCREEN}
             defaultValue='on'
             inputName='enableAudioSharing'

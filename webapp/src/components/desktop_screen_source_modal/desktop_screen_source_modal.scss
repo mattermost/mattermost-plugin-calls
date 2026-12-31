@@ -63,3 +63,33 @@ button.screen-source-modal-join {
 .screen-source-thumbnail.selected {
     border: 2px solid rgba(var(--button-bg-rgb), 0.90);
 }
+
+.screen-source-modal-audio {
+  align-self: stretch;
+  padding: 16px 32px;
+}
+
+.screen-source-modal-audio-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  cursor: pointer;
+
+  input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+  }
+}
+
+.screen-source-modal-audio-hint {
+  margin: 4px 0 0 24px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(var(--center-channel-color-rgb), 0.64);
+}

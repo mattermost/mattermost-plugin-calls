@@ -23,6 +23,7 @@ export class FakeCallClient extends EventEmitter {
     screenSharingSessionID: string | null = null;
     localScreenTrack: ScreenShareTrack | null = null;
     remoteScreenTrack: ScreenShareTrack | null = null;
+    screenShareAudioMissing = false;
 
     disconnect = jest.fn();
     mute = jest.fn();
@@ -46,6 +47,7 @@ export class FakeCallClient extends EventEmitter {
     shareScreen = jest.fn(async (_sourceID?: string, _withAudio?: boolean): Promise<ShareScreenResult> => [null, null]);
     unshareScreen = jest.fn(async () => undefined);
     getMicStatus = jest.fn(() => this.micStatus);
+    isScreenShareAudioMissing = jest.fn(() => this.screenShareAudioMissing);
     getAudioDevices = jest.fn(() => this.audioDevices);
     getCameraTrack = jest.fn((sessionID: string): CameraTrack => this.cameras.get(sessionID) ?? {state: CameraState.Off, track: null});
     setCamera(sessionID: string, camera: CameraTrack) {
@@ -63,6 +65,11 @@ export class FakeCallClient extends EventEmitter {
         this.localScreenTrack = session?.isLocal ? session.track : null;
         this.remoteScreenTrack = session && !session.isLocal ? session.track : null;
         this.emit(CALL_EVENT.SCREEN_SHARING_CHANGED, session);
+    }
+
+    setScreenShareAudioMissing(missing: boolean) {
+        this.screenShareAudioMissing = missing;
+        this.emit(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, missing);
     }
 
     setAudioDevices(devices: MediaDevices) {

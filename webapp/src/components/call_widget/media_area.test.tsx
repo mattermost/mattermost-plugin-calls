@@ -144,11 +144,11 @@ describe('MediaArea', () => {
         render(area({presenterName: 'Sharer'}));
         act(() => client.setScreenShare(remoteShare()));
 
-        const bar = screen.getByText('Sharer is presenting').closest('.CallWidgetMediaArea__presenting');
+        const bar = screen.getByText('Sharer is sharing their screen').closest('.CallWidgetMediaArea__presenting');
         expect(bar).toBeInTheDocument();
         expect(bar?.querySelector('.CallWidgetMediaArea__liveDot')).not.toBeInTheDocument();
-        expect(screen.getByRole('group', {name: 'Sharer is presenting'})).toContainElement(document.querySelector('#screen-player') as HTMLElement);
-        expect(screen.queryByText('You are presenting')).not.toBeInTheDocument();
+        expect(screen.getByRole('group', {name: 'Sharer is sharing their screen'})).toContainElement(document.querySelector('#screen-player') as HTMLElement);
+        expect(screen.queryByText('You are sharing your screen')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Stop'})).not.toBeInTheDocument();
     });
 
@@ -166,11 +166,11 @@ describe('MediaArea', () => {
         render(area({onStopSharing, presenterName: 'Me'}));
         act(() => client.setScreenShare(ownShare()));
 
-        expect(screen.getByRole('group', {name: 'You are presenting'})).toBeInTheDocument();
-        const bar = screen.getByText('You are presenting').closest('.CallWidgetMediaArea__presenting');
+        expect(screen.getByRole('group', {name: 'You are sharing your screen'})).toBeInTheDocument();
+        const bar = screen.getByText('You are sharing your screen').closest('.CallWidgetMediaArea__presenting');
         expect(bar).toContainElement(screen.getByTestId('calls-widget-stop-screenshare'));
         expect(bar?.querySelector('.CallWidgetMediaArea__liveDot')).toBeInTheDocument();
-        expect(screen.queryByText(/is presenting/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/is sharing their screen/)).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('button', {name: 'Stop'}));
 
@@ -178,11 +178,11 @@ describe('MediaArea', () => {
     });
 
     test.each([
-        ['monitor', 'You are presenting your entire screen'],
-        ['window', 'You are presenting a window'],
-        ['browser', 'You are presenting a tab'],
-        [undefined, 'You are presenting'],
-        ['application', 'You are presenting'],
+        ['monitor', 'You are sharing your entire screen'],
+        ['window', 'You are sharing a window'],
+        ['browser', 'You are sharing a tab'],
+        [undefined, 'You are sharing your screen'],
+        ['application', 'You are sharing your screen'],
     ])('says what you are presenting for the %s surface, in the bar and the area label', (displaySurface, text) => {
         render(area());
         act(() => client.setScreenShare(ownShare(displaySurface)));
@@ -250,7 +250,7 @@ describe('MediaArea', () => {
 
             expect(expander()).toHaveClass('CallWidgetMediaArea__expander--closing');
             expect(document.querySelector('#screen-player')).toBe(player);
-            expect(screen.getByText('Sharer is presenting')).toBeInTheDocument();
+            expect(screen.getByText('Sharer is sharing their screen')).toBeInTheDocument();
         });
 
         test('reopening mid-collapse grows back with the same elements and stays mounted', async () => {

@@ -88,6 +88,7 @@ import {
     isDMChannel,
     isFirefox,
     resyncLiveCallState,
+    screenShareAudioMissingAlertID,
     sendDesktopEvent,
     setCallsGlobalCSSVars,
     shareAudioWithScreen,
@@ -414,6 +415,10 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
 
     setAlerts = (patches: CallAlertPatches) => {
         this.setState((prevState) => ({alerts: withAlerts(prevState.alerts, patches)}));
+    };
+
+    setScreenShareAudioMissing = (missing: boolean) => {
+        this.setAlerts({[screenShareAudioMissingAlertID()]: {active: missing, show: missing}});
     };
 
     setMissingScreenPermissions = (missing: boolean, forward?: boolean) => {
@@ -822,6 +827,9 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
             captions: inPopout,
             callState: false,
         }));
+
+        this.setScreenShareAudioMissing(callsClient.isScreenShareAudioMissing());
+        onClient(CALL_EVENT.SCREEN_SHARE_AUDIO_MISSING_CHANGED, this.setScreenShareAudioMissing);
 
         onClient(CALL_EVENT.DEVICE_FALLBACK, (device: MediaDeviceInfo) => {
             const fallback = {
@@ -1241,7 +1249,7 @@ export default class ExpandedView extends React.PureComponent<Props, State> {
         const sharingID = this.props.screenSharingSession?.session_id;
         const isSharing = Boolean(sharingID) && sharingID === this.props.currentSession?.session_id;
 
-        let shareScreenTooltipText = isSharing ? formatMessage({defaultMessage: 'Stop presenting'}) : formatMessage({defaultMessage: 'Start presenting'});
+        let shareScreenTooltipText = isSharing ? formatMessage({defaultMessage: 'Stop screen share'}) : formatMessage({defaultMessage: 'Share screen'});
         if (noScreenPermissions) {
             shareScreenTooltipText = formatMessage(CallAlertConfigs.missingScreenPermissions.tooltipText!);
         }

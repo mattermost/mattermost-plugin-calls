@@ -55,8 +55,7 @@ const {default: ExpandedView, isActiveElementInteractable} = require('./componen
 
 describe('ExpandedView call client events', () => {
     // Mounting the full view needs most of the app; componentDidMount alone wires the call client.
-    const mountView = (callStateFetch: Promise<unknown> = Promise.resolve()) => {
-        const callsClient = installFakeCallClient();
+    const mountView = (callStateFetch: Promise<unknown> = Promise.resolve(), callsClient: FakeCallClient = installFakeCallClient()) => {
         const dispatch = jest.fn();
         const props = {
             theme: {type: 'Denim', sidebarBg: '#1e325c'},
@@ -123,17 +122,19 @@ describe('ExpandedView call client events', () => {
     });
 
     // React 18 batches updates from call client events: this.state keeps its old value until the queue is flushed.
+    const applyStateUpdates = (view: InstanceType<typeof ExpandedView>, updates: unknown[]) => {
+        view.state = updates.reduce((state: typeof view.state, update) => ({
+            ...state,
+            ...(typeof update === 'function' ? update(state, view.props) : update),
+        }), view.state);
+    };
+
     const batchStateUpdates = (view: InstanceType<typeof ExpandedView>) => {
         const queue: unknown[] = [];
         view.setState = jest.fn((update: unknown) => {
             queue.push(update);
         });
-        return () => {
-            view.state = queue.splice(0).reduce((state: typeof view.state, update) => ({
-                ...state,
-                ...(typeof update === 'function' ? update(state, view.props) : update),
-            }), view.state);
-        };
+        return () => applyStateUpdates(view, queue.splice(0));
     };
 
     const shownAlerts = (view: InstanceType<typeof ExpandedView>) => Object.entries(view.state.alerts as Record<string, {show: boolean}>)
@@ -168,6 +169,42 @@ describe('ExpandedView call client events', () => {
 
         const message = createIntl({locale: 'en', messages: {}}).formatMessage(CallAlertConfigs[alertID].bannerText, view.state.alerts[alertID].args);
         expect(message).toEqual([prefix, expect.objectContaining({type: 'i', props: {children: ['Laptop device']}}), '.']);
+        view.componentWillUnmount();
+    });
+
+    test('shows the no-audio notice when the screen is shared without audio', () => {
+        const {view, callsClient} = mountView();
+        const flush = batchStateUpdates(view);
+
+        callsClient.setScreenShareAudioMissing(true);
+        flush();
+
+        expect(shownAlerts(view)).toEqual(['screenShareAudioMissing']);
+        view.componentWillUnmount();
+    });
+
+    test('shows the no-audio notice on mount when your share already lacks audio', () => {
+        const callsClient = installFakeCallClient();
+        callsClient.screenShareAudioMissing = true;
+        const {view} = mountView(Promise.resolve(), callsClient);
+        applyStateUpdates(view, (view.setState as jest.Mock).mock.calls.map(([update]) => update));
+
+        expect(shownAlerts(view)).toContain('screenShareAudioMissing');
+        view.componentWillUnmount();
+    });
+
+    test('keeps the no-audio notice when another share is presented and drops it once your share ends', () => {
+        const {view, callsClient} = mountView();
+        const flush = batchStateUpdates(view);
+
+        callsClient.setScreenShareAudioMissing(true);
+        callsClient.setScreenShare({sessionID: 'other-session', userID: 'other-user', isLocal: false, track: null});
+        flush();
+        expect(shownAlerts(view)).toEqual(['screenShareAudioMissing']);
+
+        callsClient.setScreenShareAudioMissing(false);
+        flush();
+        expect(shownAlerts(view)).toEqual([]);
         view.componentWillUnmount();
     });
 

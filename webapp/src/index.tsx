@@ -138,9 +138,9 @@ import ChannelHeaderMenuButton from './components/channel_header_menu_button';
 import ChannelLinkLabel from './components/channel_link_label';
 import {PostTypeEvent} from './components/custom_post_types/post_type_event';
 import {PostTypeTranscription} from './components/custom_post_types/post_type_transcription';
+import DesktopScreenSourceModal from './components/desktop_screen_source_modal';
 import ExpandedView from './components/expanded_view';
 import CompassIcon from './components/icons/compassIcon';
-import ScreenSourceModal from './components/screen_source_modal';
 import SwitchCallModal from './components/switch_call_modal';
 import {
     handleDesktopJoinedCall,
@@ -344,7 +344,7 @@ export default class Plugin {
         registry.registerPostTypeComponent('custom_cloud_trial_req', PostTypeCloudTrialRequest);
         registry.registerNeedsTeamRoute('/expanded', injectIntl(ExpandedView));
         registry.registerGlobalComponent(injectIntl(SwitchCallModal));
-        registry.registerGlobalComponent(injectIntl(ScreenSourceModal));
+        registry.registerGlobalComponent(injectIntl(DesktopScreenSourceModal));
         registry.registerGlobalComponent(injectIntl(IncomingCallContainer));
 
         registry.registerUserSettings({

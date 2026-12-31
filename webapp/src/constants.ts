@@ -71,6 +71,18 @@ export const CallAlertConfigs: { [key: string]: CallAlertConfig } = {
         bannerText: defineMessage({defaultMessage: 'Unable to start screen sharing.'}),
         dismissable: true,
     },
+    screenShareAudioMissing: {
+        type: CallAlertType.Info,
+        icon: 'speaker',
+        bannerText: defineMessage({defaultMessage: 'Your screen is being shared without audio.'}),
+        dismissable: true,
+    },
+    screenShareAudioMissingMacOS: {
+        type: CallAlertType.Info,
+        icon: 'speaker',
+        bannerText: defineMessage({defaultMessage: 'Your screen is being shared without audio. Check that Mattermost is allowed System Audio Recording in System Settings › Privacy & Security.'}),
+        dismissable: true,
+    },
     audioInputDeviceFallback: {
         type: CallAlertType.Info,
         icon: 'microphone',

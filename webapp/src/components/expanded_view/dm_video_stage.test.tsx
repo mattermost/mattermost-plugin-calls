@@ -165,7 +165,7 @@ describe('DMVideoStage', () => {
 
         renderStage('other-session');
 
-        expect(screen.getByRole('region', {name: 'alice is presenting'})).toBeInTheDocument();
+        expect(screen.getByRole('region', {name: 'alice is sharing their screen'})).toBeInTheDocument();
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-arrangement', 'share');
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-filmstrip', 'top');
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-tiles', 'small');
@@ -181,7 +181,7 @@ describe('DMVideoStage', () => {
 
         const {rerender} = renderStage('other-session', {view: 'speaker-side'});
 
-        expect(screen.getByTestId('calls-dm-video-stage-presenting')).toHaveTextContent('You are presenting');
+        expect(screen.getByTestId('calls-dm-video-stage-presenting')).toHaveTextContent('You are sharing your screen');
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-filmstrip', 'side');
         expect(screen.getByTestId('calls-dm-video-stage')).toHaveAttribute('data-share-tiles', 'small');
         expect(tiles()).toEqual([

@@ -151,9 +151,9 @@ function SharePanel({share, rect, layoutKey}: SharePanelProps) {
         height.stop();
     }, []);
 
-    let presentingText = formatMessage({defaultMessage: 'You are presenting'});
+    let presentingText = formatMessage({defaultMessage: 'You are sharing your screen'});
     if (!share.isLocal) {
-        presentingText = formatMessage({defaultMessage: '{name} is presenting'}, {name: getUserDisplayName(presenter)});
+        presentingText = formatMessage({defaultMessage: '{name} is sharing their screen'}, {name: getUserDisplayName(presenter)});
     }
 
     return (

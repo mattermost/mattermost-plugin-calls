@@ -974,6 +974,35 @@ describe('utils', () => {
             expect(getDisplayMedia).toHaveBeenCalledWith({video: true, audio: false});
         });
 
+        test.each([
+            [true, {mandatory: {chromeMediaSource: 'desktop', chromeMediaSourceId: 'screen:1:0'}}],
+            [false, false],
+        ])('the desktop app captures the chosen source, with audio %s', async (withAudio, audio) => {
+            const getUserMedia = jest.fn().mockResolvedValue({getVideoTracks: () => [], getAudioTracks: () => []});
+            Object.defineProperty(navigator, 'mediaDevices', {
+                value: {getDisplayMedia, getUserMedia},
+                configurable: true,
+                writable: true,
+            });
+            window.desktop = {version: '6.1.0'};
+
+            try {
+                await getScreenStream('screen:1:0', withAudio);
+
+                expect(getUserMedia).toHaveBeenCalledWith({
+                    video: {mandatory: {chromeMediaSource: 'desktop', chromeMediaSourceId: 'screen:1:0'}},
+                    audio,
+                });
+            } finally {
+                delete window.desktop;
+                Object.defineProperty(navigator, 'mediaDevices', {
+                    value: {getDisplayMedia},
+                    configurable: true,
+                    writable: true,
+                });
+            }
+        });
+
         test('the desktop app re-throws a denied capture so the caller can show the permission warning', async () => {
             const denied = Object.assign(new Error('Permission denied'), {name: 'NotAllowedError'});
             const getUserMedia = jest.fn().mockRejectedValue(denied);
